@@ -1,0 +1,236 @@
+# CLAUDE.md: Shift (clock-in / clock-out app)
+
+This file is the source of truth for this project. Read it fully before doing anything.
+When a task is done, update the **Roadmap** checkboxes at the bottom.
+
+---
+App name: Tappa
+
+## 1. What we're building
+
+A simple web app for one local business (~50 workers, 1 location) to replace paper time tracking.
+
+- Workers tap their phone on an **NFC sticker** at the entrance → they're clocked in or out.
+- Managers see who's in, review hours, fix mistakes, and export to Excel.
+- It runs **alongside the paper sheet for a 2-month pilot**. Accuracy and simplicity matter more than features.
+- UI language: **English only.**
+- Builder: Nilesh (product designer, intermediate coder). Explain non-obvious choices in 1–2 lines.
+
+### In scope (MVP)
+1. Tap to clock in/out (toggle) with a clear confirmation screen
+2. Worker "My hours" (status, this week, this month)
+3. Manager dashboard: who's in now + open shifts needing attention
+4. Manager hours table: date range + employee filter, totals
+5. Manager edits: edit / add manual / void entries, always with a reason (audit)
+6. Manager employee management: add, edit, deactivate
+7. Export to .xlsx
+
+### Out of scope (do NOT build unless asked)
+Pay calculation, schedules/shift planning, breaks, multiple locations, notifications, native apps, Web NFC API.
+
+---
+
+## 2. Stack
+
+- **Next.js** (App Router, TypeScript, no `src/` dir, import alias `@/*`)
+- **Tailwind CSS** + **shadcn/ui**
+- **Convex** (database + server functions, realtime)
+- **Clerk** (auth, email sign-in)
+- **Vercel** (hosting)
+- `exceljs` for export (added later, in the export task only)
+
+Don't add other dependencies without asking first and saying why.
+
+---
+
+## 3. How NFC works here (important)
+
+We do **not** use the Web NFC API. The sticker contains a plain URL:
+
+```
+https://<domain>/tap?t=<tagToken>
+```
+
+The phone's OS opens the URL on tap → the `/tap` page calls a Convex mutation that toggles the worker's shift.
+`tagToken` is stored in the `locations` table so it can be rotated.
+
+---
+
+## 4. Core rules (never break these)
+
+1. **Server time only.** Clock times come from `Date.now()` inside Convex mutations, never from the client.
+2. **Store UTC milliseconds; display in `Europe/Berlin`.** Use `Intl.DateTimeFormat` with `timeZone: "Europe/Berlin"`. No manual offset maths. Helpers live in `lib/time.ts`.
+3. **A shift belongs to the date it started** (a 22:00–06:00 shift is one row on the start date).
+4. **Every Convex function that touches data checks auth** via helpers in `convex/lib/auth.ts` (`requireEmployee`, `requireManager`). Never rely on UI-only protection.
+5. **Workers can only read their own data.** Managers can read and edit everything.
+6. **Never hard-delete shifts.** Use `voided: true`.
+7. **Every manager edit stores an audit trail**: on first edit copy the originals into `originalClockIn/Out`, and always set `editedBy`, `editedAt`, `editReason`.
+8. **Double-tap guard:** if the worker's last clock event was < 2 minutes ago, return a `confirm` status instead of toggling.
+9. **Open shift > 12h = flagged** for the manager. Never auto-close.
+10. **Validation for manual edits:** reason required (≥ 3 chars), `clockOut > clockIn`, max 16h, no overlap with another non-voided shift of the same employee, max one open shift per employee.
+
+---
+
+## 5. Data model (Convex)
+
+```ts
+employees: {
+  name: string
+  email: string                // always lowercase
+  clerkId?: string             // set on first sign-in via email match
+  role: "manager" | "worker"
+  active: boolean
+}
+// indexes: by_email [email], by_clerkId [clerkId]
+
+locations: {
+  name: string
+  tagToken: string             // random 24-char URL-safe string
+  active: boolean
+}
+// index: by_token [tagToken]
+
+shifts: {
+  employeeId: Id<"employees">
+  locationId?: Id<"locations">
+  clockIn: number              // UTC ms, server time
+  clockOut?: number            // undefined = open shift
+  source: "nfc" | "manual"
+  originalClockIn?: number
+  originalClockOut?: number
+  editedBy?: Id<"employees">
+  editedAt?: number
+  editReason?: string
+  voided?: boolean
+}
+// indexes: by_employee_clockIn [employeeId, clockIn], by_clockIn [clockIn], by_employee_open [employeeId, clockOut]
+```
+
+### Identity flow
+Manager adds employee (name + email) → worker signs in with Clerk using that email → `employees.linkMe` matches by lowercase email and saves `clerkId`. Unknown email → `/not-registered`. Inactive → `/not-registered` with a "deactivated" message.
+
+---
+
+## 6. Routes
+
+| Route | Who | Purpose |
+|---|---|---|
+| `/` | all | Calls `linkMe`, redirects by role |
+| `/sign-in` | public | Clerk sign-in |
+| `/not-registered` | public | "Ask your manager to add you" / deactivated |
+| `/tap?t=…` | worker | Clock in/out + full-screen confirmation |
+| `/me` | worker | Status, this week, this month, shift list |
+| `/admin` | manager | In now + needs attention |
+| `/admin/hours` | manager | Filters, totals, edit/add/void, export |
+| `/admin/employees` | manager | Add / edit / deactivate |
+
+Signed-out users hitting `/tap?t=…` must return to the same URL after sign-in.
+
+---
+
+## 7. Folder structure
+
+```
+app/
+  layout.tsx
+  page.tsx
+  sign-in/[[...sign-in]]/page.tsx
+  not-registered/page.tsx
+  tap/page.tsx
+  me/page.tsx
+  admin/layout.tsx          # nav: Dashboard, Hours, Employees
+  admin/page.tsx
+  admin/hours/page.tsx
+  admin/employees/page.tsx
+components/
+  ConvexClientProvider.tsx
+  ui/                       # shadcn
+  admin/                    # EmployeeDialog, ShiftDialog, VoidDialog, DateRangeFilter
+convex/
+  schema.ts
+  auth.config.ts
+  lib/auth.ts
+  employees.ts
+  shifts.ts
+  seed.ts
+  health.ts
+lib/
+  time.ts
+  export.ts
+middleware.ts
+```
+
+---
+
+## 8. UI and code conventions
+
+- **Mobile-first.** Worker screens are used one-handed at a door: big type, big tap targets (min 44px), high contrast.
+- Use shadcn components (button, card, input, label, table, dialog, badge, select, sonner). Toasts via `sonner`.
+- Plain language in UI copy ("Clocked in", "You're not registered yet. Ask your manager to add you.").
+- Durations display as `8h 29m`; times as `HH:mm`; dates as `dd.MM.yyyy`.
+- TypeScript strict. No `any` without a comment explaining why.
+- Keep Convex functions small; use argument validators (`v.*`) on every function.
+- Accessibility: labels on all inputs, visible focus states, don't rely on colour alone for status.
+
+---
+
+## 9. How to work with me
+
+- **One feature per task.** Don't start the next roadmap item unless I ask.
+- Before writing code for a task: list the files you'll create or change, then do it.
+- After a task: tell me exactly what to run and what to check to test it. Then update the roadmap.
+- If a command needs interactive input (e.g. `npx convex dev` login, Clerk keys), **stop and tell me what to run or paste.** Don't guess keys or fake env values.
+- If something conflicts with this file, ask before deviating.
+- Never commit secrets. `.env.local` stays in `.gitignore`.
+
+---
+
+## 10. TASK 1: Initialize the project (do this now)
+
+**Goal:** A running Next.js + Tailwind + shadcn + Convex app that shows "Convex: ok", ready to deploy on Vercel.
+
+**Steps**
+1. Scaffold Next.js in the current folder, non-interactively:
+   `npx create-next-app@latest . --ts --tailwind --eslint --app --no-src-dir --import-alias "@/*" --use-npm`
+   If it refuses because the folder isn't empty (this CLAUDE.md is here), scaffold into `./tmp-app`, move everything up into the root, delete `tmp-app`, and keep CLAUDE.md untouched.
+2. Init shadcn with defaults: `npx shadcn@latest init -d`. Then add: `button card input label table dialog badge select sonner`.
+3. Install Convex: `npm install convex`.
+4. **Stop and ask me to run `npx convex dev`** in a separate terminal (it needs a browser login and creates `.env.local` + the `convex/` folder). Wait until I confirm.
+5. Create `components/ConvexClientProvider.tsx` (client component using `ConvexReactClient` with `NEXT_PUBLIC_CONVEX_URL`) and wrap `app/layout.tsx` with it. Add `<Toaster />` from sonner.
+6. Create `convex/health.ts` with a public query `ping` returning `"ok"`.
+7. Replace `app/page.tsx` with a simple mobile-first page: heading "Shift" and the text `Convex: {ping result}` (show "loading…" while undefined).
+8. Set page metadata: title "Shift", viewport for mobile.
+9. Make sure `.env.local` is in `.gitignore`.
+10. Write `README.md` with: what the app is (1 line), local setup (`npm install`, `npx convex dev`, `npm run dev`), and Vercel deploy steps:
+    - Env vars: `CONVEX_DEPLOY_KEY` (production key from the Convex dashboard)
+    - Build command: `npx convex deploy --cmd 'npm run build'`
+11. Initialize git and make the first commit: `chore: initialize Next.js + Tailwind + shadcn + Convex`.
+
+**Acceptance criteria**
+- `npm run dev` runs with no errors or TypeScript errors.
+- localhost:3000 shows "Shift" and "Convex: ok".
+- `npm run build` succeeds.
+- No secrets committed.
+
+**Then tell me:** how to test it, and the exact steps to push to GitHub and deploy on Vercel.
+
+---
+
+## Roadmap
+
+- [ ] 1. Initialize project (Next.js, Tailwind, shadcn, Convex, deploy)
+- [ ] 2. Schema + seed (employees, locations, shifts)
+- [ ] 3. Auth with Clerk + role routing
+- [ ] 4. Manager: employee management
+- [ ] 5. Tap to clock in/out (`/tap`)
+- [ ] 6. Worker: My hours (`/me`)
+- [ ] 7. Manager dashboard: who's in now
+- [ ] 8. Manager: hours table
+- [ ] 9. Manager: edit / add / void entries
+- [ ] 10. Export to Excel
+- [ ] 11. NFC sticker field test (manual, no code)
+
+## Decision log
+
+- 2026-09-23: MVP = clock in/out via URL on NFC sticker (not Web NFC), worker self-view, manager live view, hours table, audited edits, .xlsx export. Pay and schedules parked until after the 2-month pilot.
+- 2026-09-23: Building solo. Live dashboard (item 7) can slip past launch if time is short.

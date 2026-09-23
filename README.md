@@ -1,0 +1,28 @@
+# Tappa
+
+Workers tap their phone on an NFC sticker at the entrance to clock in and out; managers review, fix and export the hours.
+
+## Local setup
+
+You need Node.js 20.9+ and a free [Convex](https://convex.dev) account.
+
+1. `npm install`
+2. `npx convex dev`
+   - The first run opens your browser to log in and creates your dev deployment.
+   - It writes `.env.local` (git-ignored, never commit it) and generates `convex/_generated/`.
+   - Leave it running: it pushes changes in `convex/` on every save.
+3. In a second terminal: `npm run dev`, then open http://localhost:3000. It should show **Convex: ok**.
+
+## Deploy on Vercel
+
+1. In the Convex dashboard, open your project's **Settings** page, click **Generate Production Deploy Key** and copy the key.
+2. In Vercel: **Add New… → Project** and import this GitHub repo (framework preset: Next.js).
+3. Before clicking Deploy, set:
+   - **Build Command** (Build and Output Settings → Override):
+     ```
+     npx convex deploy --cmd 'npm run build'
+     ```
+   - **Environment variable** `CONVEX_DEPLOY_KEY` = the key from step 1. It must apply to Production.
+4. Click **Deploy**.
+
+`npx convex deploy` pushes the functions in `convex/` to your production Convex deployment, then runs `npm run build` with `NEXT_PUBLIC_CONVEX_URL` pointing at it. Preview deployments (other branches) fail to build until you add a separate preview deploy key; Convex refuses to deploy them to production. That's fine for now.
