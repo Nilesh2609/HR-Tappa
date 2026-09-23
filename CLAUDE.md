@@ -218,7 +218,7 @@ middleware.ts
 
 ## Roadmap
 
-- [ ] 1. Initialize project (Next.js, Tailwind, shadcn, Convex, deploy)
+- [x] 1. Initialize project (Next.js, Tailwind, shadcn, Convex, deploy)
 - [ ] 2. Schema + seed (employees, locations, shifts)
 - [ ] 3. Auth with Clerk + role routing
 - [ ] 4. Manager: employee management
