@@ -13,6 +13,18 @@ You need Node.js 20.9+ and a free [Convex](https://convex.dev) account.
    - Leave it running: it pushes changes in `convex/` on every save.
 3. In a second terminal: `npm run dev`, then open http://localhost:3000. It should show **Convex: ok**.
 
+## Test data
+
+Load fake employees, a location and two weeks of shifts into your **dev** deployment (it refuses to run if employees already exist):
+
+```bash
+npx convex run seed:run '{"managerEmail":"you@example.com","managerName":"Your Name"}'
+```
+
+Use the email you'll sign in with, so your account becomes the manager. No terminal? In the [Convex dashboard](https://dashboard.convex.dev) open your dev deployment → **Functions** → `seed:run` → **Run function**, and paste the same JSON as arguments.
+
+The output includes `tapPath`, the link that goes on the NFC sticker (`https://<domain>/tap?t=…`). Never run the seed against production.
+
 ## Deploy on Vercel
 
 1. In the Convex dashboard, open your project's **Settings** page, click **Generate Production Deploy Key** and copy the key.
