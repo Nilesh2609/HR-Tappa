@@ -1,4 +1,4 @@
-# Tappa
+# HR-Tappa
 
 Workers tap their phone on an NFC sticker at the entrance to clock in and out; managers review, fix and export the hours.
 
