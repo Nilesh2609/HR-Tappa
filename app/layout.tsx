@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { ClerkProvider } from "@clerk/nextjs";
 import { ConvexClientProvider } from "@/components/ConvexClientProvider";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
@@ -32,7 +33,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
-        <ConvexClientProvider>{children}</ConvexClientProvider>
+        {/* Signed-out users go to our own /sign-in page; after signing out they land there too. */}
+        <ClerkProvider signInUrl="/sign-in" afterSignOutUrl="/sign-in">
+          <ConvexClientProvider>{children}</ConvexClientProvider>
+        </ClerkProvider>
         <Toaster />
       </body>
     </html>

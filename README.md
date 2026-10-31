@@ -13,6 +13,19 @@ You need Node.js 20.9+ and a free [Convex](https://convex.dev) account.
    - Leave it running: it pushes changes in `convex/` on every save.
 3. In a second terminal: `npm run dev`, then open http://localhost:3000. It should show **Convex: ok**.
 
+## Sign-in (Clerk)
+
+1. At [dashboard.clerk.com](https://dashboard.clerk.com) create an application with **Email** sign-in (email verification code, no password).
+2. Activate Clerk's **Convex integration** and copy the **Frontend API URL** it shows.
+3. In the Convex dashboard (dev deployment) → **Settings → Environment Variables**, set `CLERK_JWT_ISSUER_DOMAIN` to that URL.
+4. Add the Clerk API keys to `.env.local` (never commit them):
+   ```
+   NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_test_...
+   CLERK_SECRET_KEY=sk_test_...
+   ```
+
+Signing in matches your Clerk email to the `employees` table: managers go to `/admin`, workers to `/me`, unknown emails to `/not-registered`.
+
 ## Test data
 
 Load fake employees, a location and two weeks of shifts into your **dev** deployment (it refuses to run if employees already exist):

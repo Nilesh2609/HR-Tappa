@@ -8,7 +8,9 @@
  * @module
  */
 
+import type * as employees from "../employees.js";
 import type * as health from "../health.js";
+import type * as lib_auth from "../lib/auth.js";
 import type * as seed from "../seed.js";
 
 import type {
@@ -18,7 +20,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  employees: typeof employees;
   health: typeof health;
+  "lib/auth": typeof lib_auth;
   seed: typeof seed;
 }>;
 

@@ -157,7 +157,7 @@ convex/
 lib/
   time.ts
   export.ts
-middleware.ts
+proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 ```
 
 ---
@@ -234,3 +234,4 @@ middleware.ts
 
 - 2026-09-23: MVP = clock in/out via URL on NFC sticker (not Web NFC), worker self-view, manager live view, hours table, audited edits, .xlsx export. Pay and schedules parked until after the 2-month pilot.
 - 2026-09-23: Building solo. Live dashboard (item 7) can slip past launch if time is short.
+- 2026-10-31: `middleware.ts` → `proxy.ts` (Next 16 renamed the file convention; same job). Added small shared components `RoleGate` (client-side role redirect) and `SignOutLink`.
