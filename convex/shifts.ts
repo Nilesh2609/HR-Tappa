@@ -1,0 +1,115 @@
+import { v } from "convex/values";
+import { mutation } from "./_generated/server";
+import { requireEmployee } from "./lib/auth";
+
+const MINUTE = 60 * 1000;
+const HOUR = 60 * MINUTE;
+
+/** Taps closer together than this ask "are you sure?" instead of toggling (rule 8). */
+const DOUBLE_TAP_WINDOW = 2 * MINUTE;
+/** An open shift older than this is treated as a forgotten clock-out (rule 9). */
+const STALE_OPEN_SHIFT = 12 * HOUR;
+
+/**
+ * Called by /tap when a worker taps the NFC sticker. Toggles their shift using server time.
+ *
+ * - Clocked in → clocks out.  Not clocked in → clocks in.
+ * - Last clock event < 2 min ago → returns "confirm"; the page calls again with confirm: true.
+ * - Open shift older than 12h (forgot to clock out) → starts a new shift and leaves the old one
+ *   open and flagged for the manager. Never auto-closes it, so no fake 24h shift is recorded.
+ */
+export const tap = mutation({
+  args: { token: v.string(), confirm: v.optional(v.boolean()) },
+  returns: v.union(
+    v.object({
+      status: v.literal("clocked_in"),
+      at: v.number(),
+      locationName: v.string(),
+      forgotClockOutSince: v.optional(v.number()),
+    }),
+    v.object({
+      status: v.literal("clocked_out"),
+      at: v.number(),
+      clockIn: v.number(),
+      locationName: v.string(),
+    }),
+    v.object({
+      status: v.literal("confirm"),
+      wouldClock: v.union(v.literal("in"), v.literal("out")),
+      lastEventAt: v.number(),
+      minutesAgo: v.number(), // from server time, so a wrong phone clock can't skew it
+    }),
+    v.object({ status: v.literal("invalid_tag") }),
+  ),
+  handler: async (ctx, args) => {
+    const employee = await requireEmployee(ctx); // signed in, linked, active
+    const now = Date.now(); // server time only (rule 1)
+
+    const location = await ctx.db
+      .query("locations")
+      .withIndex("by_token", (q) => q.eq("tagToken", args.token))
+      .unique();
+    if (location === null || !location.active)
+      return { status: "invalid_tag" as const };
+
+    // The employee's open (not voided) shift, newest first. Normally there's at most one.
+    const openShifts = await ctx.db
+      .query("shifts")
+      .withIndex("by_employee_open", (q) =>
+        q.eq("employeeId", employee._id).eq("clockOut", undefined),
+      )
+      .collect();
+    const open =
+      openShifts
+        .filter((s) => !s.voided)
+        .sort((a, b) => b.clockIn - a.clockIn)[0] ?? null;
+    const currentShift =
+      open !== null && now - open.clockIn <= STALE_OPEN_SHIFT ? open : null;
+
+    // Double-tap guard: when was their last clock-in or clock-out?
+    const latest = await ctx.db
+      .query("shifts")
+      .withIndex("by_employee_clockIn", (q) => q.eq("employeeId", employee._id))
+      .order("desc")
+      .filter((q) => q.neq(q.field("voided"), true))
+      .first();
+    const lastEventAt =
+      latest === null ? null : (latest.clockOut ?? latest.clockIn);
+    if (
+      !args.confirm &&
+      lastEventAt !== null &&
+      now - lastEventAt < DOUBLE_TAP_WINDOW
+    ) {
+      return {
+        status: "confirm" as const,
+        wouldClock: currentShift !== null ? ("out" as const) : ("in" as const),
+        lastEventAt,
+        minutesAgo: Math.floor((now - lastEventAt) / MINUTE),
+      };
+    }
+
+    if (currentShift !== null) {
+      await ctx.db.patch(currentShift._id, { clockOut: now });
+      return {
+        status: "clocked_out" as const,
+        at: now,
+        clockIn: currentShift.clockIn,
+        locationName: location.name,
+      };
+    }
+
+    await ctx.db.insert("shifts", {
+      employeeId: employee._id,
+      locationId: location._id,
+      clockIn: now,
+      source: "nfc",
+    });
+    return {
+      status: "clocked_in" as const,
+      at: now,
+      locationName: location.name,
+      // Set when an old open shift was left for the manager to fix.
+      ...(open !== null ? { forgotClockOutSince: open.clockIn } : {}),
+    };
+  },
+});

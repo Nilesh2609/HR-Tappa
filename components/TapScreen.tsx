@@ -1,0 +1,225 @@
+"use client";
+
+import { useMutation } from "convex/react";
+import { CheckCircle2, CircleAlert, Clock, LogOut } from "lucide-react";
+import Link from "next/link";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { api } from "@/convex/_generated/api";
+import type { FunctionReturnType } from "convex/server";
+import { Button } from "@/components/ui/button";
+import { formatDate, formatDuration, formatTime } from "@/lib/time";
+
+type TapResult = FunctionReturnType<typeof api.shifts.tap>;
+type State =
+  { kind: "working" } | { kind: "error" } | { kind: "done"; result: TapResult };
+
+// Full-screen confirmation after tapping the NFC sticker. Used one-handed at the door:
+// huge text, 64px buttons, and every status has an icon and words, not just a colour.
+export function TapScreen({ token }: { token: string | null }) {
+  const tap = useMutation(api.shifts.tap);
+  const [state, setState] = useState<State>({ kind: "working" });
+  const started = useRef(false);
+
+  const run = useCallback(
+    async (confirm: boolean) => {
+      if (token === null) return;
+      setState({ kind: "working" });
+      try {
+        const result = await tap({ token, confirm });
+        setState({ kind: "done", result });
+        // Drop ?t= from the address bar, so reopening or refreshing this tab later can't
+        // clock the worker in or out again by accident.
+        window.history.replaceState(null, "", "/tap");
+      } catch {
+        setState({ kind: "error" });
+      }
+    },
+    [tap, token],
+  );
+
+  useEffect(() => {
+    if (started.current || token === null) return;
+    started.current = true; // React may run effects twice in dev; tap only once
+    void run(false);
+  }, [run, token]);
+
+  if (token === null) {
+    return (
+      <Screen
+        tone="neutral"
+        icon={<Clock aria-hidden className="size-20" />}
+        title="Tap the sticker"
+      >
+        <p className="text-xl">
+          Hold your phone to the sticker at the entrance to clock in or out.
+        </p>
+      </Screen>
+    );
+  }
+
+  if (state.kind === "working") {
+    return (
+      <Screen
+        tone="neutral"
+        icon={<Clock aria-hidden className="size-20 animate-pulse" />}
+        title="One moment…"
+      />
+    );
+  }
+
+  if (state.kind === "error") {
+    return (
+      <Screen
+        tone="neutral"
+        icon={<CircleAlert aria-hidden className="size-20" />}
+        title="That didn't work"
+      >
+        <p className="text-xl">Check your internet connection and try again.</p>
+        <BigButton onClick={() => run(false)}>Try again</BigButton>
+      </Screen>
+    );
+  }
+
+  const r = state.result;
+  switch (r.status) {
+    case "clocked_in":
+      return (
+        <Screen
+          tone="in"
+          icon={<CheckCircle2 aria-hidden className="size-24" />}
+          title="Clocked in"
+        >
+          <p className="text-7xl font-bold tabular-nums">{formatTime(r.at)}</p>
+          <p className="text-xl">
+            {r.locationName} · {formatDate(r.at)}
+          </p>
+          {r.forgotClockOutSince !== undefined && (
+            <p role="note" className="rounded-xl bg-white/15 p-4 text-lg">
+              You didn&apos;t clock out last time (in since{" "}
+              {formatTime(r.forgotClockOutSince)} on{" "}
+              {formatDate(r.forgotClockOutSince)}). Your manager will fix it.
+            </p>
+          )}
+        </Screen>
+      );
+    case "clocked_out":
+      return (
+        <Screen
+          tone="out"
+          icon={<LogOut aria-hidden className="size-24" />}
+          title="Clocked out"
+        >
+          <p className="text-7xl font-bold tabular-nums">{formatTime(r.at)}</p>
+          <p className="text-2xl">
+            You worked {formatDuration(r.at - r.clockIn)}
+          </p>
+          <p className="text-lg opacity-80">
+            Since {formatTime(r.clockIn)} · {r.locationName}
+          </p>
+        </Screen>
+      );
+    case "confirm": {
+      const lastWas = r.wouldClock === "out" ? "clocked in" : "clocked out";
+      const ago =
+        r.minutesAgo < 1
+          ? "less than a minute ago"
+          : r.minutesAgo === 1
+            ? "1 minute ago"
+            : `${r.minutesAgo} minutes ago`;
+      return (
+        <Screen
+          tone="neutral"
+          icon={<CircleAlert aria-hidden className="size-20" />}
+          title="Are you sure?"
+        >
+          <p className="text-xl">
+            You {lastWas} {ago}, at {formatTime(r.lastEventAt)}.
+          </p>
+          <BigButton onClick={() => run(true)}>
+            {r.wouldClock === "out" ? "Yes, clock out" : "Yes, clock in again"}
+          </BigButton>
+          <Link
+            href="/me"
+            className="inline-flex h-16 w-full items-center justify-center rounded-xl border-2 border-current text-xl font-semibold outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+          >
+            No, keep it as it is
+          </Link>
+        </Screen>
+      );
+    }
+    case "invalid_tag":
+      return (
+        <Screen
+          tone="neutral"
+          icon={<CircleAlert aria-hidden className="size-20" />}
+          title="This sticker isn't working"
+        >
+          <p className="text-xl">
+            Please tell your manager. Nothing was recorded.
+          </p>
+        </Screen>
+      );
+  }
+}
+
+const TONES = {
+  in: "bg-emerald-700 text-white",
+  out: "bg-zinc-900 text-white",
+  neutral: "bg-background text-foreground",
+} as const;
+
+function Screen({
+  tone,
+  icon,
+  title,
+  children,
+}: {
+  tone: keyof typeof TONES;
+  icon: ReactNode;
+  title: string;
+  children?: ReactNode;
+}) {
+  return (
+    <main
+      className={`flex min-h-dvh flex-1 flex-col items-center justify-between gap-8 p-6 text-center ${TONES[tone]}`}
+    >
+      <div className="flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-5">
+        {icon}
+        {/* The status region makes screen readers announce the result; the h1 stays a heading. */}
+        <div role="status">
+          <h1 className="text-5xl font-bold tracking-tight">{title}</h1>
+        </div>
+        {children}
+      </div>
+      <Link
+        href="/me"
+        className="inline-flex h-12 items-center rounded-lg px-4 text-lg font-medium underline underline-offset-4 outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+      >
+        See my hours
+      </Link>
+    </main>
+  );
+}
+
+function BigButton({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Button
+      onClick={onClick}
+      className="h-16 w-full rounded-xl text-xl font-semibold"
+    >
+      {children}
+    </Button>
+  );
+}

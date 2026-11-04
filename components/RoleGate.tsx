@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { api } from "@/convex/_generated/api";
@@ -17,7 +17,10 @@ export function RoleGate({
   role: "manager" | "employee";
   children: ReactNode;
 }) {
-  const me = useQuery(api.employees.me);
+  // Wait until Convex has the sign-in token. Before that, `me` would wrongly come back null
+  // (it runs as signed-out) and we'd try to link or redirect too early.
+  const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
+  const me = useQuery(api.employees.me, isAuthenticated ? {} : "skip");
   const linkMe = useMutation(api.employees.linkMe);
   const router = useRouter();
   const linking = useRef(false);
@@ -26,6 +29,11 @@ export function RoleGate({
     me != null && me.active && (role === "employee" || me.role === "manager");
 
   useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      // Signed in with Clerk (proxy.ts checked) but Convex rejected the token. "/" shows the error.
+      router.replace("/");
+      return;
+    }
     if (me === undefined || allowed) return; // still loading, or fine
 
     if (me === null) {
@@ -43,7 +51,7 @@ export function RoleGate({
 
     // Linked but deactivated, or a worker on a manager page.
     router.replace(me.active ? "/me" : "/not-registered?reason=deactivated");
-  }, [me, allowed, linkMe, router]);
+  }, [authLoading, isAuthenticated, me, allowed, linkMe, router]);
 
   if (!allowed) {
     return (
