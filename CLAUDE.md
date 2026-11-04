@@ -4,7 +4,7 @@ This file is the source of truth for this project. Read it fully before doing an
 When a task is done, update the **Roadmap** checkboxes at the bottom.
 
 ---
-App name: Tappa
+App name: HR-Tappa
 
 ## 1. What we're building
 

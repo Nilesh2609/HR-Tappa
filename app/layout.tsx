@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Tappa",
+  title: "HR-Tappa",
   description: "Tap your phone on the sticker to clock in and out.",
 };
 
