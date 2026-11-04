@@ -223,7 +223,7 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - [x] 3. Auth with Clerk + role routing
 - [x] 4. Manager: employee management
 - [x] 5. Tap to clock in/out (`/tap`)
-- [ ] 6. Worker: My hours (`/me`)
+- [x] 6. Worker: My hours (`/me`)
 - [ ] 7. Manager dashboard: who's in now
 - [ ] 8. Manager: hours table
 - [ ] 9. Manager: edit / add / void entries
@@ -240,3 +240,4 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-04: Live at https://hr-tappa.vercel.app (Vercel project `hr-tappa`, production branch = GitHub default branch). Env vars in Vercel: `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (sensitive).
 - 2026-11-04: Step 4 rules: emails are unique (sign-in matches by email); changing an employee's email unlinks their Clerk account so they must sign in with the new one; a manager can't deactivate themselves or remove their own manager role (prevents lock-out). `RoleGate` now calls `linkMe` itself when the user isn't linked yet, so a first sign-in that starts on a deep link (e.g. `/tap?t=…`) stays on that page. Added `lib/errors.ts` (shows ConvexError text) and `components/admin/AdminNav.tsx`.
 - 2026-11-04: Step 5 (`shifts.tap`): a tap when the open shift is older than 12h (forgot to clock out) starts a **new** shift and leaves the old one open + flagged for the manager, instead of recording a fake ~24h shift. This briefly allows two open shifts for that employee until the manager fixes the old one (rule 10 still applies to manual edits). After a tap, `/tap` drops `?t=` from the address bar so a refresh can't toggle again. `RoleGate` waits for Convex auth before deciding (fixes a race that bounced deep links to `/`). Idea parked for after the pilot: location checks / auto clock-out (needs a native app; conflicts with rule 9).
+- 2026-11-05: Step 6 (`/me`, `shifts.mine`): shows the last 6 weeks of the worker's own non-voided shifts. Weeks run Monday–Sunday in Berlin time; a shift counts towards the week/month of the Berlin date it started (rule 3). Totals include the current shift up to now (display-only clock in `lib/useNow.ts`, refreshed every 30 s); a forgotten open shift (>12h) counts 0h and 0 days and shows a "your manager will fix it" note. Manager changes show as "Added by manager" / "Changed by manager" with the reason; the manager's identity isn't exposed to workers.

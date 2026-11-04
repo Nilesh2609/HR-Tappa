@@ -1,9 +1,10 @@
 import { v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 import { requireEmployee } from "./lib/auth";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
 
 /** Taps closer together than this ask "are you sure?" instead of toggling (rule 8). */
 const DOUBLE_TAP_WINDOW = 2 * MINUTE;
@@ -111,5 +112,46 @@ export const tap = mutation({
       // Set when an old open shift was left for the manager to fix.
       ...(open !== null ? { forgotClockOutSince: open.clockIn } : {}),
     };
+  },
+});
+
+/**
+ * The signed-in person's own shifts from the last ~6 weeks (enough for "this week",
+ * "this month" and a recent list). Workers can only ever see themselves (rule 5).
+ * Voided shifts are left out; the manager's user id isn't exposed, only that it was changed.
+ */
+export const mine = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      _id: v.id("shifts"),
+      clockIn: v.number(),
+      clockOut: v.optional(v.number()),
+      source: v.union(v.literal("nfc"), v.literal("manual")),
+      changedByManager: v.boolean(),
+      changeReason: v.optional(v.string()),
+    }),
+  ),
+  handler: async (ctx) => {
+    const me = await requireEmployee(ctx);
+    // Date.now() in a query is fine for a lower bound; it only decides how far back to look.
+    const since = Date.now() - 42 * DAY;
+    const shifts = await ctx.db
+      .query("shifts")
+      .withIndex("by_employee_clockIn", (q) =>
+        q.eq("employeeId", me._id).gte("clockIn", since),
+      )
+      .order("desc")
+      .collect();
+    return shifts
+      .filter((s) => !s.voided)
+      .map((s) => ({
+        _id: s._id,
+        clockIn: s.clockIn,
+        clockOut: s.clockOut,
+        source: s.source,
+        changedByManager: s.editedBy !== undefined,
+        changeReason: s.editReason,
+      }));
   },
 });

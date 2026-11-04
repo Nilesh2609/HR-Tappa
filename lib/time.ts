@@ -34,3 +34,64 @@ export function formatDuration(ms: number): string {
   const minutes = totalMinutes % 60;
   return `${hours}h ${minutes}m`;
 }
+
+// ---- Calendar helpers (Berlin dates) ----
+// A shift belongs to the Berlin date it started (rule 3). Dates are handled as "YYYY-MM-DD"
+// keys; stepping between calendar days uses Date.UTC on the key's numbers, which is pure
+// calendar arithmetic (no time zones involved).
+
+const keyFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const weekdayFormat = new Intl.DateTimeFormat("en-GB", {
+  timeZone: TIME_ZONE,
+  weekday: "short",
+});
+
+/** Berlin calendar date of a moment, as "2026-11-05". */
+export function berlinDateKey(ms: number): string {
+  return keyFormat.format(ms); // en-CA formats as YYYY-MM-DD
+}
+
+/** "Thu" */
+export function formatWeekday(ms: number): string {
+  return weekdayFormat.format(ms);
+}
+
+function keyToUtcNoon(key: string): Date {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12)); // noon avoids any edge at midnight
+}
+
+function utcDateToKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** The 7 date keys (Monday → Sunday) of the week containing `key`. */
+export function weekDateKeys(key: string): string[] {
+  const date = keyToUtcNoon(key);
+  const mondayOffset = (date.getUTCDay() + 6) % 7; // Mon = 0 … Sun = 6
+  return Array.from({ length: 7 }, (_, i) => {
+    const day = new Date(date);
+    day.setUTCDate(date.getUTCDate() - mondayOffset + i);
+    return utcDateToKey(day);
+  });
+}
+
+/** "2026-11" from "2026-11-05" */
+export function monthKey(key: string): string {
+  return key.slice(0, 7);
+}
+
+/** "November 2026" from "2026-11-05" */
+export function formatMonth(key: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone: "UTC",
+    month: "long",
+    year: "numeric",
+  }).format(keyToUtcNoon(key));
+}
