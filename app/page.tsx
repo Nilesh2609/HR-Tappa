@@ -1,16 +1,54 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useConvexAuth, useMutation } from "convex/react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
+import { SignOutLink } from "@/components/SignOutLink";
 
+// Home: links the Clerk account to an employee (linkMe), then redirects by role.
+// proxy.ts already sent signed-out visitors to /sign-in, so here we just wait for Convex
+// to receive the sign-in token before calling linkMe.
 export default function Home() {
-  const ping = useQuery(api.health.ping);
+  const { isLoading, isAuthenticated } = useConvexAuth();
+  const linkMe = useMutation(api.employees.linkMe);
+  const router = useRouter();
+  const [failed, setFailed] = useState(false);
+  const started = useRef(false); // React may run effects twice in dev; link only once.
+
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || started.current) return;
+    started.current = true;
+    linkMe()
+      .then((result) => {
+        if (result.status === "ok") {
+          router.replace(result.role === "manager" ? "/admin" : "/me");
+        } else if (result.status === "deactivated") {
+          router.replace("/not-registered?reason=deactivated");
+        } else {
+          router.replace("/not-registered");
+        }
+      })
+      .catch(() => setFailed(true));
+  }, [isLoading, isAuthenticated, linkMe, router]);
+
+  // Clerk says signed in (proxy.ts let us through) but Convex rejected the token:
+  // usually CLERK_JWT_ISSUER_DOMAIN is missing or wrong in the Convex dashboard.
+  if (failed || (!isLoading && !isAuthenticated)) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
+        <h1 className="text-3xl font-bold">Something went wrong</h1>
+        <p className="text-lg">Check your internet connection and try again.</p>
+        <SignOutLink />
+      </main>
+    );
+  }
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
       <h1 className="text-5xl font-bold tracking-tight">HR-Tappa</h1>
       <p role="status" className="text-xl">
-        Convex: {ping ?? "loading…"}
+        Loading…
       </p>
     </main>
   );
