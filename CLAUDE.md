@@ -236,3 +236,4 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-09-23: Building solo. Live dashboard (item 7) can slip past launch if time is short.
 - 2026-10-31: `middleware.ts` → `proxy.ts` (Next 16 renamed the file convention; same job). Added small shared components `RoleGate` (client-side role redirect) and `SignOutLink`.
 - 2026-11-04: Clerk = email code only (no password, phone or social). Clerk JWT template `convex` (claims: aud, name, email, email_verified) was created via the Clerk API because the Convex integration hadn't created it; `ConvexProviderWithClerk` requests it on every call.
+- 2026-11-04: Vercel uses the **dev** Convex deployment + Clerk dev app for testing (plain `npm run build`, `NEXT_PUBLIC_CONVEX_URL` set in Vercel). Switch to Convex prod (`npx convex deploy --cmd 'npm run build'`) + Clerk prod before the real pilot. Work reaches the default branch via PRs that Nilesh merges.

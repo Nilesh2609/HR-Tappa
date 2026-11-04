@@ -40,14 +40,25 @@ The output includes `tapPath`, the link that goes on the NFC sticker (`https://<
 
 ## Deploy on Vercel
 
+### Now: testing setup (Convex dev + Clerk dev)
+
+Until the real pilot starts, the online app uses the **development** Convex database (with the test data) and the Clerk development app.
+
+- **Build command:** Vercel's default (`npm run build`). Convex functions are pushed separately with `npx convex dev --once`.
+- **Environment variables** (Vercel → Project → Settings → Environment Variables, all environments):
+  - `NEXT_PUBLIC_CONVEX_URL` = the dev deployment URL (`https://<name>.convex.cloud`)
+  - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` = Clerk publishable key (`pk_test_…`)
+  - `CLERK_SECRET_KEY` = Clerk secret key (`sk_test_…`), marked **Sensitive**
+
+### Later: pilot launch (Convex prod + Clerk prod)
+
 1. In the Convex dashboard, open your project's **Settings** page, click **Generate Production Deploy Key** and copy the key.
-2. In Vercel: **Add New… → Project** and import this GitHub repo (framework preset: Next.js).
-3. Before clicking Deploy, set:
+2. In Vercel set:
    - **Build Command** (Build and Output Settings → Override):
      ```
      npx convex deploy --cmd 'npm run build'
      ```
-   - **Environment variable** `CONVEX_DEPLOY_KEY` = the key from step 1. It must apply to Production.
-4. Click **Deploy**.
+   - **Environment variable** `CONVEX_DEPLOY_KEY` = the key from step 1 (Production), and remove `NEXT_PUBLIC_CONVEX_URL`.
+   - Clerk **production** keys (`pk_live_…`, `sk_live_…`), and `CLERK_JWT_ISSUER_DOMAIN` for the Clerk production app in the Convex **production** deployment.
 
-`npx convex deploy` pushes the functions in `convex/` to your production Convex deployment, then runs `npm run build` with `NEXT_PUBLIC_CONVEX_URL` pointing at it. Preview deployments (other branches) fail to build until you add a separate preview deploy key; Convex refuses to deploy them to production. That's fine for now.
+`npx convex deploy` pushes the functions in `convex/` to your production Convex deployment, then runs `npm run build` with `NEXT_PUBLIC_CONVEX_URL` pointing at it.
