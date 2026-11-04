@@ -221,7 +221,7 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - [x] 1. Initialize project (Next.js, Tailwind, shadcn, Convex, deploy)
 - [x] 2. Schema + seed (employees, locations, shifts)
 - [x] 3. Auth with Clerk + role routing
-- [ ] 4. Manager: employee management
+- [x] 4. Manager: employee management
 - [ ] 5. Tap to clock in/out (`/tap`)
 - [ ] 6. Worker: My hours (`/me`)
 - [ ] 7. Manager dashboard: who's in now
@@ -238,3 +238,4 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-04: Clerk = email code only (no password, phone or social). Clerk JWT template `convex` (claims: aud, name, email, email_verified) was created via the Clerk API because the Convex integration hadn't created it; `ConvexProviderWithClerk` requests it on every call.
 - 2026-11-04: Vercel uses the **dev** Convex deployment + Clerk dev app for testing (plain `npm run build`, `NEXT_PUBLIC_CONVEX_URL` set in Vercel). Switch to Convex prod (`npx convex deploy --cmd 'npm run build'`) + Clerk prod before the real pilot. Work reaches the default branch via PRs that Nilesh merges.
 - 2026-11-04: Live at https://hr-tappa.vercel.app (Vercel project `hr-tappa`, production branch = GitHub default branch). Env vars in Vercel: `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (sensitive).
+- 2026-11-04: Step 4 rules: emails are unique (sign-in matches by email); changing an employee's email unlinks their Clerk account so they must sign in with the new one; a manager can't deactivate themselves or remove their own manager role (prevents lock-out). `RoleGate` now calls `linkMe` itself when the user isn't linked yet, so a first sign-in that starts on a deep link (e.g. `/tap?t=…`) stays on that page. Added `lib/errors.ts` (shows ConvexError text) and `components/admin/AdminNav.tsx`.

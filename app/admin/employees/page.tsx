@@ -1,0 +1,217 @@
+"use client";
+
+import { useMutation, useQuery } from "convex/react";
+import { useState } from "react";
+import { toast } from "sonner";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  EmployeeDialog,
+  type EditableEmployee,
+} from "@/components/admin/EmployeeDialog";
+import { errorMessage } from "@/lib/errors";
+
+type Row = EditableEmployee & { active: boolean; signedIn: boolean };
+
+export default function EmployeesPage() {
+  const employees = useQuery(api.employees.list);
+  const setActive = useMutation(api.employees.setActive);
+
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<EditableEmployee | null>(null);
+  const [toDeactivate, setToDeactivate] = useState<Row | null>(null);
+
+  function openAdd() {
+    setEditing(null);
+    setDialogOpen(true);
+  }
+  function openEdit(row: Row) {
+    setEditing(row);
+    setDialogOpen(true);
+  }
+
+  async function changeActive(id: Id<"employees">, name: string, active: boolean) {
+    try {
+      await setActive({ id, active });
+      toast.success(active ? `${name} is active again` : `${name} is deactivated`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  const activeCount = employees?.filter((e) => e.active).length ?? 0;
+
+  return (
+    <main className="mx-auto w-full max-w-4xl flex-1 p-4 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold">Employees</h1>
+          {employees && (
+            <p className="text-sm text-muted-foreground">
+              {activeCount} active · {employees.length - activeCount} deactivated
+            </p>
+          )}
+        </div>
+        <Button className="h-11 px-5 text-base" onClick={openAdd}>
+          Add employee
+        </Button>
+      </div>
+
+      {employees === undefined ? (
+        <p role="status" className="py-8 text-center text-lg">
+          Loading…
+        </p>
+      ) : employees.length === 0 ? (
+        <p className="py-8 text-center text-lg">No employees yet. Add your first one.</p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead className="hidden sm:table-cell">Role</TableHead>
+              <TableHead className="hidden sm:table-cell">Status</TableHead>
+              <TableHead className="text-right">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {employees.map((e) => (
+              <TableRow key={e._id}>
+                <TableCell
+                  className={`whitespace-normal ${e.active ? "" : "text-muted-foreground"}`}
+                >
+                  <div className="font-medium">
+                    {e.name}
+                    {e.isMe && <span className="text-muted-foreground"> (you)</span>}
+                  </div>
+                  <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                    {e.email}
+                  </div>
+                  {/* Role and status move under the name on small screens. */}
+                  <div className="text-sm text-muted-foreground sm:hidden">
+                    {e.role === "manager" ? "Manager" : "Worker"}
+                  </div>
+                  <div className="mt-1 sm:hidden">
+                    <StatusBadge active={e.active} signedIn={e.signedIn} />
+                  </div>
+                </TableCell>
+                <TableCell className="hidden sm:table-cell">
+                  {e.role === "manager" ? "Manager" : "Worker"}
+                </TableCell>
+                <TableCell className="hidden whitespace-normal sm:table-cell">
+                  <StatusBadge active={e.active} signedIn={e.signedIn} />
+                </TableCell>
+                <TableCell className="text-right">
+                  <div className="flex flex-col items-end gap-2 sm:flex-row sm:justify-end">
+                    <Button
+                      variant="outline"
+                      className="h-11 min-w-20 px-4"
+                      onClick={() => openEdit(e)}
+                      aria-label={`Edit ${e.name}`}
+                    >
+                      Edit
+                    </Button>
+                    {e.active ? (
+                      <Button
+                        variant="ghost"
+                        className="h-11 min-w-20 px-4"
+                        onClick={() => setToDeactivate(e)}
+                        disabled={e.isMe}
+                        aria-label={`Deactivate ${e.name}`}
+                      >
+                        Deactivate
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        className="h-11 min-w-20 px-4"
+                        onClick={() => changeActive(e._id, e.name, true)}
+                        aria-label={`Reactivate ${e.name}`}
+                      >
+                        Reactivate
+                      </Button>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+
+      <EmployeeDialog open={dialogOpen} onOpenChange={setDialogOpen} employee={editing} />
+
+      {/* Confirm before deactivating: it stops that person signing in and clocking in. */}
+      <Dialog
+        open={toDeactivate !== null}
+        onOpenChange={(open) => {
+          if (!open) setToDeactivate(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Deactivate {toDeactivate?.name}?</DialogTitle>
+            <DialogDescription>
+              They won&apos;t be able to sign in or clock in. Their past hours stay, and you
+              can reactivate them any time.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              className="h-11 px-5 text-base"
+              onClick={() => setToDeactivate(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              className="h-11 px-5 text-base"
+              onClick={async () => {
+                if (toDeactivate === null) return;
+                const { _id, name } = toDeactivate;
+                setToDeactivate(null);
+                await changeActive(_id, name, false);
+              }}
+            >
+              Deactivate
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </main>
+  );
+}
+
+// Text, not just colour, says the status (accessibility).
+function StatusBadge({ active, signedIn }: { active: boolean; signedIn: boolean }) {
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <Badge variant={active ? "secondary" : "outline"}>
+        {active ? "Active" : "Deactivated"}
+      </Badge>
+      {active && !signedIn && (
+        <span className="text-xs text-muted-foreground">Not signed in yet</span>
+      )}
+    </div>
+  );
+}
