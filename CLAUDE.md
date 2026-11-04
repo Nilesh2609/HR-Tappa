@@ -222,7 +222,7 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - [x] 2. Schema + seed (employees, locations, shifts)
 - [x] 3. Auth with Clerk + role routing
 - [x] 4. Manager: employee management
-- [ ] 5. Tap to clock in/out (`/tap`)
+- [x] 5. Tap to clock in/out (`/tap`)
 - [ ] 6. Worker: My hours (`/me`)
 - [ ] 7. Manager dashboard: who's in now
 - [ ] 8. Manager: hours table
@@ -239,3 +239,4 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-04: Vercel uses the **dev** Convex deployment + Clerk dev app for testing (plain `npm run build`, `NEXT_PUBLIC_CONVEX_URL` set in Vercel). Switch to Convex prod (`npx convex deploy --cmd 'npm run build'`) + Clerk prod before the real pilot. Work reaches the default branch via PRs that Nilesh merges.
 - 2026-11-04: Live at https://hr-tappa.vercel.app (Vercel project `hr-tappa`, production branch = GitHub default branch). Env vars in Vercel: `NEXT_PUBLIC_CONVEX_URL`, `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (sensitive).
 - 2026-11-04: Step 4 rules: emails are unique (sign-in matches by email); changing an employee's email unlinks their Clerk account so they must sign in with the new one; a manager can't deactivate themselves or remove their own manager role (prevents lock-out). `RoleGate` now calls `linkMe` itself when the user isn't linked yet, so a first sign-in that starts on a deep link (e.g. `/tap?t=…`) stays on that page. Added `lib/errors.ts` (shows ConvexError text) and `components/admin/AdminNav.tsx`.
+- 2026-11-04: Step 5 (`shifts.tap`): a tap when the open shift is older than 12h (forgot to clock out) starts a **new** shift and leaves the old one open + flagged for the manager, instead of recording a fake ~24h shift. This briefly allows two open shifts for that employee until the manager fixes the old one (rule 10 still applies to manual edits). After a tap, `/tap` drops `?t=` from the address bar so a refresh can't toggle again. `RoleGate` waits for Convex auth before deciding (fixes a race that bounced deep links to `/`). Idea parked for after the pilot: location checks / auto clock-out (needs a native app; conflicts with rule 9).
