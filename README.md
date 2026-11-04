@@ -15,8 +15,8 @@ You need Node.js 20.9+ and a free [Convex](https://convex.dev) account.
 
 ## Sign-in (Clerk)
 
-1. At [dashboard.clerk.com](https://dashboard.clerk.com) create an application with **Email** sign-in (email verification code, no password).
-2. Activate Clerk's **Convex integration** and copy the **Frontend API URL** it shows.
+1. At [dashboard.clerk.com](https://dashboard.clerk.com) create a **Consumer** application. Under **User & authentication**: email with verification code **on**; password, phone and social sign-in **off**.
+2. Activate Clerk's **Convex integration** and copy the **Frontend API URL** it shows. Check that **Configure → JWT templates** now lists one named `convex`; the app needs it.
 3. In the Convex dashboard (dev deployment) → **Settings → Environment Variables**, set `CLERK_JWT_ISSUER_DOMAIN` to that URL.
 4. Add the Clerk API keys to `.env.local` (never commit them):
    ```
