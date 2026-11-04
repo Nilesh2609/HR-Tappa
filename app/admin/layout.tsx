@@ -1,6 +1,12 @@
+import { AdminNav } from "@/components/admin/AdminNav";
 import { RoleGate } from "@/components/RoleGate";
 
-// Every /admin page is for managers only. The Dashboard / Hours / Employees nav comes in a later step.
+// Every /admin page is for managers only, with the shared nav on top.
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
-  return <RoleGate role="manager">{children}</RoleGate>;
+  return (
+    <RoleGate role="manager">
+      <AdminNav />
+      {children}
+    </RoleGate>
+  );
 }

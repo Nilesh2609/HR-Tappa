@@ -42,6 +42,8 @@ The output includes `tapPath`, the link that goes on the NFC sticker (`https://<
 
 ### Now: testing setup (Convex dev + Clerk dev)
 
+Live at **https://hr-tappa.vercel.app** (Vercel project `hr-tappa`). Every push to the GitHub default branch deploys automatically.
+
 Until the real pilot starts, the online app uses the **development** Convex database (with the test data) and the Clerk development app.
 
 - **Build command:** Vercel's default (`npm run build`). Convex functions are pushed separately with `npx convex dev --once`.
