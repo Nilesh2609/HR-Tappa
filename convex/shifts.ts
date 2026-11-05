@@ -1,12 +1,13 @@
 import { ConvexError, v } from "convex/values";
 import {
   berlinDateKey,
+  berlinToUtc,
   daysBetween,
   isDateKey,
   utcWindowForDates,
 } from "../lib/time";
-import type { Id } from "./_generated/dataModel";
-import { mutation, query } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { mutation, query, type MutationCtx } from "./_generated/server";
 import { requireEmployee, requireManager } from "./lib/auth";
 
 const MINUTE = 60 * 1000;
@@ -296,5 +297,196 @@ export const list = query({
       });
     }
     return rows.sort((a, b) => a.clockIn - b.clockIn);
+  },
+});
+
+// ---------- Manager edits (roadmap step 9) ----------
+// Every change keeps an audit trail (rule 7) and passes the same checks (rule 10).
+
+/** A Berlin wall-clock moment typed by a manager: date "YYYY-MM-DD" + time "HH:mm". */
+const wallClock = v.object({ date: v.string(), time: v.string() });
+
+const MAX_SHIFT = 16 * HOUR;
+
+function toUtc(at: { date: string; time: string }, label: string): number {
+  const ms = berlinToUtc(at.date, at.time);
+  if (ms === null) {
+    throw new ConvexError(
+      `${label}: that time doesn't exist (clocks change) or isn't valid`,
+    );
+  }
+  return ms;
+}
+
+function cleanReason(reason: string): string {
+  const trimmed = reason.trim();
+  if (trimmed.length < 3)
+    throw new ConvexError("Write a reason (at least 3 characters)");
+  if (trimmed.length > 200)
+    throw new ConvexError("Keep the reason under 200 characters");
+  return trimmed;
+}
+
+/**
+ * Rule 10: clock-out after clock-in, at most 16h, nothing in the future, no overlap with
+ * another non-voided shift of the same employee, and at most one open shift each.
+ */
+async function assertValidShift(
+  ctx: MutationCtx,
+  employeeId: Id<"employees">,
+  clockIn: number,
+  clockOut: number | undefined,
+  exceptShiftId?: Id<"shifts">,
+) {
+  const now = Date.now();
+  if (clockIn > now) throw new ConvexError("Clock-in can't be in the future");
+  if (clockOut !== undefined) {
+    if (clockOut <= clockIn)
+      throw new ConvexError("Clock-out must be after clock-in");
+    if (clockOut > now)
+      throw new ConvexError("Clock-out can't be in the future");
+    if (clockOut - clockIn > MAX_SHIFT)
+      throw new ConvexError("A shift can be at most 16 hours");
+  } else if (now - clockIn > STALE_OPEN_SHIFT) {
+    throw new ConvexError(
+      "A shift without clock-out can't be older than 12 hours. Add the clock-out time",
+    );
+  }
+
+  // Candidates that could overlap: shifts that started up to 16h before this one, plus any
+  // open shift (which could have started earlier and still be running).
+  const end = clockOut ?? Number.POSITIVE_INFINITY;
+  const nearby = await ctx.db
+    .query("shifts")
+    .withIndex("by_employee_clockIn", (q) =>
+      q
+        .eq("employeeId", employeeId)
+        .gte("clockIn", clockIn - MAX_SHIFT)
+        .lt("clockIn", end),
+    )
+    .collect();
+  const open = await ctx.db
+    .query("shifts")
+    .withIndex("by_employee_open", (q) =>
+      q.eq("employeeId", employeeId).eq("clockOut", undefined),
+    )
+    .collect();
+
+  const others = [...nearby, ...open].filter(
+    (s) => !s.voided && s._id !== exceptShiftId,
+  );
+  for (const s of others) {
+    const sEnd = s.clockOut ?? Number.POSITIVE_INFINITY;
+    if (s.clockIn < end && clockIn < sEnd) {
+      throw new ConvexError(
+        s.clockOut === undefined
+          ? "This overlaps a shift that is still open. Fix that one first"
+          : "This overlaps another shift of the same person",
+      );
+    }
+  }
+  if (
+    clockOut === undefined &&
+    open.some((s) => !s.voided && s._id !== exceptShiftId)
+  ) {
+    throw new ConvexError("This person already has an open shift");
+  }
+}
+
+async function getEditableShift(
+  ctx: MutationCtx,
+  shiftId: Id<"shifts">,
+): Promise<Doc<"shifts">> {
+  const shift = await ctx.db.get(shiftId);
+  if (shift === null) throw new ConvexError("Shift not found");
+  if (shift.voided)
+    throw new ConvexError("This shift is voided and can't be changed");
+  return shift;
+}
+
+/** Change a shift's times. Leave clockOut out to keep it open (still working). */
+export const edit = mutation({
+  args: {
+    shiftId: v.id("shifts"),
+    clockIn: wallClock,
+    clockOut: v.optional(wallClock),
+    reason: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const manager = await requireManager(ctx);
+    const shift = await getEditableShift(ctx, args.shiftId);
+    const reason = cleanReason(args.reason);
+    const clockIn = toUtc(args.clockIn, "Clock-in");
+    const clockOut = args.clockOut
+      ? toUtc(args.clockOut, "Clock-out")
+      : undefined;
+    await assertValidShift(ctx, shift.employeeId, clockIn, clockOut, shift._id);
+
+    await ctx.db.patch(shift._id, {
+      clockIn,
+      clockOut,
+      // First edit: keep what was originally recorded (rule 7). Later edits leave it alone.
+      ...(shift.originalClockIn === undefined
+        ? { originalClockIn: shift.clockIn, originalClockOut: shift.clockOut }
+        : {}),
+      editedBy: manager._id,
+      editedAt: Date.now(),
+      editReason: reason,
+    });
+    return null;
+  },
+});
+
+/** Add a shift by hand (e.g. phone battery dead). Leave clockOut out if they're still working. */
+export const addManual = mutation({
+  args: {
+    employeeId: v.id("employees"),
+    clockIn: wallClock,
+    clockOut: v.optional(wallClock),
+    reason: v.string(),
+  },
+  returns: v.id("shifts"),
+  handler: async (ctx, args) => {
+    const manager = await requireManager(ctx);
+    const employee = await ctx.db.get(args.employeeId);
+    if (employee === null) throw new ConvexError("Employee not found");
+    const reason = cleanReason(args.reason);
+    const clockIn = toUtc(args.clockIn, "Clock-in");
+    const clockOut = args.clockOut
+      ? toUtc(args.clockOut, "Clock-out")
+      : undefined;
+    await assertValidShift(ctx, employee._id, clockIn, clockOut);
+
+    return await ctx.db.insert("shifts", {
+      employeeId: employee._id,
+      clockIn,
+      clockOut,
+      source: "manual",
+      editedBy: manager._id,
+      editedAt: Date.now(),
+      editReason: reason,
+    });
+  },
+});
+
+/** Void a shift (e.g. a duplicate). It stays in the history but never counts (rule 6). */
+export const voidShift = mutation({
+  args: { shiftId: v.id("shifts"), reason: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const manager = await requireManager(ctx);
+    const shift = await getEditableShift(ctx, args.shiftId);
+    const reason = cleanReason(args.reason);
+    await ctx.db.patch(shift._id, {
+      voided: true,
+      ...(shift.originalClockIn === undefined
+        ? { originalClockIn: shift.clockIn, originalClockOut: shift.clockOut }
+        : {}),
+      editedBy: manager._id,
+      editedAt: Date.now(),
+      editReason: reason,
+    });
+    return null;
   },
 });

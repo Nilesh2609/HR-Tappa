@@ -5,7 +5,13 @@ import type { FunctionReturnType } from "convex/server";
 import { CircleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { api } from "@/convex/_generated/api";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  ShiftDialog,
+  type ShiftDialogMode,
+} from "@/components/admin/ShiftDialog";
 import { formatDate, formatDuration, formatTime } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
 
@@ -18,6 +24,7 @@ const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 export default function AdminDashboard() {
   const open = useQuery(api.shifts.openNow);
   const now = useNow();
+  const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
 
   if (open === undefined || now === null) {
     return (
@@ -53,7 +60,7 @@ export default function AdminDashboard() {
           <p className="mb-3 text-sm text-muted-foreground">
             Open for more than 12 hours (they probably forgot to clock out), or
             still clocked in after being deactivated. These are never closed
-            automatically. You&apos;ll fix them on the Hours page (coming soon).
+            automatically: tap Fix to enter the real clock-out time.
           </p>
           <ul className="flex flex-col divide-y">
             {attention.map((s) => (
@@ -69,11 +76,31 @@ export default function AdminDashboard() {
                     </Badge>
                   )}
                 </span>
-                <span className="text-base text-muted-foreground">
-                  In since {formatTime(s.clockIn)} on {formatDate(s.clockIn)} ·{" "}
-                  <span className="font-semibold whitespace-nowrap text-foreground">
-                    open for {formatDuration(now - s.clockIn)}
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <span className="text-base text-muted-foreground">
+                    In since {formatTime(s.clockIn)} on {formatDate(s.clockIn)}{" "}
+                    ·{" "}
+                    <span className="font-semibold whitespace-nowrap text-foreground">
+                      open for {formatDuration(now - s.clockIn)}
+                    </span>
                   </span>
+                  <Button
+                    variant="outline"
+                    className="h-11 px-4"
+                    aria-label={`Fix ${s.name}'s shift`}
+                    onClick={() =>
+                      setDialog({
+                        kind: "edit",
+                        shift: {
+                          _id: s.shiftId,
+                          name: s.name,
+                          clockIn: s.clockIn,
+                        },
+                      })
+                    }
+                  >
+                    Fix
+                  </Button>
                 </span>
               </li>
             ))}
@@ -122,6 +149,7 @@ export default function AdminDashboard() {
           Manage employees
         </Link>
       </p>
+      <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
     </main>
   );
 }

@@ -144,3 +144,44 @@ export function utcWindowForDates(
     end: keyToUtcNoon(addDays(to, 1)).getTime(),
   };
 }
+
+const wallClockFormat = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Berlin wall-clock time of a moment, as if it were UTC (for the conversion below). */
+function berlinWallAsUtc(ms: number): number {
+  const p = Object.fromEntries(
+    wallClockFormat.formatToParts(ms).map((x) => [x.type, x.value]),
+  );
+  return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute);
+}
+
+/** Is this an "HH:mm" time? */
+export function isTimeString(time: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
+}
+
+/**
+ * UTC milliseconds for a Berlin date + "HH:mm" (used for manual entries typed by a manager).
+ * Intl tells us how far Berlin's clock is from the guess, and we correct until they match,
+ * so summer/winter time is handled without hard-coded offsets. Returns null for a time that
+ * doesn't exist in Berlin (the hour skipped when clocks go forward in March).
+ */
+export function berlinToUtc(date: string, time: string): number | null {
+  if (!isDateKey(date) || !isTimeString(time)) return null;
+  const [y, m, d] = date.split("-").map(Number);
+  const [hh, mm] = time.split(":").map(Number);
+  const target = Date.UTC(y, m - 1, d, hh, mm);
+  let guess = target;
+  for (let i = 0; i < 3; i++) guess += target - berlinWallAsUtc(guess);
+  return berlinDateKey(guess) === date && formatTime(guess) === time
+    ? guess
+    : null;
+}
