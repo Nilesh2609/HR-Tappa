@@ -143,11 +143,28 @@ export default function AdminDashboard() {
         )}
       </section>
 
-      <p className="text-sm text-muted-foreground">
-        This page updates by itself when someone taps in or out.{" "}
-        <Link href="/admin/employees" className="underline underline-offset-4">
-          Manage employees
+      <section
+        aria-labelledby="sticker-heading"
+        className="flex flex-wrap items-center justify-between gap-3 rounded-xl p-4 ring-1 ring-foreground/10"
+      >
+        <div>
+          <h2 id="sticker-heading" className="text-lg font-bold">
+            NFC sticker
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            See the link to write onto the sticker, or make a new one.
+          </p>
+        </div>
+        <Link
+          href="/admin/sticker"
+          className="inline-flex h-11 items-center rounded-lg px-4 text-base font-medium ring-1 ring-foreground/20 outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          Sticker link
         </Link>
+      </section>
+
+      <p className="text-sm text-muted-foreground">
+        This page updates by itself when someone taps in or out.
       </p>
       <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
     </main>

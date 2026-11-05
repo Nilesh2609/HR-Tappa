@@ -11,6 +11,8 @@
 import type * as employees from "../employees.js";
 import type * as health from "../health.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_tokens from "../lib/tokens.js";
+import type * as locations from "../locations.js";
 import type * as seed from "../seed.js";
 import type * as shifts from "../shifts.js";
 
@@ -24,6 +26,8 @@ declare const fullApi: ApiFromModules<{
   employees: typeof employees;
   health: typeof health;
   "lib/auth": typeof lib_auth;
+  "lib/tokens": typeof lib_tokens;
+  locations: typeof locations;
   seed: typeof seed;
   shifts: typeof shifts;
 }>;

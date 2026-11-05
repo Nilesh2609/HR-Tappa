@@ -1,6 +1,7 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
+import { randomTagToken } from "./lib/tokens";
 
 // Test data for development. This is an internalMutation, so browsers can't call it.
 // Only you can run it, from the Convex dashboard or the CLI, so it needs no auth check (CLAUDE.md rule 4).
@@ -11,15 +12,6 @@ import type { Id } from "./_generated/dataModel";
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
-
-const URL_SAFE = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-
-// 24 random URL-safe characters. The alphabet has exactly 64 characters, so `byte % 64` is unbiased.
-function randomTagToken(): string {
-  const bytes = new Uint8Array(24);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => URL_SAFE[b % 64]).join("");
-}
 
 export const run = internalMutation({
   args: {
