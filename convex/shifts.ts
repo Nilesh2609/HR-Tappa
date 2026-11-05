@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requireEmployee } from "./lib/auth";
+import { requireEmployee, requireManager } from "./lib/auth";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -153,5 +153,48 @@ export const mine = query({
         changedByManager: s.editedBy !== undefined,
         changeReason: s.editReason,
       }));
+  },
+});
+
+/**
+ * Manager dashboard: every open (not voided) shift, with the employee's name.
+ * The page splits them into "In now" (≤ 12h) and "Needs attention" (> 12h, or the
+ * employee was deactivated while clocked in). Live: Convex re-runs this on every tap.
+ */
+export const openNow = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      shiftId: v.id("shifts"),
+      employeeId: v.id("employees"),
+      name: v.string(),
+      active: v.boolean(),
+      clockIn: v.number(),
+    }),
+  ),
+  handler: async (ctx) => {
+    await requireManager(ctx);
+    // ~50 employees: one indexed lookup each is cheaper than scanning every shift ever.
+    const employees = await ctx.db.query("employees").collect();
+    const rows = [];
+    for (const e of employees) {
+      const open = await ctx.db
+        .query("shifts")
+        .withIndex("by_employee_open", (q) =>
+          q.eq("employeeId", e._id).eq("clockOut", undefined),
+        )
+        .collect();
+      for (const s of open) {
+        if (s.voided) continue;
+        rows.push({
+          shiftId: s._id,
+          employeeId: e._id,
+          name: e.name,
+          active: e.active,
+          clockIn: s.clockIn,
+        });
+      }
+    }
+    return rows.sort((a, b) => a.clockIn - b.clockIn); // longest-running first
   },
 });
