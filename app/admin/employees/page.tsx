@@ -52,6 +52,7 @@ type Row = EditableEmployee & {
 };
 
 const GROUPS = [
+  { role: "admin", title: "Admins" },
   { role: "manager", title: "Managers" },
   { role: "worker", title: "Workers" },
 ] as const;
@@ -107,7 +108,7 @@ export default function EmployeesPage() {
     <main className="mx-auto w-full max-w-4xl flex-1 p-4 sm:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">Employees</h1>
+          <h1 className="text-2xl font-bold">Staff</h1>
           {employees && (
             <p className="text-sm text-muted-foreground">
               {activeCount} active · {employees.length - activeCount}{" "}

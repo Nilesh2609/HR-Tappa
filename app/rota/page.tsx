@@ -1,0 +1,382 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
+import { Plus } from "lucide-react";
+import { useState } from "react";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { Button } from "@/components/ui/button";
+import { LoadingBlocks } from "@/components/LoadingBlocks";
+import { PlaceFilter } from "@/components/admin/PlaceFilter";
+import { PlanDialog, type PlanDialogMode } from "@/components/rota/PlanDialog";
+import {
+  addDays,
+  berlinDateKey,
+  berlinToUtc,
+  formatDateKey,
+  formatDuration,
+  formatTime,
+  formatWeekday,
+  weekDateKeys,
+} from "@/lib/time";
+import { useNow } from "@/lib/useNow";
+import { cn } from "@/lib/utils";
+
+type Week = FunctionReturnType<typeof api.rota.week>;
+type Plan = Week["plans"][number];
+
+/** "Mon" for a Berlin date key. */
+const dayName = (key: string) => formatWeekday(berlinToUtc(key, "12:00") ?? 0);
+/** "02.11." */
+const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
+const timeRange = (p: { start: number; end: number }) =>
+  `${formatTime(p.start)}–${formatTime(p.end)}`;
+
+// The rota: plan who works when, one week and one place at a time. Laptop: a grid of people
+// × days. Phone: one list per day. Tap a shift to change it, or + to plan one.
+export default function RotaPage() {
+  const now = useNow();
+  const me = useQuery(api.employees.me);
+  const places = useQuery(api.locations.names);
+  const [weekStart, setWeekStart] = useState<string | null>(null); // null = this week
+  const [placeChoice, setPlaceChoice] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<PlanDialogMode | null>(null);
+
+  const today = now !== null ? berlinDateKey(now) : null;
+  const thisWeek = today !== null ? weekDateKeys(today)[0] : null;
+  const shownWeek = weekStart ?? thisWeek;
+  // Default place: where I usually work, else the first one.
+  const placeId =
+    placeChoice ??
+    places?.find((p) => p._id === me?.homeLocationId)?._id ??
+    places?.[0]?._id ??
+    null;
+  const place = places?.find((p) => p._id === placeId);
+
+  const week = useQuery(
+    api.rota.week,
+    shownWeek !== null && placeId !== null
+      ? { weekStart: shownWeek, locationId: placeId as Id<"locations"> }
+      : "skip",
+  );
+
+  if (places === undefined || today === null || shownWeek === null) {
+    return <LoadingBlocks />;
+  }
+  if (places.length === 0) {
+    return (
+      <main className="mx-auto w-full max-w-4xl flex-1 p-4 sm:p-6">
+        <h1 className="text-3xl font-bold tracking-tight">Rota</h1>
+        <p className="mt-4 text-lg">
+          No places yet. An admin adds them under Dashboard → Sticker links.
+        </p>
+      </main>
+    );
+  }
+
+  const days = weekDateKeys(shownWeek);
+  const people = week?.people ?? [];
+  const planned = (week?.plans ?? []).length;
+
+  const openAdd = (date: string, employeeId?: Id<"employees">) =>
+    place &&
+    setDialog({
+      kind: "add",
+      placeId: place._id,
+      placeName: place.name,
+      date,
+      employeeId,
+    });
+  const openEdit = (plan: Plan) =>
+    place && setDialog({ kind: "edit", placeName: place.name, plan });
+
+  return (
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 sm:p-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Rota</h1>
+          <p className="label-mono text-sm text-muted-foreground">
+            {shownWeek === thisWeek ? "This week" : "Week"} ·{" "}
+            {formatDateKey(days[0])} – {formatDateKey(days[6])}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-end gap-4">
+          {places.length > 1 && (
+            <PlaceFilter
+              label="Place"
+              places={places}
+              value={placeId ?? ""}
+              allowAll={false}
+              onChange={setPlaceChoice}
+            />
+          )}
+          <div role="group" aria-label="Week" className="flex">
+            <Button
+              variant="outline"
+              className="h-11 px-3 text-base"
+              onClick={() => setWeekStart(addDays(shownWeek, -7))}
+            >
+              ← <span className="sr-only">Previous week</span>
+              <span aria-hidden className="hidden sm:inline">
+                &nbsp;Previous
+              </span>
+            </Button>
+            <Button
+              variant="outline"
+              className="-ml-px h-11 px-3 text-base"
+              disabled={shownWeek === thisWeek}
+              onClick={() => setWeekStart(null)}
+            >
+              This week
+            </Button>
+            <Button
+              variant="outline"
+              className="-ml-px h-11 px-3 text-base"
+              onClick={() => setWeekStart(addDays(shownWeek, 7))}
+            >
+              <span aria-hidden className="hidden sm:inline">
+                Next&nbsp;
+              </span>
+              <span className="sr-only">Next week</span> →
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {week === undefined ? (
+        <LoadingBlocks />
+      ) : (
+        <>
+          <p className="text-base text-muted-foreground">
+            {place?.name}: {planned} {planned === 1 ? "shift" : "shifts"}{" "}
+            planned for {people.length}{" "}
+            {people.length === 1 ? "person" : "people"}. Tap a shift to change
+            it, or + to plan one.
+          </p>
+
+          {/* Phones: one list per day. */}
+          <div className="flex flex-col gap-4 md:hidden">
+            {days.map((d) => {
+              const dayPlans = week.plans.filter((p) => p.date === d);
+              return (
+                <section
+                  key={d}
+                  aria-label={`${dayName(d)} ${formatDateKey(d)}`}
+                  className="border-t border-foreground"
+                >
+                  <h2 className="flex items-baseline justify-between gap-2 px-1 pt-2">
+                    <span className="label-mono text-sm">
+                      {dayName(d)} {shortDate(d)}
+                      {d === today && (
+                        <span className="text-brand"> · Today</span>
+                      )}
+                    </span>
+                    <span className="label-mono text-xs text-muted-foreground">
+                      {dayPlans.length} planned
+                    </span>
+                  </h2>
+                  <ul className="divide-y divide-border">
+                    {dayPlans.map((p) => (
+                      <li key={p._id}>
+                        <button
+                          type="button"
+                          onClick={() => openEdit(p)}
+                          className="flex min-h-12 w-full items-baseline justify-between gap-3 px-1 py-2 text-left hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        >
+                          <span className="text-base font-medium">
+                            {week.staff.find((x) => x._id === p.employeeId)
+                              ?.name ??
+                              people.find((x) => x._id === p.employeeId)?.name}
+                          </span>
+                          <span className="text-base tabular-nums">
+                            {timeRange(p)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  <Button
+                    variant="outline"
+                    className="mt-1 h-11 w-full text-base"
+                    onClick={() => openAdd(d)}
+                  >
+                    <Plus aria-hidden className="size-4" /> Plan a shift
+                    <span className="sr-only">
+                      {" "}
+                      on {dayName(d)} {formatDateKey(d)}
+                    </span>
+                  </Button>
+                </section>
+              );
+            })}
+          </div>
+
+          {/* Laptops and tablets: people × days. */}
+          <div className="hidden overflow-x-auto border-t border-foreground md:block">
+            <table className="w-full min-w-[56rem] table-fixed border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-foreground">
+                  <th
+                    scope="col"
+                    className="label-mono w-40 p-2 text-left text-xs font-normal"
+                  >
+                    Person
+                  </th>
+                  {days.map((d) => (
+                    <th
+                      key={d}
+                      scope="col"
+                      className={cn(
+                        "label-mono p-2 text-left text-xs font-normal",
+                        d === today && "bg-muted",
+                      )}
+                    >
+                      {dayName(d)} {shortDate(d)}
+                      {d === today && (
+                        <span className="block text-brand">Today</span>
+                      )}
+                    </th>
+                  ))}
+                  <th
+                    scope="col"
+                    className="label-mono w-20 p-2 text-right text-xs font-normal"
+                  >
+                    Planned
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {people.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={9}
+                      className="p-4 text-base text-muted-foreground"
+                    >
+                      Nobody works here yet. Set people&apos;s place under
+                      Staff.
+                    </td>
+                  </tr>
+                )}
+                {people.map((person) => {
+                  const mine = week.plans.filter(
+                    (p) => p.employeeId === person._id,
+                  );
+                  const away = week.elsewhere.filter(
+                    (p) => p.employeeId === person._id,
+                  );
+                  const total = mine.reduce(
+                    (sum, p) => sum + (p.end - p.start),
+                    0,
+                  );
+                  return (
+                    <tr
+                      key={person._id}
+                      className="border-b border-border align-top"
+                    >
+                      <th scope="row" className="p-2 text-left font-normal">
+                        <span className="block text-base font-medium">
+                          {person.name}
+                        </span>
+                        <span className="label-mono text-xs text-muted-foreground">
+                          {person.role === "worker"
+                            ? "Worker"
+                            : person.role === "manager"
+                              ? "Manager"
+                              : "Admin"}
+                          {person.fromElsewhere && person.homeLocationName
+                            ? ` · usually ${person.homeLocationName}`
+                            : ""}
+                        </span>
+                      </th>
+                      {days.map((d) => {
+                        const cell = mine.filter((p) => p.date === d);
+                        const other = away.filter((p) => p.date === d);
+                        return (
+                          <td
+                            key={d}
+                            className={cn("p-1", d === today && "bg-muted")}
+                          >
+                            <div className="flex flex-col gap-1">
+                              {cell.map((p) => (
+                                <button
+                                  key={p._id}
+                                  type="button"
+                                  onClick={() => openEdit(p)}
+                                  aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}. Change`}
+                                  className="min-h-11 border border-foreground bg-card px-1.5 py-1 text-left whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                >
+                                  {timeRange(p)}
+                                </button>
+                              ))}
+                              {other.map((p) => (
+                                <span
+                                  key={p._id}
+                                  className="label-mono border border-dashed border-border px-2 py-1 text-xs text-muted-foreground"
+                                >
+                                  {p.locationName} {timeRange(p)}
+                                </span>
+                              ))}
+                              {cell.length === 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => openAdd(d, person._id)}
+                                  aria-label={`Plan ${person.name} on ${dayName(d)} ${formatDateKey(d)}`}
+                                  className="flex min-h-11 items-center justify-center text-muted-foreground opacity-40 hover:bg-muted hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                >
+                                  <Plus aria-hidden className="size-4" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      })}
+                      <td className="p-2 text-right font-semibold tabular-nums">
+                        {total > 0 ? formatDuration(total) : "–"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-foreground">
+                  <th
+                    scope="row"
+                    className="label-mono p-2 text-left text-xs font-normal"
+                  >
+                    People
+                  </th>
+                  {days.map((d) => (
+                    <td
+                      key={d}
+                      className={cn(
+                        "p-2 font-bold tabular-nums",
+                        d === today && "bg-muted",
+                      )}
+                    >
+                      {week.plans.filter((p) => p.date === d).length}
+                    </td>
+                  ))}
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </>
+      )}
+
+      <PlanDialog
+        mode={dialog}
+        // Everyone can be planned; people from the other place are marked.
+        people={(week?.staff ?? []).map((p) => ({
+          _id: p._id,
+          name:
+            p.homeLocationName && p.homeLocationName !== place?.name
+              ? `${p.name} (${p.homeLocationName})`
+              : p.name,
+        }))}
+        onClose={() => setDialog(null)}
+      />
+    </main>
+  );
+}

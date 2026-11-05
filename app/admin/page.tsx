@@ -24,6 +24,7 @@ const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 export default function AdminDashboard() {
   const open = useQuery(api.shifts.openNow);
   const places = useQuery(api.locations.list);
+  const planned = useQuery(api.rota.today);
   const now = useNow();
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
 
@@ -197,6 +198,73 @@ export default function AdminDashboard() {
                 )}
               </section>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="rota-heading">
+        <h2
+          id="rota-heading"
+          className="flex items-baseline justify-between gap-3 border-b border-foreground pb-2 text-xl font-bold"
+        >
+          Today&apos;s rota
+          <Link
+            href="/rota"
+            className="label-mono inline-flex h-11 items-center text-sm font-normal underline underline-offset-4 hover:text-brand"
+          >
+            Open rota
+          </Link>
+        </h2>
+        {planned === undefined ? null : planned.length === 0 ? (
+          <p className="py-4 text-base text-muted-foreground">
+            Nothing planned for today.
+          </p>
+        ) : (
+          <div className="grid gap-x-8 sm:grid-cols-2">
+            {places.map((p) => {
+              const rows = planned.filter((r) => r.locationId === p._id);
+              return (
+                <section
+                  key={p._id}
+                  aria-label={`Planned today at ${p.name}`}
+                  className="pt-3"
+                >
+                  <h3 className="flex items-baseline justify-between gap-3 border-b border-border pb-1">
+                    <span className="label-mono text-sm">{p.name}</span>
+                    <span className="label-mono text-sm">
+                      <span className="text-lg font-bold tabular-nums">
+                        {rows.length}
+                      </span>{" "}
+                      planned
+                    </span>
+                  </h3>
+                  {rows.length === 0 ? (
+                    <p className="py-3 text-base text-muted-foreground">
+                      Nothing planned here.
+                    </p>
+                  ) : (
+                    <ul className="flex flex-col divide-y divide-border">
+                      {rows.map((r) => (
+                        <li
+                          key={r._id}
+                          className="flex items-baseline justify-between gap-3 py-2"
+                        >
+                          <span className="flex items-baseline gap-2">
+                            <span className="text-base font-medium">
+                              {r.name}
+                            </span>
+                            {r.inNow && <Badge>In now</Badge>}
+                          </span>
+                          <span className="text-base whitespace-nowrap tabular-nums">
+                            {formatTime(r.start)}–{formatTime(r.end)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
           </div>
         )}
       </section>

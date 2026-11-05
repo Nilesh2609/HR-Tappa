@@ -1,7 +1,14 @@
 import { v } from "convex/values";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, query, type MutationCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { addDays, berlinDateKey, berlinToUtc } from "../lib/time";
+import {
+  addDays,
+  berlinDateKey,
+  berlinToUtc,
+  daysBetween,
+  weekDateKeys,
+} from "../lib/time";
+import { getCurrentEmployee } from "./lib/auth";
 import { randomTagToken } from "./lib/tokens";
 
 // Demo data for the TEST (dev) database: two places (Gasthaus, Hotel), managers and workers
@@ -139,17 +146,35 @@ async function placeNamed(
   });
 }
 
+function isProduction(): boolean {
+  return (process.env.CONVEX_CLOUD_URL ?? "").includes(PRODUCTION_DEPLOYMENT);
+}
+
+/**
+ * Is this the test site? Then admins see the temporary demo tabs (Admin / Manager / Workers).
+ * Decided by the database, not the browser, so the live site can never show them.
+ */
+export const enabled = query({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => {
+    const me = await getCurrentEmployee(ctx); // signed-in admins only
+    return !isProduction() && me !== null && me.active && me.role === "admin";
+  },
+});
+
 export const refresh = internalMutation({
   args: {},
   returns: v.object({
     removedPeople: v.number(),
     people: v.number(),
     shifts: v.number(),
+    plannedShifts: v.number(),
     gasthausTapPath: v.string(),
     hotelTapPath: v.string(),
   }),
   handler: async (ctx) => {
-    if ((process.env.CONVEX_CLOUD_URL ?? "").includes(PRODUCTION_DEPLOYMENT)) {
+    if (isProduction()) {
       throw new Error(
         "Demo data is for the test database only, not production.",
       );
@@ -166,7 +191,16 @@ export const refresh = internalMutation({
         .withIndex("by_employee_clockIn", (q) => q.eq("employeeId", e._id))
         .collect();
       for (const s of shifts) await ctx.db.delete(s._id);
+      const plans = await ctx.db
+        .query("plannedShifts")
+        .withIndex("by_employee_start", (q) => q.eq("employeeId", e._id))
+        .collect();
+      for (const pl of plans) await ctx.db.delete(pl._id);
       await ctx.db.delete(e._id);
+    }
+    // The real people on the test database (e.g. Nilesh) become admins, so the demo tabs show.
+    for (const e of await ctx.db.query("employees").collect()) {
+      if (e.role === "manager") await ctx.db.patch(e._id, { role: "admin" });
     }
 
     // 2. Places.
@@ -305,6 +339,39 @@ export const refresh = internalMutation({
       clockIn: now - 14 * HOUR - 20 * MINUTE,
     });
 
+    // 5. The rota: this week and next week, following each person's usual pattern and days
+    //    off (so the past days of this week match what they actually worked).
+    const rotaDays = [
+      ...weekDateKeys(today),
+      ...weekDateKeys(addDays(today, 7)),
+    ];
+    let planned = 0;
+    const mod = (a: number, n: number) => ((a % n) + n) % n;
+    for (const [i, p] of PEOPLE.entries()) {
+      if (p.active === false) continue;
+      const pattern = PATTERNS[p.pattern];
+      for (const date of rotaDays) {
+        const back = daysBetween(date, today); // 0 = today, negative = future
+        if (mod(back + i, 7) < 2) continue; // days off
+        const at =
+          p.name === "Felix Richter" && mod(back, 4) === 0
+            ? places.Gasthaus
+            : places[p.home];
+        await ctx.db.insert("plannedShifts", {
+          employeeId: id(p.name),
+          locationId: at,
+          start: berlinToUtc(date, pattern.start)!,
+          end: berlinToUtc(
+            pattern.nextDay ? addDays(date, 1) : date,
+            pattern.end,
+          )!,
+          updatedBy: p.home === "Gasthaus" ? sabine : thomas,
+          updatedAt: now,
+        });
+        planned++;
+      }
+    }
+
     const tokens = await Promise.all([
       ctx.db.get(places.Gasthaus),
       ctx.db.get(places.Hotel),
@@ -313,6 +380,7 @@ export const refresh = internalMutation({
       removedPeople: fake.length,
       people: PEOPLE.length,
       shifts: count,
+      plannedShifts: planned,
       gasthausTapPath: `/tap?t=${tokens[0]!.tagToken}`,
       hotelTapPath: `/tap?t=${tokens[1]!.tagToken}`,
     };

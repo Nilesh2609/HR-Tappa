@@ -28,11 +28,17 @@ export async function requireEmployee(
   return employee;
 }
 
-/** Like requireEmployee, but also requires the manager role. */
-export async function requireManager(
-  ctx: QueryCtx,
-): Promise<Doc<"employees">> {
+/** Like requireEmployee, but only for admins (the owner): staff, hours, stickers, dashboard. */
+export async function requireAdmin(ctx: QueryCtx): Promise<Doc<"employees">> {
   const employee = await requireEmployee(ctx);
-  if (employee.role !== "manager") throw new ConvexError("Managers only");
+  if (employee.role !== "admin") throw new ConvexError("Admins only");
+  return employee;
+}
+
+/** Like requireEmployee, but for people who plan the rota: managers and admins. */
+export async function requirePlanner(ctx: QueryCtx): Promise<Doc<"employees">> {
+  const employee = await requireEmployee(ctx);
+  if (employee.role !== "admin" && employee.role !== "manager")
+    throw new ConvexError("Managers only");
   return employee;
 }
