@@ -38,8 +38,6 @@ export type EditableEmployee = {
 
 export type Place = { _id: Id<"locations">; name: string };
 
-const NO_PLACE = "none";
-
 // Labels for the role picker (Base UI's Select shows these instead of the raw value).
 const ROLE_LABELS: Record<Role, string> = {
   worker: "Worker",
@@ -91,10 +89,12 @@ function EmployeeForm({
   const [name, setName] = useState(employee?.name ?? "");
   const [email, setEmail] = useState(employee?.email ?? "");
   const [role, setRole] = useState<Role>(employee?.role ?? "worker");
+  // Everyone works at a place (Gasthaus or Hotel); older entries without one must pick one.
   const [place, setPlace] = useState<string>(
-    (employee ? employee.homeLocationId : defaultPlace) ?? NO_PLACE,
+    (employee ? employee.homeLocationId : defaultPlace) ??
+      (places.length === 1 ? places[0]._id : ""),
   );
-  const placeItems: Record<string, string> = { [NO_PLACE]: "Not set" };
+  const placeItems: Record<string, string> = {};
   for (const p of places) placeItems[p._id] = p.name;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -104,10 +104,13 @@ function EmployeeForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    setSaving(true);
     setError(null);
-    const homeLocationId =
-      place === NO_PLACE ? undefined : (place as Id<"locations">);
+    if (places.length > 0 && !place) {
+      setError("Choose where they work");
+      return;
+    }
+    setSaving(true);
+    const homeLocationId = place ? (place as Id<"locations">) : undefined;
     try {
       if (editing) {
         await update({ id: employee._id, name, email, role, homeLocationId });
@@ -195,16 +198,16 @@ function EmployeeForm({
           <Label htmlFor="employee-place">Works at</Label>
           <Select
             items={placeItems}
-            value={place}
+            value={place || null}
             onValueChange={(value) =>
-              setPlace(typeof value === "string" ? value : NO_PLACE)
+              setPlace(typeof value === "string" ? value : "")
             }
           >
             <SelectTrigger
               id="employee-place"
               className="h-11 w-full text-base"
             >
-              <SelectValue />
+              <SelectValue placeholder="Choose a place" />
             </SelectTrigger>
             <SelectContent>
               {places.map((p) => (
@@ -212,7 +215,6 @@ function EmployeeForm({
                   {p.name}
                 </SelectItem>
               ))}
-              <SelectItem value={NO_PLACE}>Not set</SelectItem>
             </SelectContent>
           </Select>
           <p className="text-sm text-muted-foreground">
