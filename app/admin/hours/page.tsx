@@ -44,6 +44,8 @@ import {
   type ShiftDialogMode,
 } from "@/components/admin/ShiftDialog";
 import { VoidDialog } from "@/components/admin/VoidDialog";
+import { downloadHoursXlsx } from "@/lib/export";
+import { toast } from "sonner";
 
 type Row = FunctionReturnType<typeof api.shifts.list>[number];
 
@@ -59,6 +61,7 @@ export default function HoursPage() {
   const [showVoided, setShowVoided] = useState(false);
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
   const [toVoid, setToVoid] = useState<EditableShift | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const today = now !== null ? berlinDateKey(now) : null;
   const effective =
@@ -115,21 +118,50 @@ export default function HoursPage() {
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Hours</h1>
-        <Button
-          className="h-11 px-5 text-base"
-          disabled={employees === undefined || today === null}
-          onClick={() =>
-            employees &&
-            today !== null &&
-            setDialog({
-              kind: "add",
-              today,
-              employees: employees.filter((e) => e.active),
-            })
-          }
-        >
-          Add shift
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            className="h-11 px-5 text-base"
+            disabled={rows === undefined || visible.length === 0 || exporting}
+            onClick={async () => {
+              if (effective === null) return;
+              setExporting(true);
+              try {
+                // Exports exactly what the table shows (same range, employee and voided setting).
+                await downloadHoursXlsx({
+                  from: effective.from,
+                  to: effective.to,
+                  employeeName:
+                    employee === ALL ? null : (employeeItems[employee] ?? null),
+                  rows: visible,
+                });
+              } catch {
+                toast.error(
+                  "Couldn't create the Excel file. Please try again.",
+                );
+              } finally {
+                setExporting(false);
+              }
+            }}
+          >
+            {exporting ? "Preparing…" : "Export to Excel"}
+          </Button>
+          <Button
+            className="h-11 px-5 text-base"
+            disabled={employees === undefined || today === null}
+            onClick={() =>
+              employees &&
+              today !== null &&
+              setDialog({
+                kind: "add",
+                today,
+                employees: employees.filter((e) => e.active),
+              })
+            }
+          >
+            Add shift
+          </Button>
+        </div>
       </div>
 
       <section
