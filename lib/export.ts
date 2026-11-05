@@ -1,0 +1,210 @@
+// Builds the .xlsx export of the Hours page (roadmap step 10). Runs in the manager's
+// browser; exceljs is loaded only when they click Export, so the page stays light.
+
+import {
+  berlinDateKey,
+  formatDateKey,
+  formatDuration,
+  formatTime,
+  formatWeekday,
+} from "@/lib/time";
+
+export type ExportRow = {
+  name: string;
+  date: string; // Berlin start date "YYYY-MM-DD" (rule 3)
+  clockIn: number;
+  clockOut?: number;
+  source: "nfc" | "manual";
+  edited: boolean;
+  editReason?: string;
+  editedByName?: string;
+  originalClockIn?: number;
+  originalClockOut?: number;
+  voided: boolean;
+};
+
+export type ExportInput = {
+  from: string;
+  to: string;
+  employeeName: string | null; // null = all employees
+  rows: ExportRow[];
+};
+
+const HOUR = 3_600_000;
+
+/** Excel date cell for a Berlin calendar date (Excel dates have no time zone). */
+function excelDate(key: string): Date {
+  const [y, m, d] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+/**
+ * Decimal hours, e.g. 8h 30m → 8.5 (what payroll spreadsheets expect). Stored exactly and only
+ * *shown* with 2 decimals, so an Excel SUM of the column matches the totals to the minute.
+ */
+function decimalHours(ms: number): number {
+  return ms / HOUR;
+}
+
+function notes(r: ExportRow): string {
+  const parts: string[] = [];
+  if (r.voided) parts.push("VOIDED, not counted");
+  if (r.clockOut === undefined && !r.voided) parts.push("Open, not counted");
+  if (r.editReason) parts.push(`Reason: ${r.editReason}`);
+  if (r.editedByName) parts.push(`by ${r.editedByName}`);
+  if (
+    r.originalClockIn !== undefined &&
+    (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut)
+  ) {
+    const was = `${formatTime(r.originalClockIn)}–${
+      r.originalClockOut !== undefined ? formatTime(r.originalClockOut) : "open"
+    }`;
+    parts.push(`was ${was}`);
+  }
+  return parts.join(" · ");
+}
+
+function slug(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .normalize("NFKD") // "ö" → "o" + accent mark…
+    .replace(/[\u0300-\u036f]/g, "") // …then drop the accent marks
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+export function exportFileName(input: ExportInput): string {
+  const who = input.employeeName ? `_${slug(input.employeeName)}` : "";
+  return `hours_${input.from}_to_${input.to}${who}.xlsx`;
+}
+
+/** Creates the workbook: a "Shifts" sheet (one row per shift) and a "Totals" sheet. */
+export async function buildHoursWorkbook(
+  input: ExportInput,
+): Promise<ArrayBuffer> {
+  const ExcelJS = (await import("exceljs")).default;
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "HR-Tappa";
+  wb.created = new Date();
+
+  const range = `${formatDateKey(input.from)} – ${formatDateKey(input.to)}`;
+  const who = input.employeeName ?? "All employees";
+
+  // ---- Shifts ----
+  const shifts = wb.addWorksheet("Shifts", {
+    views: [{ state: "frozen", ySplit: 3 }],
+  });
+  shifts.addRow([
+    `HR-Tappa hours · ${range} · ${who} · times in Berlin time`,
+  ]).font = {
+    bold: true,
+  };
+  shifts.addRow([]);
+  shifts.columns = [
+    { key: "date", width: 12 },
+    { key: "day", width: 6 },
+    { key: "name", width: 24 },
+    { key: "in", width: 8 },
+    { key: "out", width: 10 },
+    { key: "hours", width: 9 },
+    { key: "duration", width: 10 },
+    { key: "source", width: 9 },
+    { key: "notes", width: 60 },
+  ];
+  const header = shifts.addRow([
+    "Date",
+    "Day",
+    "Employee",
+    "In",
+    "Out",
+    "Hours",
+    "Duration",
+    "Source",
+    "Notes",
+  ]);
+  header.font = { bold: true };
+
+  for (const r of input.rows) {
+    const closed = r.clockOut !== undefined;
+    const nextDay = closed && berlinDateKey(r.clockOut!) !== r.date;
+    const counted = closed && !r.voided;
+    const row = shifts.addRow({
+      date: excelDate(r.date),
+      day: formatWeekday(r.clockIn),
+      name: r.name,
+      in: formatTime(r.clockIn),
+      out: closed ? `${formatTime(r.clockOut!)}${nextDay ? " (+1)" : ""}` : "",
+      // Voided and open shifts get no hours, so a SUM over this column matches the totals.
+      hours: counted ? decimalHours(r.clockOut! - r.clockIn) : null,
+      duration: counted ? formatDuration(r.clockOut! - r.clockIn) : "",
+      source: r.source === "manual" ? "Manual" : "Tap",
+      notes: notes(r),
+    });
+    row.getCell("date").numFmt = "dd.mm.yyyy";
+    row.getCell("hours").numFmt = "0.00";
+    if (r.voided) row.font = { strike: true, color: { argb: "FF808080" } };
+  }
+
+  // ---- Totals ----
+  const totals = new Map<string, { ms: number; shifts: number }>();
+  for (const r of input.rows) {
+    if (r.voided || r.clockOut === undefined) continue;
+    const t = totals.get(r.name) ?? { ms: 0, shifts: 0 };
+    t.ms += r.clockOut - r.clockIn;
+    t.shifts += 1;
+    totals.set(r.name, t);
+  }
+  const sheet = wb.addWorksheet("Totals");
+  sheet.addRow([`Totals · ${range} · ${who}`]).font = { bold: true };
+  sheet.addRow([
+    "Counts finished shifts only. Voided and open shifts are not counted.",
+  ]);
+  sheet.addRow([]);
+  sheet.columns = [
+    { key: "name", width: 24 },
+    { key: "shifts", width: 8 },
+    { key: "hours", width: 9 },
+    { key: "duration", width: 11 },
+  ];
+  sheet.addRow(["Employee", "Shifts", "Hours", "Duration"]).font = {
+    bold: true,
+  };
+  let allMs = 0;
+  let allShifts = 0;
+  for (const [name, t] of [...totals.entries()].sort((a, b) =>
+    a[0].localeCompare(b[0]),
+  )) {
+    sheet
+      .addRow([name, t.shifts, decimalHours(t.ms), formatDuration(t.ms)])
+      .getCell(3).numFmt = "0.00";
+    allMs += t.ms;
+    allShifts += t.shifts;
+  }
+  const total = sheet.addRow([
+    "Everyone",
+    allShifts,
+    decimalHours(allMs),
+    formatDuration(allMs),
+  ]);
+  total.font = { bold: true };
+  total.getCell(3).numFmt = "0.00";
+
+  return await wb.xlsx.writeBuffer();
+}
+
+/** Builds the file and makes the browser download it. */
+export async function downloadHoursXlsx(input: ExportInput): Promise<void> {
+  const buffer = await buildHoursWorkbook(input);
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = exportFileName(input);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
