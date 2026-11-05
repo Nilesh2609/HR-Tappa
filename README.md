@@ -40,27 +40,33 @@ The output includes `tapPath`, the link that goes on the NFC sticker (`https://<
 
 ## Deploy on Vercel
 
-### Now: testing setup (Convex dev + Clerk dev)
-
 Live at **https://hr-tappa.vercel.app** (Vercel project `hr-tappa`). Every push to the GitHub default branch deploys automatically.
 
-Until the real pilot starts, the online app uses the **development** Convex database (with the test data) and the Clerk development app.
+### How builds work (`vercel.json`)
 
-- **Build command:** Vercel's default (`npm run build`). Convex functions are pushed separately with `npx convex dev --once`.
-- **Environment variables** (Vercel → Project → Settings → Environment Variables, all environments):
-  - `NEXT_PUBLIC_CONVEX_URL` = the dev deployment URL (`https://<name>.convex.cloud`)
-  - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` = Clerk publishable key (`pk_test_…`)
-  - `CLERK_SECRET_KEY` = Clerk secret key (`sk_test_…`), marked **Sensitive**
+- **Production** (the live site): `npx convex deploy --cmd 'npm run build'` pushes `convex/` to the **production** Convex database, then builds the app pointing at it.
+- **Previews** (other branches): plain `npm run build` against the **development** Convex database, so test data never touches real data.
 
-### Later: pilot launch (Convex prod + Clerk prod)
+### Environment variables
 
-1. In the Convex dashboard, open your project's **Settings** page, click **Generate Production Deploy Key** and copy the key.
-2. In Vercel set:
-   - **Build Command** (Build and Output Settings → Override):
-     ```
-     npx convex deploy --cmd 'npm run build'
-     ```
-   - **Environment variable** `CONVEX_DEPLOY_KEY` = the key from step 1 (Production), and remove `NEXT_PUBLIC_CONVEX_URL`.
-   - Clerk **production** keys (`pk_live_…`, `sk_live_…`), and `CLERK_JWT_ISSUER_DOMAIN` for the Clerk production app in the Convex **production** deployment.
+| Where | Name | Value | Scope |
+|---|---|---|---|
+| Vercel | `CONVEX_DEPLOY_KEY` | Convex **production** deploy key | Production only, Sensitive |
+| Vercel | `NEXT_PUBLIC_CONVEX_URL` | dev deployment URL (`https://<name>.convex.cloud`) | Preview + Development only |
+| Vercel | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` | Clerk publishable key | All |
+| Vercel | `CLERK_SECRET_KEY` | Clerk secret key | All, Sensitive |
+| Convex (each deployment) | `CLERK_JWT_ISSUER_DOMAIN` | Clerk Frontend API URL, e.g. `https://xxx.clerk.accounts.dev` | Dev and Production |
 
-`npx convex deploy` pushes the functions in `convex/` to your production Convex deployment, then runs `npm run build` with `NEXT_PUBLIC_CONVEX_URL` pointing at it.
+### First-time setup of a new production database
+
+The production database starts empty, so nobody can sign in as a manager yet.
+
+1. Convex dashboard → **Production** deployment → **Functions** → `setup:firstManager` → **Run** with `{"name": "Your Name", "email": "you@example.com"}`. It refuses once a manager exists.
+2. Sign in on the live site with that email → **Dashboard → Sticker link** → create the sticker link.
+3. **Employees** → add everyone else.
+
+Never run `seed:run` on production (it's test data).
+
+### Sign-in: Clerk development mode (free) for the pilot
+
+Clerk's development instance works on `hr-tappa.vercel.app`, allows up to 100 users and shows a "Development mode" label. Clerk **production** needs a domain you own. When funded: buy a domain, create the Clerk production instance, put its keys (`pk_live_…`, `sk_live_…`) in Vercel and its Frontend API URL in `CLERK_JWT_ISSUER_DOMAIN` on the Convex production deployment. Workers sign in once more; `linkMe` re-links them by email.
