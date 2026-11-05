@@ -3,54 +3,52 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { SignOutButton } from "@clerk/nextjs";
+import { BrandBar } from "@/components/BrandBar";
 import { cn } from "@/lib/utils";
 
-// Top nav for manager pages.
+// Top of every manager page: brand row, then boxed tabs. The current tab is a solid maroon
+// block (a change of fill and weight, plus aria-current), not just a colour.
 const LINKS = [
   { href: "/admin", label: "Dashboard" },
   { href: "/admin/hours", label: "Hours" },
   { href: "/admin/employees", label: "Employees" },
 ];
 
-const linkClass =
-  "inline-flex h-11 shrink-0 items-center rounded-lg px-2 whitespace-nowrap sm:px-3 text-base font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50";
-
 export function AdminNav() {
   const pathname = usePathname();
   return (
-    <header className="border-b">
-      <nav
-        aria-label="Manager"
-        className="mx-auto flex w-full max-w-4xl items-center gap-0.5 overflow-x-auto px-1 py-2 sm:gap-1 sm:px-4"
-      >
-        <span className="mr-1 hidden shrink-0 px-2 text-lg font-bold whitespace-nowrap sm:inline">
-          HR-Tappa
-        </span>
-        {LINKS.map((l) => {
-          const current = pathname === l.href;
-          return (
-            <Link
-              key={l.href}
-              href={l.href}
-              aria-current={current ? "page" : undefined}
-              // Underline as well as colour marks the current page.
-              className={cn(
-                linkClass,
-                current && "bg-muted underline underline-offset-4",
-              )}
-            >
-              {l.label}
-            </Link>
-          );
-        })}
+    <header>
+      <BrandBar href="/admin">
         <SignOutButton>
           <button
             type="button"
-            className={cn(linkClass, "ml-auto text-muted-foreground")}
+            className="inline-flex h-11 items-center px-2 label-mono text-sm underline underline-offset-4 hover:text-brand"
           >
             Sign out
           </button>
         </SignOutButton>
+      </BrandBar>
+      <nav aria-label="Manager" className="border-b border-foreground">
+        <ul className="mx-auto flex w-full max-w-4xl px-4 py-3">
+          {LINKS.map((l) => {
+            const current = pathname === l.href;
+            return (
+              <li key={l.href} className="-ml-px first:ml-0">
+                <Link
+                  href={l.href}
+                  aria-current={current ? "page" : undefined}
+                  className={cn(
+                    "relative inline-flex h-11 items-center border border-foreground px-3 text-base whitespace-nowrap hover:bg-muted focus-visible:z-10 sm:px-4",
+                    current &&
+                      "border-brand bg-brand font-bold text-brand-foreground hover:bg-brand",
+                  )}
+                >
+                  {l.label}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       </nav>
     </header>
   );

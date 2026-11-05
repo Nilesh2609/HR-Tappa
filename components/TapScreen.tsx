@@ -100,7 +100,10 @@ export function TapScreen({ token }: { token: string | null }) {
             {r.locationName} · {formatDate(r.at)}
           </p>
           {r.forgotClockOutSince !== undefined && (
-            <p role="note" className="rounded-xl bg-white/15 p-4 text-lg">
+            <p
+              role="note"
+              className="border-l-4 border-current pl-4 text-left text-lg"
+            >
               You didn&apos;t clock out last time (in since{" "}
               {formatTime(r.forgotClockOutSince)} on{" "}
               {formatDate(r.forgotClockOutSince)}). Your manager will fix it.
@@ -146,7 +149,7 @@ export function TapScreen({ token }: { token: string | null }) {
           </BigButton>
           <Link
             href="/me"
-            className="inline-flex h-16 w-full items-center justify-center rounded-xl border-2 border-current text-xl font-semibold outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+            className="inline-flex h-16 w-full items-center justify-center rounded-xl border-2 border-current text-xl font-semibold focus-visible:outline-current"
           >
             No, keep it as it is
           </Link>
@@ -169,8 +172,8 @@ export function TapScreen({ token }: { token: string | null }) {
 }
 
 const TONES = {
-  in: "bg-emerald-700 text-white",
-  out: "bg-zinc-900 text-white",
+  in: "bg-brand text-brand-foreground",
+  out: "bg-foreground text-background",
   neutral: "bg-background text-foreground",
 } as const;
 
@@ -189,17 +192,22 @@ function Screen({
     <main
       className={`flex min-h-dvh flex-1 flex-col items-center justify-between gap-8 p-6 text-center ${TONES[tone]}`}
     >
+      <p className="label-mono w-full max-w-sm border-b border-current pb-2 text-left text-sm">
+        HR-Tappa · Hotel Rennschuh
+      </p>
       <div className="flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-5">
         {icon}
         {/* The status region makes screen readers announce the result; the h1 stays a heading. */}
         <div role="status">
-          <h1 className="text-5xl font-bold tracking-tight">{title}</h1>
+          <h1 className="text-5xl font-bold tracking-tight uppercase">
+            {title}
+          </h1>
         </div>
         {children}
       </div>
       <Link
         href="/me"
-        className="inline-flex h-12 items-center rounded-lg px-4 text-lg font-medium underline underline-offset-4 outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+        className="inline-flex h-12 items-center rounded-lg px-4 text-lg font-medium underline underline-offset-4 focus-visible:outline-current"
       >
         See my hours
       </Link>

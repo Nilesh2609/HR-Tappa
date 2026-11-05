@@ -46,8 +46,14 @@ export default function Home() {
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
+      <span
+        aria-hidden
+        className="flex size-16 items-center justify-center bg-brand text-2xl font-bold text-brand-foreground"
+      >
+        HR
+      </span>
       <h1 className="text-5xl font-bold tracking-tight">HR-Tappa</h1>
-      <p role="status" className="text-xl">
+      <p role="status" className="label-mono text-base">
         Loading…
       </p>
     </main>
