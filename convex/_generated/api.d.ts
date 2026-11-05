@@ -14,6 +14,7 @@ import type * as lib_auth from "../lib/auth.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as locations from "../locations.js";
 import type * as seed from "../seed.js";
+import type * as setup from "../setup.js";
 import type * as shifts from "../shifts.js";
 
 import type {
@@ -29,6 +30,7 @@ declare const fullApi: ApiFromModules<{
   "lib/tokens": typeof lib_tokens;
   locations: typeof locations;
   seed: typeof seed;
+  setup: typeof setup;
   shifts: typeof shifts;
 }>;
 
