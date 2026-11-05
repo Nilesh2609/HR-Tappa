@@ -31,7 +31,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   ALL_PLACES,
-  NO_PLACE,
   PlaceFilter,
   type PlaceChoice,
 } from "@/components/admin/PlaceFilter";
@@ -95,23 +94,14 @@ export default function EmployeesPage() {
   const activeCount = employees?.filter((e) => e.active).length ?? 0;
   const term = forSearch(search.trim());
   const atPlace = (e: Row) =>
-    place === ALL_PLACES ||
-    (place === NO_PLACE
-      ? e.homeLocationId === undefined
-      : e.homeLocationId === place);
+    place === ALL_PLACES || e.homeLocationId === place;
   const shown = (employees ?? []).filter(
     (e) =>
       atPlace(e) &&
       (term === "" || forSearch(`${e.name} ${e.email}`).includes(term)),
   );
   const filtering = term !== "" || place !== ALL_PLACES;
-  const anyWithoutPlace = (employees ?? []).some(
-    (e) => e.homeLocationId === undefined,
-  );
-  const placeName =
-    place === NO_PLACE
-      ? "no place set"
-      : places?.find((p) => p._id === place)?.name;
+  const placeName = places?.find((p) => p._id === place)?.name;
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 p-4 sm:p-6">
@@ -161,7 +151,6 @@ export default function EmployeesPage() {
                 places={places}
                 value={place}
                 onChange={setPlace}
-                showNotSet={anyWithoutPlace}
               />
             )}
             {filtering && (
@@ -311,7 +300,7 @@ export default function EmployeesPage() {
         employee={editing}
         places={places ?? []}
         defaultPlace={
-          place !== ALL_PLACES && place !== NO_PLACE
+          place !== ALL_PLACES
             ? (place as Id<"locations">)
             : places?.length === 1
               ? places[0]._id
