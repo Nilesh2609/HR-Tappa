@@ -234,7 +234,7 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 ### Before the field test (agreed 2026-11-05: finish the software first, then hardware)
 - [x] A. Sticker link page (`/admin/sticker`): set up the location, show/copy the link, make a new link
 - [x] B. Update vulnerable dependencies (Next.js patch, shadcn CLI to devDependencies, `npm audit fix`)
-- [ ] C. Go live on Convex **production** (free) with real employees; keep Clerk development mode until funded
+- [x] C. Go live on Convex **production** (free); keep Clerk development mode until funded. Done 2026-11-05: live on `savory-gull-454`, first manager Nilesh, sticker location "Gasthaus" created. **Still to do before the pilot: add all staff on the Employees page.**
 
 ## Decision log
 
