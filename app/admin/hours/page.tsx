@@ -6,6 +6,7 @@ import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -37,6 +38,12 @@ import {
   formatWeekday,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
+import {
+  ShiftDialog,
+  type EditableShift,
+  type ShiftDialogMode,
+} from "@/components/admin/ShiftDialog";
+import { VoidDialog } from "@/components/admin/VoidDialog";
 
 type Row = FunctionReturnType<typeof api.shifts.list>[number];
 
@@ -50,6 +57,8 @@ export default function HoursPage() {
   const [range, setRange] = useState<DateRange | null>(null); // null = this week (default)
   const [employee, setEmployee] = useState<string>(ALL);
   const [showVoided, setShowVoided] = useState(false);
+  const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
+  const [toVoid, setToVoid] = useState<EditableShift | null>(null);
 
   const today = now !== null ? berlinDateKey(now) : null;
   const effective =
@@ -104,7 +113,24 @@ export default function HoursPage() {
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 p-4 sm:p-6">
-      <h1 className="text-2xl font-bold">Hours</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">Hours</h1>
+        <Button
+          className="h-11 px-5 text-base"
+          disabled={employees === undefined || today === null}
+          onClick={() =>
+            employees &&
+            today !== null &&
+            setDialog({
+              kind: "add",
+              today,
+              employees: employees.filter((e) => e.active),
+            })
+          }
+        >
+          Add shift
+        </Button>
+      </div>
 
       <section
         aria-label="Filters"
@@ -235,11 +261,20 @@ export default function HoursPage() {
                     <TableHead>Out</TableHead>
                     <TableHead className="text-right">Duration</TableHead>
                     <TableHead>Notes</TableHead>
+                    <TableHead>
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {visible.map((r) => (
-                    <ShiftRow key={r._id} row={r} now={now} />
+                    <ShiftRow
+                      key={r._id}
+                      row={r}
+                      now={now}
+                      onEdit={() => setDialog({ kind: "edit", shift: r })}
+                      onVoid={() => setToVoid(r)}
+                    />
                   ))}
                 </TableBody>
                 {employee !== ALL && totalList.length === 1 && (
@@ -251,7 +286,7 @@ export default function HoursPage() {
                       <TableCell className="text-right font-bold tabular-nums">
                         {formatDuration(grandTotal)}
                       </TableCell>
-                      <TableCell />
+                      <TableCell colSpan={2} />
                     </TableRow>
                   </TableFooter>
                 )}
@@ -260,11 +295,23 @@ export default function HoursPage() {
           )}
         </>
       )}
+      <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
+      <VoidDialog shift={toVoid} onClose={() => setToVoid(null)} />
     </main>
   );
 }
 
-function ShiftRow({ row: r, now }: { row: Row; now: number }) {
+function ShiftRow({
+  row: r,
+  now,
+  onEdit,
+  onVoid,
+}: {
+  row: Row;
+  now: number;
+  onEdit: () => void;
+  onVoid: () => void;
+}) {
   const open = r.clockOut === undefined;
   const stale = open && now - r.clockIn > STALE_OPEN_MS;
   // A night shift ends on the next Berlin day; it still belongs to its start date (rule 3).
@@ -321,6 +368,28 @@ function ShiftRow({ row: r, now }: { row: Row; now: number }) {
             </span>
           )}
         </div>
+      </TableCell>
+      <TableCell className="no-underline">
+        {!r.voided && (
+          <div className="flex gap-1">
+            <Button
+              variant="outline"
+              className="h-11 px-3"
+              onClick={onEdit}
+              aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
+            >
+              Edit
+            </Button>
+            <Button
+              variant="ghost"
+              className="h-11 px-3"
+              onClick={onVoid}
+              aria-label={`Void ${r.name}'s shift on ${formatDateKey(r.date)}`}
+            >
+              Void
+            </Button>
+          </div>
+        )}
       </TableCell>
     </TableRow>
   );
