@@ -123,6 +123,7 @@ Manager adds employee (name + email) → worker signs in with Clerk using that e
 | `/admin` | manager | In now + needs attention |
 | `/admin/hours` | manager | Filters, totals, edit/add/void, export |
 | `/admin/employees` | manager | Add / edit / deactivate |
+| `/admin/sticker` | manager | Sticker link: set up, copy, make a new one (linked from the dashboard) |
 
 Signed-out users hitting `/tap?t=…` must return to the same URL after sign-in.
 
@@ -228,7 +229,12 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - [x] 8. Manager: hours table
 - [x] 9. Manager: edit / add / void entries
 - [x] 10. Export to Excel
-- [ ] 11. NFC sticker field test (manual, no code)
+- [ ] 11. NFC sticker field test (manual, no code). **Do after A–C below.**
+
+### Before the field test (agreed 2026-11-05: finish the software first, then hardware)
+- [x] A. Sticker link page (`/admin/sticker`): set up the location, show/copy the link, make a new link
+- [ ] B. Update vulnerable dependencies (Next.js patch, shadcn CLI to devDependencies, `npm audit fix`)
+- [ ] C. Go live on Convex **production** (free) with real employees; keep Clerk development mode until funded
 
 ## Decision log
 
@@ -245,3 +251,5 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-05: Step 8 (`/admin/hours`, `shifts.list`): date range = Berlin calendar dates (default this week, Mon–Sun; presets this/last week and month; max 3 months). The server loads a generous UTC window (`utcWindowForDates`) and keeps shifts whose **Berlin start date** is in range, so no offset maths (rule 3). `lib/time.ts` is shared by the app and Convex. Totals count closed, non-voided shifts only; open shifts are listed but not counted; voided ones are hidden unless "Show voided entries" is ticked. Night shifts show the end time with "+1".
 - 2026-11-05: Step 9 (`shifts.edit`, `shifts.addManual`, `shifts.voidShift`; `ShiftDialog`, `VoidDialog`): managers type Berlin date + "HH:mm"; the **server** converts with `berlinToUtc` (Intl-based, no hard-coded offsets; rejects the hour skipped in March), so the browser's clock/time zone never matter. Rule 10 is checked on the server, plus: no times in the future, and a shift can only stay open if it started ≤ 12h ago (so forgotten shifts must get a clock-out). First edit copies `originalClockIn/Out` (an originally open shift keeps `originalClockOut` empty); later edits keep them. Voiding sets `voided` + audit fields; voided shifts can't be edited and no longer block overlaps. Dashboard "Needs attention" rows have a **Fix** button that opens the same dialog. Reasons have one-tap suggestions but are always required.
 - 2026-11-05: Step 10 (`lib/export.ts`, `exceljs@4.4.0`): "Export to Excel" on the Hours page downloads exactly what the table shows (range, employee, voided setting). Built in the browser; exceljs is loaded only on click. Sheet "Shifts": real Excel dates (`dd.mm.yyyy`), Berlin `HH:mm`, "(+1)" for night shifts, **decimal hours stored exactly** (shown with 2 decimals, so Excel sums match the totals), duration text, Tap/Manual, notes (reason, editor, "was …"). Voided rows (only if shown) are struck through with no hours; open shifts have no hours. Sheet "Totals": per employee + Everyone. File name `hours_<from>_to_<to>[_name].xlsx` (umlauts/ß made ASCII). `npm audit` notes a moderate advisory in exceljs's `uuid` dependency (not used for export); older findings in other packages are a separate task.
+- 2026-11-05: **No spending until the owner approves the prototype.** So the pilot runs on free tiers: Convex production deployment (free) for real data, and the Clerk **development** instance on `hr-tappa.vercel.app` (free; capped at 100 users, which covers ~50 workers; shows a "Development mode" label). Clerk production needs an owned domain (~€10–15/year); when funded: buy the domain, create the Clerk production instance, swap the 3 keys in Vercel + `CLERK_JWT_ISSUER_DOMAIN` in Convex. Workers then sign in once more (Clerk accounts don't move between instances; our `linkMe` re-links them by email).
+- 2026-11-05: Sticker page (`convex/locations.ts`: `current`, `create`, `rotateToken`; manager-only). The token generator moved to `convex/lib/tokens.ts` (shared with the seed). The link is built from the site's own address, so it's right on any deployment. "Make a new link" asks first; the old link then shows "This sticker isn't working". Linked from a dashboard card rather than the nav, so the nav still fits a 360px phone.
