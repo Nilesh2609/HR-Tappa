@@ -225,7 +225,7 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - [x] 5. Tap to clock in/out (`/tap`)
 - [x] 6. Worker: My hours (`/me`)
 - [x] 7. Manager dashboard: who's in now
-- [ ] 8. Manager: hours table
+- [x] 8. Manager: hours table
 - [ ] 9. Manager: edit / add / void entries
 - [ ] 10. Export to Excel
 - [ ] 11. NFC sticker field test (manual, no code)
@@ -242,3 +242,4 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-04: Step 5 (`shifts.tap`): a tap when the open shift is older than 12h (forgot to clock out) starts a **new** shift and leaves the old one open + flagged for the manager, instead of recording a fake ~24h shift. This briefly allows two open shifts for that employee until the manager fixes the old one (rule 10 still applies to manual edits). After a tap, `/tap` drops `?t=` from the address bar so a refresh can't toggle again. `RoleGate` waits for Convex auth before deciding (fixes a race that bounced deep links to `/`). Idea parked for after the pilot: location checks / auto clock-out (needs a native app; conflicts with rule 9).
 - 2026-11-05: Step 6 (`/me`, `shifts.mine`): shows the last 6 weeks of the worker's own non-voided shifts. Weeks run Monday–Sunday in Berlin time; a shift counts towards the week/month of the Berlin date it started (rule 3). Totals include the current shift up to now (display-only clock in `lib/useNow.ts`, refreshed every 30 s); a forgotten open shift (>12h) counts 0h and 0 days and shows a "your manager will fix it" note. Manager changes show as "Added by manager" / "Changed by manager" with the reason; the manager's identity isn't exposed to workers.
 - 2026-11-05: Step 7 (`/admin`, `shifts.openNow`): live list of all open, non-voided shifts. "Needs attention" = open > 12h, or the employee was deactivated while still clocked in; "In now" = the rest. Nothing is closed automatically; fixing comes in step 9 (Hours page). `openNow` loops over employees with the `by_employee_open` index (~50 lookups) instead of scanning all shifts.
+- 2026-11-05: Step 8 (`/admin/hours`, `shifts.list`): date range = Berlin calendar dates (default this week, Mon–Sun; presets this/last week and month; max 3 months). The server loads a generous UTC window (`utcWindowForDates`) and keeps shifts whose **Berlin start date** is in range, so no offset maths (rule 3). `lib/time.ts` is shared by the app and Convex. Totals count closed, non-voided shifts only; open shifts are listed but not counted; voided ones are hidden unless "Show voided entries" is ticked. Night shifts show the end time with "+1".

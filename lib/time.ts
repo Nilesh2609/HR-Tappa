@@ -62,6 +62,13 @@ export function formatWeekday(ms: number): string {
   return weekdayFormat.format(ms);
 }
 
+/** Is this a "YYYY-MM-DD" date key? */
+export function isDateKey(key: string): boolean {
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(key) && utcDateToKey(keyToUtcNoon(key)) === key
+  );
+}
+
 function keyToUtcNoon(key: string): Date {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d, 12)); // noon avoids any edge at midnight
@@ -94,4 +101,46 @@ export function formatMonth(key: string): string {
     month: "long",
     year: "numeric",
   }).format(keyToUtcNoon(key));
+}
+
+/** The date key `days` calendar days after `key` (negative = before). */
+export function addDays(key: string, days: number): string {
+  const date = keyToUtcNoon(key);
+  date.setUTCDate(date.getUTCDate() + days);
+  return utcDateToKey(date);
+}
+
+/** Whole calendar days from `from` to `to` (same day = 0). */
+export function daysBetween(from: string, to: string): number {
+  return Math.round(
+    (keyToUtcNoon(to).getTime() - keyToUtcNoon(from).getTime()) / 86_400_000,
+  );
+}
+
+/** "05.11.2026" from "2026-11-05" */
+export function formatDateKey(key: string): string {
+  const [y, m, d] = key.split("-");
+  return `${d}.${m}.${y}`;
+}
+
+/** First and last date key of the month containing `key`. */
+export function monthRange(key: string): { from: string; to: string } {
+  const from = `${monthKey(key)}-01`;
+  const nextMonthFirst = `${monthKey(addDays(from, 31))}-01`;
+  return { from, to: addDays(nextMonthFirst, -1) };
+}
+
+/**
+ * A UTC-millisecond window that surely contains every moment of the Berlin dates
+ * from..to (Berlin is never more than a day away from UTC). Callers filter the
+ * results with berlinDateKey, so no time-zone offset maths is needed.
+ */
+export function utcWindowForDates(
+  from: string,
+  to: string,
+): { start: number; end: number } {
+  return {
+    start: keyToUtcNoon(addDays(from, -1)).getTime(),
+    end: keyToUtcNoon(addDays(to, 1)).getTime(),
+  };
 }
