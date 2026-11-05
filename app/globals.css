@@ -39,6 +39,8 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -49,38 +51,42 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* Hotel Rennschuh style: print-like, dark ink on warm off-white paper, square corners,
+     thin lines, no shadows. Maroon (--brand) only where it means something. */
+  --background: #f3f2ee; /* paper */
+  --foreground: #141414; /* ink */
+  --card: #faf9f6; /* panels: slightly lighter paper */
+  --card-foreground: #141414;
+  --popover: #faf9f6;
+  --popover-foreground: #141414;
+  --primary: #141414; /* everyday buttons are black */
+  --primary-foreground: #faf9f6;
+  --secondary: #e8e6e0;
+  --secondary-foreground: #141414;
+  --muted: #e8e6e0;
+  --muted-foreground: #55534e; /* 6.6:1 on paper */
+  --accent: #e8e6e0;
+  --accent-foreground: #141414;
+  --brand: #720b03; /* rennschuh.de maroon */
+  --brand-foreground: #faf9f6;
+  --destructive: #720b03;
+  --border: #c9c6be;
+  --input: #8f8c85;
+  --ring: #141414;
+  --chart-1: #141414;
+  --chart-2: #720b03;
+  --chart-3: #55534e;
+  --chart-4: #8f8c85;
+  --chart-5: #c9c6be;
+  --radius: 0; /* square corners everywhere (all rounded-* sizes derive from this) */
+  --sidebar: #faf9f6;
+  --sidebar-foreground: #141414;
+  --sidebar-primary: #720b03;
+  --sidebar-primary-foreground: #faf9f6;
+  --sidebar-accent: #e8e6e0;
+  --sidebar-accent-foreground: #141414;
+  --sidebar-border: #c9c6be;
+  --sidebar-ring: #141414;
 }
 
 .dark {
@@ -119,12 +125,44 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
   }
   html {
     @apply font-sans;
+  }
+  /* A clear 2px ink outline for keyboard users, on every focusable element. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Typewriter-style label: Geist Mono in capitals, for labels, dates and codes. */
+@utility label-mono {
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* The blinking "Live" square on the manager dashboard. */
+@keyframes live-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+@utility live-blink {
+  animation: live-blink 1.6s steps(1, end) infinite;
+}
+
+/* Respect "reduce motion": stop the Live light and loading placeholders. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
   }
 }

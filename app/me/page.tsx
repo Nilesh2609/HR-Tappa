@@ -2,9 +2,11 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CheckCircle2, CircleAlert, Clock } from "lucide-react";
+import { CheckCircle2, Clock } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { RoleGate } from "@/components/RoleGate";
+import { BrandBar } from "@/components/BrandBar";
+import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { SignOutLink } from "@/components/SignOutLink";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,11 +41,7 @@ function MyHours() {
   const now = useNow();
 
   if (shifts === undefined || now === null) {
-    return (
-      <p role="status" className="p-6 text-center text-xl">
-        Loading…
-      </p>
-    );
+    return <LoadingBlocks rows={4} />;
   }
 
   // Open shifts: the current one (≤ 12h) counts as "clocked in"; older ones are forgotten.
@@ -85,114 +83,131 @@ function MyHours() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-4">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Hi {me?.name.split(" ")[0]}</h1>
-        <SignOutLink />
-      </header>
+    <>
+      <BrandBar href="/me" />
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-4">
+        <header className="flex items-center justify-between gap-3">
+          <h1 className="text-3xl font-bold tracking-tight">
+            Hi {me?.name.split(" ")[0]}
+          </h1>
+          <SignOutLink />
+        </header>
 
-      {/* Status: icon + words, not just colour. */}
-      <Card
-        className={current ? "bg-emerald-700 text-white ring-emerald-700" : ""}
-        aria-live="polite"
-      >
-        <CardContent className="flex items-center gap-4 py-2">
-          {current ? (
-            <CheckCircle2 aria-hidden className="size-12 shrink-0" />
-          ) : (
-            <Clock
-              aria-hidden
-              className="size-12 shrink-0 text-muted-foreground"
-            />
-          )}
-          <div>
-            <p className="text-2xl font-bold">
-              {current
-                ? `Clocked in since ${formatTime(current.clockIn)}`
-                : "Not clocked in"}
-            </p>
-            <p
-              className={current ? "text-lg" : "text-lg text-muted-foreground"}
-            >
-              {current
-                ? `${formatDuration(now - current.clockIn)} so far`
-                : lastOut !== undefined
-                  ? `Last clocked out ${formatTime(lastOut)} on ${formatDate(lastOut)}`
-                  : shifts.length === 0
-                    ? "No shifts yet"
-                    : "Tap the sticker to clock in"}
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      {forgotten.map((s) => (
-        <p
-          key={s._id}
-          role="note"
-          className="flex gap-3 rounded-xl border-2 border-amber-600 p-4 text-base"
+        {/* Status: icon + words, not just colour. */}
+        <Card
+          className={current ? "bg-brand text-brand-foreground ring-brand" : ""}
+          aria-live="polite"
         >
-          <CircleAlert aria-hidden className="size-6 shrink-0 text-amber-700" />
-          <span>
-            You didn&apos;t clock out on {formatDate(s.clockIn)} (in since{" "}
-            {formatTime(s.clockIn)}). Your manager will fix it.
-          </span>
+          <CardContent className="flex items-center gap-4 py-2">
+            {current ? (
+              <CheckCircle2 aria-hidden className="size-12 shrink-0" />
+            ) : (
+              <Clock
+                aria-hidden
+                className="size-12 shrink-0 text-muted-foreground"
+              />
+            )}
+            <div>
+              <p
+                className={`label-mono text-sm ${current ? "" : "text-muted-foreground"}`}
+              >
+                {current ? "Status: In" : "Status: Out"}
+              </p>
+              <p className="text-2xl font-bold">
+                {current
+                  ? `Clocked in since ${formatTime(current.clockIn)}`
+                  : "Not clocked in"}
+              </p>
+              <p
+                className={
+                  current ? "text-lg" : "text-lg text-muted-foreground"
+                }
+              >
+                {current
+                  ? `${formatDuration(now - current.clockIn)} so far`
+                  : lastOut !== undefined
+                    ? `Last clocked out ${formatTime(lastOut)} on ${formatDate(lastOut)}`
+                    : shifts.length === 0
+                      ? "No shifts yet"
+                      : "Tap the sticker to clock in"}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        {forgotten.map((s) => (
+          <p
+            key={s._id}
+            role="note"
+            className="flex flex-col gap-1 border-l-4 border-brand bg-card p-4 text-base"
+          >
+            <span className="label-mono text-xs font-bold text-brand">
+              Not clocked out
+            </span>
+            <span>
+              You didn&apos;t clock out on {formatDate(s.clockIn)} (in since{" "}
+              {formatTime(s.clockIn)}). Your manager will fix it.
+            </span>
+          </p>
+        ))}
+
+        <p className="text-center text-base text-muted-foreground">
+          To clock in or out, tap your phone on the sticker at the entrance.
         </p>
-      ))}
 
-      <p className="text-center text-base text-muted-foreground">
-        To clock in or out, tap your phone on the sticker at the entrance.
-      </p>
-
-      <div className="grid grid-cols-2 gap-3">
-        <TotalCard
-          title="This week"
-          subtitle={`${formatDateShort(week[0])} – ${formatDateShort(week[6])}`}
-          total={sum(inWeek)}
-          days={daysWorked(inWeek)}
-        />
-        <TotalCard
-          title="This month"
-          subtitle={formatMonth(todayKey)}
-          total={sum(inMonth)}
-          days={daysWorked(inMonth)}
-        />
-      </div>
-      {current && (
-        <p className="-mt-2 text-center text-sm text-muted-foreground">
-          Totals include your current shift so far.
-        </p>
-      )}
-
-      <section aria-labelledby="recent-heading" className="flex flex-col gap-3">
-        <h2 id="recent-heading" className="text-xl font-bold">
-          Recent shifts
-        </h2>
-        {groups.size === 0 && (
-          <p className="text-base text-muted-foreground">
-            No shifts in the last 6 weeks.
+        <div className="grid grid-cols-2 gap-3">
+          <TotalCard
+            title="This week"
+            subtitle={`${formatDateShort(week[0])} – ${formatDateShort(week[6])}`}
+            total={sum(inWeek)}
+            days={daysWorked(inWeek)}
+          />
+          <TotalCard
+            title="This month"
+            subtitle={formatMonth(todayKey)}
+            total={sum(inMonth)}
+            days={daysWorked(inMonth)}
+          />
+        </div>
+        {current && (
+          <p className="-mt-2 text-center text-sm text-muted-foreground">
+            Totals include your current shift so far.
           </p>
         )}
-        {[...groups.entries()].map(([key, dayShifts]) => (
-          <div key={key} className="rounded-xl ring-1 ring-foreground/10">
-            <h3 className="border-b px-4 py-2 text-base font-semibold">
-              {formatWeekday(dayShifts[0].clockIn)}{" "}
-              {formatDate(dayShifts[0].clockIn)}
-            </h3>
-            <ul>
-              {dayShifts.map((s) => (
-                <ShiftRow
-                  key={s._id}
-                  shift={s}
-                  isCurrent={s === current}
-                  workedMs={worked(s)}
-                />
-              ))}
-            </ul>
-          </div>
-        ))}
-      </section>
-    </main>
+
+        <section
+          aria-labelledby="recent-heading"
+          className="flex flex-col gap-3"
+        >
+          <h2 id="recent-heading" className="mt-4 text-xl font-bold">
+            Recent shifts
+          </h2>
+          {groups.size === 0 && (
+            <p className="text-base text-muted-foreground">
+              No shifts in the last 6 weeks.
+            </p>
+          )}
+          {[...groups.entries()].map(([key, dayShifts]) => (
+            <div key={key} className="border-t border-foreground">
+              <h3 className="px-1 pt-2 label-mono text-sm">
+                {formatWeekday(dayShifts[0].clockIn)}{" "}
+                {formatDate(dayShifts[0].clockIn)}
+              </h3>
+              <ul>
+                {dayShifts.map((s) => (
+                  <ShiftRow
+                    key={s._id}
+                    shift={s}
+                    isCurrent={s === current}
+                    workedMs={worked(s)}
+                  />
+                ))}
+              </ul>
+            </div>
+          ))}
+        </section>
+      </main>
+    </>
   );
 }
 
@@ -247,7 +262,7 @@ function ShiftRow({
         ? "now"
         : "not clocked out";
   return (
-    <li className="flex flex-col gap-1 border-b px-4 py-3 last:border-b-0">
+    <li className="flex flex-col gap-1 border-b border-border px-1 py-3 last:border-b-0">
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-lg tabular-nums">
           {formatTime(shift.clockIn)} – {end}
