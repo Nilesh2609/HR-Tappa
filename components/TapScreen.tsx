@@ -1,6 +1,7 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { SignOutButton } from "@clerk/nextjs";
+import { useMutation, useQuery } from "convex/react";
 import { CheckCircle2, CircleAlert, Clock, LogOut } from "lucide-react";
 import Link from "next/link";
 import {
@@ -23,6 +24,8 @@ type State =
 // huge text, 64px buttons, and every status has an icon and words, not just a colour.
 export function TapScreen({ token }: { token: string | null }) {
   const tap = useMutation(api.shifts.tap);
+  // Already loaded by RoleGate, so this costs nothing. Shown so a wrong account is spotted.
+  const person = useQuery(api.employees.me)?.name;
   const [state, setState] = useState<State>({ kind: "working" });
   const started = useRef(false);
 
@@ -94,6 +97,7 @@ export function TapScreen({ token }: { token: string | null }) {
           tone="in"
           icon={<CheckCircle2 aria-hidden className="size-24" />}
           title="Clocked in"
+          person={person}
         >
           <p className="text-7xl font-bold tabular-nums">{formatTime(r.at)}</p>
           <p className="text-xl">
@@ -114,6 +118,7 @@ export function TapScreen({ token }: { token: string | null }) {
           tone="out"
           icon={<LogOut aria-hidden className="size-24" />}
           title="Clocked out"
+          person={person}
         >
           <p className="text-7xl font-bold tabular-nums">{formatTime(r.at)}</p>
           <p className="text-2xl">
@@ -178,11 +183,13 @@ function Screen({
   tone,
   icon,
   title,
+  person,
   children,
 }: {
   tone: keyof typeof TONES;
   icon: ReactNode;
   title: string;
+  person?: string; // whose shift this was, e.g. "Wendy Worker"
   children?: ReactNode;
 }) {
   return (
@@ -194,8 +201,19 @@ function Screen({
         {/* The status region makes screen readers announce the result; the h1 stays a heading. */}
         <div role="status">
           <h1 className="text-5xl font-bold tracking-tight">{title}</h1>
+          {person && <p className="mt-2 text-2xl font-semibold">{person}</p>}
         </div>
         {children}
+        {person && (
+          <SignOutButton>
+            <button
+              type="button"
+              className="inline-flex h-11 items-center rounded-lg px-3 text-base underline underline-offset-4 opacity-80 outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+            >
+              Not you? Sign out
+            </button>
+          </SignOutButton>
+        )}
       </div>
       <Link
         href="/me"

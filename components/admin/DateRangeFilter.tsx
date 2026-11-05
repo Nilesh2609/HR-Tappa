@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,7 +25,10 @@ export function presetRanges(
   ];
 }
 
-/** From / To date inputs plus quick-pick buttons. Weeks run Monday–Sunday. */
+/**
+ * Quick-pick buttons, plus From / To dates behind "Custom dates" so the filters don't fill
+ * a phone screen. Weeks run Monday–Sunday.
+ */
 export function DateRangeFilter({
   today,
   value,
@@ -35,57 +39,81 @@ export function DateRangeFilter({
   onChange: (range: DateRange) => void;
 }) {
   const presets = presetRanges(today);
+  const [customOpen, setCustomOpen] = useState(false);
+  const isPreset = presets.some(
+    (p) => p.range.from === value.from && p.range.to === value.to,
+  );
+  // A range that isn't one of the quick ones always shows its dates, so it's never hidden.
+  const showDates = customOpen || !isPreset;
+
   return (
     <div className="flex flex-col gap-3">
       <div
         className="flex flex-wrap gap-2"
         role="group"
-        aria-label="Quick date ranges"
+        aria-label="Date range"
       >
         {presets.map((p) => {
           const selected =
-            p.range.from === value.from && p.range.to === value.to;
+            !customOpen &&
+            p.range.from === value.from &&
+            p.range.to === value.to;
           return (
             <Button
               key={p.label}
               variant={selected ? "default" : "outline"}
               aria-pressed={selected}
               className="h-11 px-4 text-base"
-              onClick={() => onChange(p.range)}
+              onClick={() => {
+                setCustomOpen(false);
+                onChange(p.range);
+              }}
             >
               {p.label}
             </Button>
           );
         })}
+        <Button
+          variant={showDates ? "default" : "outline"}
+          aria-pressed={showDates}
+          aria-expanded={showDates}
+          aria-controls="custom-dates"
+          className="h-11 px-4 text-base"
+          onClick={() => setCustomOpen(!showDates)}
+        >
+          Custom dates
+        </Button>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <div className="grid gap-1">
-          <Label htmlFor="range-from">From</Label>
-          <Input
-            id="range-from"
-            type="date"
-            className="h-11 w-44 text-base"
-            value={value.from}
-            max={value.to}
-            onChange={(e) =>
-              e.target.value && onChange({ ...value, from: e.target.value })
-            }
-          />
+      {showDates && (
+        <div id="custom-dates" className="flex flex-wrap gap-3">
+          <div className="grid gap-1">
+            <Label htmlFor="range-from">From</Label>
+            <Input
+              id="range-from"
+              type="date"
+              className="h-11 w-44 text-base"
+              value={value.from}
+              max={value.to}
+              onChange={(e) =>
+                e.target.value && onChange({ ...value, from: e.target.value })
+              }
+            />
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="range-to">To</Label>
+            <Input
+              id="range-to"
+              type="date"
+              className="h-11 w-44 text-base"
+              value={value.to}
+              min={value.from}
+              onChange={(e) =>
+                e.target.value && onChange({ ...value, to: e.target.value })
+              }
+            />
+          </div>
         </div>
-        <div className="grid gap-1">
-          <Label htmlFor="range-to">To</Label>
-          <Input
-            id="range-to"
-            type="date"
-            className="h-11 w-44 text-base"
-            value={value.to}
-            min={value.from}
-            onChange={(e) =>
-              e.target.value && onChange({ ...value, to: e.target.value })
-            }
-          />
-        </div>
-      </div>
+      )}
     </div>
   );
 }

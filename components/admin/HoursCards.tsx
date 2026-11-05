@@ -1,0 +1,176 @@
+"use client";
+
+import type { FunctionReturnType } from "convex/server";
+import type { api } from "@/convex/_generated/api";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  berlinDateKey,
+  formatDateKey,
+  formatDuration,
+  formatTime,
+  formatWeekday,
+} from "@/lib/time";
+
+export type HoursRow = FunctionReturnType<typeof api.shifts.list>[number];
+
+/** Same "forgot to clock out" rule as the tap, My hours and the dashboard (rule 9). */
+export const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
+
+/** "03:20 +1" for a night shift (it ends the next Berlin day but belongs to its start date). */
+export function OutTime({ row: r }: { row: HoursRow }) {
+  if (r.clockOut === undefined) return <>–</>;
+  const nextDay = berlinDateKey(r.clockOut) !== r.date;
+  return (
+    <>
+      {formatTime(r.clockOut)}
+      {nextDay && (
+        <span className="text-muted-foreground">
+          {" "}
+          +1<span className="sr-only"> day (next day)</span>
+        </span>
+      )}
+    </>
+  );
+}
+
+/** Status badges + reason line. Shared by the phone cards and the laptop table. */
+export function ShiftNotes({ row: r, now }: { row: HoursRow; now: number }) {
+  const open = r.clockOut === undefined;
+  const stale = open && now - r.clockIn > STALE_OPEN_MS;
+  const wasChanged =
+    r.originalClockIn !== undefined &&
+    (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut);
+  const hasAny =
+    r.voided ||
+    open ||
+    r.source === "manual" ||
+    r.edited ||
+    r.editReason ||
+    wasChanged;
+  if (!hasAny) return null;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5 no-underline">
+      {r.voided && <Badge variant="outline">Voided</Badge>}
+      {open && !stale && !r.voided && <Badge>In now</Badge>}
+      {stale && !r.voided && (
+        <Badge variant="destructive">Forgot to clock out</Badge>
+      )}
+      {r.source === "manual" && <Badge variant="outline">Added manually</Badge>}
+      {r.source === "nfc" && r.edited && !r.voided && (
+        <Badge variant="outline">Edited</Badge>
+      )}
+      {(r.editReason || wasChanged) && (
+        <span className="text-xs text-muted-foreground">
+          {r.editReason && <>“{r.editReason}”</>}
+          {r.editedByName && <> · {r.editedByName}</>}
+          {wasChanged && (
+            <>
+              {" "}
+              · was {formatTime(r.originalClockIn!)}–
+              {r.originalClockOut !== undefined
+                ? formatTime(r.originalClockOut)
+                : "open"}
+            </>
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Phone layout of the Hours list: one card per day (the Berlin date each shift started,
+ * rule 3), one block per shift with Edit / Void. The laptop table shows the same data.
+ */
+export function HoursCards({
+  rows,
+  now,
+  onEdit,
+  onVoid,
+}: {
+  rows: HoursRow[];
+  now: number;
+  onEdit: (row: HoursRow) => void;
+  onVoid: (row: HoursRow) => void;
+}) {
+  const days: { date: string; first: number; rows: HoursRow[] }[] = [];
+  for (const r of rows) {
+    const last = days[days.length - 1];
+    if (last && last.date === r.date) last.rows.push(r);
+    else days.push({ date: r.date, first: r.clockIn, rows: [r] });
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      {days.map((day) => (
+        <section
+          key={day.date}
+          aria-label={`${formatWeekday(day.first)} ${formatDateKey(day.date)}`}
+          className="rounded-xl ring-1 ring-foreground/10"
+        >
+          <h3 className="border-b px-4 py-2 text-base font-semibold">
+            {formatWeekday(day.first)} {formatDateKey(day.date)}
+          </h3>
+          <ul className="divide-y">
+            {day.rows.map((r) => (
+              <li
+                key={r._id}
+                className={`flex flex-col gap-2 px-4 py-3 ${r.voided ? "text-muted-foreground" : ""}`}
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <span
+                    className={`text-base font-medium ${r.voided ? "line-through" : ""}`}
+                  >
+                    {r.name}
+                  </span>
+                  <span
+                    className={`text-base font-semibold tabular-nums ${r.voided ? "line-through" : ""}`}
+                  >
+                    {r.clockOut === undefined
+                      ? "–"
+                      : formatDuration(r.clockOut - r.clockIn)}
+                  </span>
+                </div>
+                <div
+                  className={`text-base tabular-nums ${r.voided ? "line-through" : ""}`}
+                >
+                  {formatTime(r.clockIn)} –{" "}
+                  {r.clockOut !== undefined ? (
+                    <OutTime row={r} />
+                  ) : now - r.clockIn > STALE_OPEN_MS ? (
+                    "not clocked out"
+                  ) : (
+                    "now"
+                  )}
+                </div>
+                <ShiftNotes row={r} now={now} />
+                {!r.voided && (
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      className="h-11 flex-1"
+                      onClick={() => onEdit(r)}
+                      aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      className="h-11 flex-1"
+                      onClick={() => onVoid(r)}
+                      aria-label={`Void ${r.name}'s shift on ${formatDateKey(r.date)}`}
+                    >
+                      Void
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}

@@ -5,7 +5,6 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -44,13 +43,13 @@ import {
   type ShiftDialogMode,
 } from "@/components/admin/ShiftDialog";
 import { VoidDialog } from "@/components/admin/VoidDialog";
+import { HoursCards, OutTime, ShiftNotes } from "@/components/admin/HoursCards";
 import { downloadHoursXlsx } from "@/lib/export";
 import { toast } from "sonner";
 
 type Row = FunctionReturnType<typeof api.shifts.list>[number];
 
 const ALL = "all";
-const STALE_OPEN_MS = 12 * 60 * 60 * 1000; // same "forgot to clock out" rule as elsewhere
 const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
 
 export default function HoursPage() {
@@ -283,47 +282,58 @@ export default function HoursPage() {
               No shifts in this range.
             </p>
           ) : (
-            <div className="overflow-x-auto rounded-xl ring-1 ring-foreground/10">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Employee</TableHead>
-                    <TableHead>In</TableHead>
-                    <TableHead>Out</TableHead>
-                    <TableHead className="text-right">Duration</TableHead>
-                    <TableHead>Notes</TableHead>
-                    <TableHead>
-                      <span className="sr-only">Actions</span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visible.map((r) => (
-                    <ShiftRow
-                      key={r._id}
-                      row={r}
-                      now={now}
-                      onEdit={() => setDialog({ kind: "edit", shift: r })}
-                      onVoid={() => setToVoid(r)}
-                    />
-                  ))}
-                </TableBody>
-                {employee !== ALL && totalList.length === 1 && (
-                  <TableFooter>
+            <>
+              {/* Phones: cards grouped by day. Wider screens: the table below. */}
+              <div className="sm:hidden">
+                <HoursCards
+                  rows={visible}
+                  now={now}
+                  onEdit={(r) => setDialog({ kind: "edit", shift: r })}
+                  onVoid={(r) => setToVoid(r)}
+                />
+              </div>
+              <div className="hidden overflow-x-auto rounded-xl ring-1 ring-foreground/10 sm:block">
+                <Table>
+                  <TableHeader>
                     <TableRow>
-                      <TableCell colSpan={4} className="font-bold">
-                        Total
-                      </TableCell>
-                      <TableCell className="text-right font-bold tabular-nums">
-                        {formatDuration(grandTotal)}
-                      </TableCell>
-                      <TableCell colSpan={2} />
+                      <TableHead>Date</TableHead>
+                      <TableHead>Employee</TableHead>
+                      <TableHead>In</TableHead>
+                      <TableHead>Out</TableHead>
+                      <TableHead className="text-right">Duration</TableHead>
+                      <TableHead>Notes</TableHead>
+                      <TableHead>
+                        <span className="sr-only">Actions</span>
+                      </TableHead>
                     </TableRow>
-                  </TableFooter>
-                )}
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {visible.map((r) => (
+                      <ShiftRow
+                        key={r._id}
+                        row={r}
+                        now={now}
+                        onEdit={() => setDialog({ kind: "edit", shift: r })}
+                        onVoid={() => setToVoid(r)}
+                      />
+                    ))}
+                  </TableBody>
+                  {employee !== ALL && totalList.length === 1 && (
+                    <TableFooter>
+                      <TableRow>
+                        <TableCell colSpan={4} className="font-bold">
+                          Total
+                        </TableCell>
+                        <TableCell className="text-right font-bold tabular-nums">
+                          {formatDuration(grandTotal)}
+                        </TableCell>
+                        <TableCell colSpan={2} />
+                      </TableRow>
+                    </TableFooter>
+                  )}
+                </Table>
+              </div>
+            </>
           )}
         </>
       )}
@@ -344,14 +354,6 @@ function ShiftRow({
   onEdit: () => void;
   onVoid: () => void;
 }) {
-  const open = r.clockOut === undefined;
-  const stale = open && now - r.clockIn > STALE_OPEN_MS;
-  // A night shift ends on the next Berlin day; it still belongs to its start date (rule 3).
-  const outNextDay = !open && berlinDateKey(r.clockOut!) !== r.date;
-  const wasChanged =
-    r.originalClockIn !== undefined &&
-    (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut);
-
   return (
     <TableRow className={r.voided ? "text-muted-foreground line-through" : ""}>
       <TableCell className="whitespace-nowrap">
@@ -360,46 +362,15 @@ function ShiftRow({
       <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell>
       <TableCell className="tabular-nums">{formatTime(r.clockIn)}</TableCell>
       <TableCell className="whitespace-nowrap tabular-nums">
-        {open ? "–" : formatTime(r.clockOut!)}
-        {outNextDay && (
-          <span className="text-muted-foreground">
-            {" "}
-            +1<span className="sr-only"> day (next day)</span>
-          </span>
-        )}
+        <OutTime row={r} />
       </TableCell>
       <TableCell className="text-right font-semibold tabular-nums">
-        {open ? "–" : formatDuration(r.clockOut! - r.clockIn)}
+        {r.clockOut === undefined
+          ? "–"
+          : formatDuration(r.clockOut - r.clockIn)}
       </TableCell>
-      <TableCell className="whitespace-normal">
-        <div className="flex min-w-40 flex-wrap items-center gap-1.5 no-underline">
-          {r.voided && <Badge variant="outline">Voided</Badge>}
-          {open && !stale && !r.voided && <Badge>In now</Badge>}
-          {stale && !r.voided && (
-            <Badge variant="destructive">Forgot to clock out</Badge>
-          )}
-          {r.source === "manual" && (
-            <Badge variant="outline">Added manually</Badge>
-          )}
-          {r.source === "nfc" && r.edited && !r.voided && (
-            <Badge variant="outline">Edited</Badge>
-          )}
-          {(r.editReason || wasChanged) && (
-            <span className="text-xs text-muted-foreground">
-              {r.editReason && <>“{r.editReason}”</>}
-              {r.editedByName && <> · {r.editedByName}</>}
-              {wasChanged && (
-                <>
-                  {" "}
-                  · was {formatTime(r.originalClockIn!)}–
-                  {r.originalClockOut !== undefined
-                    ? formatTime(r.originalClockOut)
-                    : "open"}
-                </>
-              )}
-            </span>
-          )}
-        </div>
+      <TableCell className="min-w-40 whitespace-normal">
+        <ShiftNotes row={r} now={now} />
       </TableCell>
       <TableCell className="no-underline">
         {!r.voided && (

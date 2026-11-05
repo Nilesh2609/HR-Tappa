@@ -1,12 +1,52 @@
-import { SignIn } from "@clerk/nextjs";
+import { ClerkLoaded, ClerkLoading, SignIn } from "@clerk/nextjs";
 
 // Clerk's sign-in form. The [[...sign-in]] folder lets Clerk use sub-steps like /sign-in/factor-one.
 // After sign-in, Clerk sends the user back to ?redirect_url (e.g. the /tap link), otherwise to "/".
+//
+// Workers usually land here from their very first sticker tap, so the page says why, and the
+// Clerk form is enlarged for one-handed use at the door (bigger text, inputs and code boxes).
+
+// Clerk's own styles win over plain utility classes, so these use Tailwind's "!" (important);
+// Clerk also caps field height (max-height 36px), hence max-h-none.
+const appearance = {
+  elements: {
+    rootBox: "w-full! max-w-sm!",
+    cardBox: "w-full! shadow-none!",
+    card: "w-full!",
+    headerTitle: "text-2xl!",
+    headerSubtitle: "text-base!",
+    formFieldLabel: "text-base!",
+    formFieldInput: "h-12! max-h-none! text-lg!",
+    formButtonPrimary: "h-12! max-h-none! text-lg!",
+    otpCodeFieldInput: "h-14! max-h-none! w-11! text-2xl!",
+    identityPreviewText: "text-base!",
+    formResendCodeLink: "text-base!",
+    footerActionText: "text-base!",
+    footerActionLink: "text-base!",
+  },
+};
+
 export default function SignInPage() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-6 p-6">
-      <h1 className="text-4xl font-bold tracking-tight">HR-Tappa</h1>
-      <SignIn />
+    <main className="flex flex-1 flex-col items-center justify-center gap-5 p-5 text-center">
+      <div className="flex max-w-sm flex-col gap-2">
+        <h1 className="text-4xl font-bold tracking-tight">HR-Tappa</h1>
+        <p className="text-lg">
+          Sign in once with the email address your manager added. After that,
+          tapping the sticker is enough.
+        </p>
+        <p className="text-base text-muted-foreground">
+          You&apos;ll get a 6-digit code by email. No password needed.
+        </p>
+      </div>
+      <ClerkLoading>
+        <p role="status" className="py-10 text-xl">
+          Loading…
+        </p>
+      </ClerkLoading>
+      <ClerkLoaded>
+        <SignIn appearance={appearance} />
+      </ClerkLoaded>
     </main>
   );
 }
