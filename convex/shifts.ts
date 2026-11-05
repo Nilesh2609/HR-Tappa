@@ -1,4 +1,11 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import {
+  berlinDateKey,
+  daysBetween,
+  isDateKey,
+  utcWindowForDates,
+} from "../lib/time";
+import type { Id } from "./_generated/dataModel";
 import { mutation, query } from "./_generated/server";
 import { requireEmployee, requireManager } from "./lib/auth";
 
@@ -196,5 +203,98 @@ export const openNow = query({
       }
     }
     return rows.sort((a, b) => a.clockIn - b.clockIn); // longest-running first
+  },
+});
+
+/** Longest range the hours table loads at once (about 3 months). */
+const MAX_RANGE_DAYS = 93;
+
+/**
+ * Manager hours table: shifts whose Berlin start date (rule 3) is between `from` and `to`
+ * (inclusive, "YYYY-MM-DD"), optionally for one employee. Includes voided shifts so the
+ * page can show them on request; totals never count them.
+ */
+export const list = query({
+  args: {
+    from: v.string(),
+    to: v.string(),
+    employeeId: v.optional(v.id("employees")),
+  },
+  returns: v.array(
+    v.object({
+      _id: v.id("shifts"),
+      employeeId: v.id("employees"),
+      name: v.string(),
+      date: v.string(), // Berlin start date "YYYY-MM-DD"
+      clockIn: v.number(),
+      clockOut: v.optional(v.number()),
+      source: v.union(v.literal("nfc"), v.literal("manual")),
+      edited: v.boolean(),
+      editReason: v.optional(v.string()),
+      editedByName: v.optional(v.string()),
+      originalClockIn: v.optional(v.number()),
+      originalClockOut: v.optional(v.number()),
+      voided: v.boolean(),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await requireManager(ctx);
+    if (!isDateKey(args.from) || !isDateKey(args.to))
+      throw new ConvexError("Pick valid dates");
+    const span = daysBetween(args.from, args.to);
+    if (span < 0)
+      throw new ConvexError("The start date must be before the end date");
+    if (span >= MAX_RANGE_DAYS)
+      throw new ConvexError("Pick a range of 3 months or less");
+
+    const { start, end } = utcWindowForDates(args.from, args.to);
+    const employeeId = args.employeeId;
+    const candidates =
+      employeeId !== undefined
+        ? await ctx.db
+            .query("shifts")
+            .withIndex("by_employee_clockIn", (q) =>
+              q
+                .eq("employeeId", employeeId)
+                .gte("clockIn", start)
+                .lt("clockIn", end),
+            )
+            .collect()
+        : await ctx.db
+            .query("shifts")
+            .withIndex("by_clockIn", (q) =>
+              q.gte("clockIn", start).lt("clockIn", end),
+            )
+            .collect();
+
+    const names = new Map<string, string>();
+    const nameOf = async (id: Id<"employees">) => {
+      if (!names.has(id))
+        names.set(id, (await ctx.db.get(id))?.name ?? "Unknown");
+      return names.get(id)!;
+    };
+
+    const rows = [];
+    for (const s of candidates) {
+      const date = berlinDateKey(s.clockIn);
+      if (date < args.from || date > args.to) continue; // outside the Berlin dates asked for
+      rows.push({
+        _id: s._id,
+        employeeId: s.employeeId,
+        name: await nameOf(s.employeeId),
+        date,
+        clockIn: s.clockIn,
+        clockOut: s.clockOut,
+        source: s.source,
+        edited: s.editedBy !== undefined,
+        editReason: s.editReason,
+        editedByName:
+          s.editedBy !== undefined ? await nameOf(s.editedBy) : undefined,
+        originalClockIn: s.originalClockIn,
+        originalClockOut: s.originalClockOut,
+        voided: s.voided === true,
+      });
+    }
+    return rows.sort((a, b) => a.clockIn - b.clockIn);
   },
 });
