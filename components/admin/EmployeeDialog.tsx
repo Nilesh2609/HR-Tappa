@@ -33,7 +33,12 @@ export type EditableEmployee = {
   email: string;
   role: Role;
   isMe: boolean;
+  homeLocationId?: Id<"locations">;
 };
+
+export type Place = { _id: Id<"locations">; name: string };
+
+const NO_PLACE = "none";
 
 // Labels for the role picker (Base UI's Select shows these instead of the raw value).
 const ROLE_LABELS: Record<Role, string> = {
@@ -46,16 +51,25 @@ export function EmployeeDialog({
   open,
   onOpenChange,
   employee,
+  places,
+  defaultPlace,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   employee: EditableEmployee | null;
+  places: Place[];
+  defaultPlace?: Id<"locations">; // for a new employee, e.g. the place filter that's on
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         {/* The popup unmounts when closed, so the form starts fresh on every open. */}
-        <EmployeeForm employee={employee} onDone={() => onOpenChange(false)} />
+        <EmployeeForm
+          employee={employee}
+          places={places}
+          defaultPlace={defaultPlace}
+          onDone={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -63,9 +77,13 @@ export function EmployeeDialog({
 
 function EmployeeForm({
   employee,
+  places,
+  defaultPlace,
   onDone,
 }: {
   employee: EditableEmployee | null;
+  places: Place[];
+  defaultPlace?: Id<"locations">;
   onDone: () => void;
 }) {
   const create = useMutation(api.employees.create);
@@ -73,6 +91,11 @@ function EmployeeForm({
   const [name, setName] = useState(employee?.name ?? "");
   const [email, setEmail] = useState(employee?.email ?? "");
   const [role, setRole] = useState<Role>(employee?.role ?? "worker");
+  const [place, setPlace] = useState<string>(
+    (employee ? employee.homeLocationId : defaultPlace) ?? NO_PLACE,
+  );
+  const placeItems: Record<string, string> = { [NO_PLACE]: "Not set" };
+  for (const p of places) placeItems[p._id] = p.name;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -83,12 +106,14 @@ function EmployeeForm({
     e.preventDefault();
     setSaving(true);
     setError(null);
+    const homeLocationId =
+      place === NO_PLACE ? undefined : (place as Id<"locations">);
     try {
       if (editing) {
-        await update({ id: employee._id, name, email, role });
+        await update({ id: employee._id, name, email, role, homeLocationId });
         toast.success(`Saved ${name.trim()}`);
       } else {
-        await create({ name, email, role });
+        await create({ name, email, role, homeLocationId });
         toast.success(`Added ${name.trim()}`);
       }
       onDone();
@@ -164,6 +189,37 @@ function EmployeeForm({
           </p>
         )}
       </div>
+
+      {places.length > 0 && (
+        <div className="grid gap-2">
+          <Label htmlFor="employee-place">Works at</Label>
+          <Select
+            items={placeItems}
+            value={place}
+            onValueChange={(value) =>
+              setPlace(typeof value === "string" ? value : NO_PLACE)
+            }
+          >
+            <SelectTrigger
+              id="employee-place"
+              className="h-11 w-full text-base"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {places.map((p) => (
+                <SelectItem key={p._id} value={p._id}>
+                  {p.name}
+                </SelectItem>
+              ))}
+              <SelectItem value={NO_PLACE}>Not set</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-sm text-muted-foreground">
+            Where they usually work. They can still tap in at any place.
+          </p>
+        </div>
+      )}
 
       {error && (
         <p role="alert" className="text-sm font-medium text-destructive">

@@ -43,7 +43,13 @@ export type EditableShift = {
 export type ShiftDialogMode =
   | {
       kind: "add";
-      employees: { _id: Id<"employees">; name: string }[];
+      employees: {
+        _id: Id<"employees">;
+        name: string;
+        homeLocationId?: Id<"locations">;
+      }[];
+      places: { _id: Id<"locations">; name: string }[];
+      defaultPlace?: Id<"locations">; // e.g. the place filter that's on
       today: string;
     }
   | { kind: "edit"; shift: EditableShift };
@@ -90,6 +96,13 @@ function ShiftForm({
       ? mode.today
       : "";
   const [employeeId, setEmployeeId] = useState<string>("");
+  const places = mode.kind === "add" ? mode.places : [];
+  const [placeId, setPlaceId] = useState<string>(
+    mode.kind === "add"
+      ? (mode.defaultPlace ?? (places.length === 1 ? places[0]._id : ""))
+      : "",
+  );
+  const [placeTouched, setPlaceTouched] = useState(false);
   const [inDate, setInDate] = useState(startKey);
   const [inTime, setInTime] = useState(shift ? formatTime(shift.clockIn) : "");
   const [outDate, setOutDate] = useState(
@@ -118,12 +131,25 @@ function ShiftForm({
   const employeeItems = Object.fromEntries(
     (mode.kind === "add" ? mode.employees : []).map((e) => [e._id, e.name]),
   );
+  const placeItems = Object.fromEntries(places.map((p) => [p._id, p.name]));
+
+  function chooseEmployee(id: string) {
+    setEmployeeId(id);
+    // Until the manager picks a place themselves, follow the person's usual place.
+    const home =
+      mode.kind === "add"
+        ? mode.employees.find((e) => e._id === id)?.homeLocationId
+        : undefined;
+    if (!placeTouched && home !== undefined) setPlaceId(home);
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     if (mode.kind === "add" && !employeeId)
       return setError("Choose who this shift is for");
+    if (mode.kind === "add" && places.length > 0 && !placeId)
+      return setError("Choose where they worked");
     if (!inTime) return setError("Enter the clock-in time");
     if (!stillWorking && !outTime)
       return setError("Enter the clock-out time, or tick “Still working”");
@@ -139,6 +165,7 @@ function ShiftForm({
       } else {
         await addManual({
           employeeId: employeeId as Id<"employees">,
+          ...(placeId ? { locationId: placeId as Id<"locations"> } : {}),
           clockIn,
           clockOut,
           reason,
@@ -179,7 +206,9 @@ function ShiftForm({
           <Select
             items={employeeItems}
             value={employeeId || null}
-            onValueChange={(v) => setEmployeeId(typeof v === "string" ? v : "")}
+            onValueChange={(v) =>
+              chooseEmployee(typeof v === "string" ? v : "")
+            }
           >
             <SelectTrigger id="shift-employee" className={`${field} w-full`}>
               <SelectValue placeholder="Choose a person" />
@@ -188,6 +217,31 @@ function ShiftForm({
               {mode.employees.map((e) => (
                 <SelectItem key={e._id} value={e._id}>
                   {e.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
+      {mode.kind === "add" && places.length > 0 && (
+        <div className="grid gap-2">
+          <Label htmlFor="shift-place">Worked at</Label>
+          <Select
+            items={placeItems}
+            value={placeId || null}
+            onValueChange={(v) => {
+              setPlaceTouched(true);
+              setPlaceId(typeof v === "string" ? v : "");
+            }}
+          >
+            <SelectTrigger id="shift-place" className={`${field} w-full`}>
+              <SelectValue placeholder="Choose a place" />
+            </SelectTrigger>
+            <SelectContent>
+              {places.map((p) => (
+                <SelectItem key={p._id} value={p._id}>
+                  {p.name}
                 </SelectItem>
               ))}
             </SelectContent>

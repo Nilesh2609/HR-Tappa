@@ -11,6 +11,7 @@ import {
 
 export type ExportRow = {
   name: string;
+  locationName?: string; // where the shift was tapped (or chosen, for manual shifts)
   date: string; // Berlin start date "YYYY-MM-DD" (rule 3)
   clockIn: number;
   clockOut?: number;
@@ -27,6 +28,7 @@ export type ExportInput = {
   from: string;
   to: string;
   employeeName: string | null; // null = all employees
+  placeName?: string | null; // null/undefined = all places
   rows: ExportRow[];
 };
 
@@ -76,7 +78,8 @@ function slug(text: string): string {
 
 export function exportFileName(input: ExportInput): string {
   const who = input.employeeName ? `_${slug(input.employeeName)}` : "";
-  return `hours_${input.from}_to_${input.to}${who}.xlsx`;
+  const where = input.placeName ? `_${slug(input.placeName)}` : "";
+  return `hours_${input.from}_to_${input.to}${where}${who}.xlsx`;
 }
 
 /** Creates the workbook: a "Shifts" sheet (one row per shift) and a "Totals" sheet. */
@@ -89,7 +92,9 @@ export async function buildHoursWorkbook(
   wb.created = new Date();
 
   const range = `${formatDateKey(input.from)} – ${formatDateKey(input.to)}`;
-  const who = input.employeeName ?? "All employees";
+  const who = [input.placeName, input.employeeName ?? "All employees"]
+    .filter(Boolean)
+    .join(" · ");
 
   // ---- Shifts ----
   const shifts = wb.addWorksheet("Shifts", {
@@ -105,6 +110,7 @@ export async function buildHoursWorkbook(
     { key: "date", width: 12 },
     { key: "day", width: 6 },
     { key: "name", width: 24 },
+    { key: "place", width: 12 },
     { key: "in", width: 8 },
     { key: "out", width: 10 },
     { key: "hours", width: 9 },
@@ -116,6 +122,7 @@ export async function buildHoursWorkbook(
     "Date",
     "Day",
     "Employee",
+    "Place",
     "In",
     "Out",
     "Hours",
@@ -133,6 +140,7 @@ export async function buildHoursWorkbook(
       date: excelDate(r.date),
       day: formatWeekday(r.clockIn),
       name: r.name,
+      place: r.locationName ?? "",
       in: formatTime(r.clockIn),
       out: closed ? `${formatTime(r.clockOut!)}${nextDay ? " (+1)" : ""}` : "",
       // Voided and open shifts get no hours, so a SUM over this column matches the totals.

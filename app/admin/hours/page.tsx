@@ -44,6 +44,11 @@ import {
 } from "@/components/admin/ShiftDialog";
 import { VoidDialog } from "@/components/admin/VoidDialog";
 import { HoursCards, OutTime, ShiftNotes } from "@/components/admin/HoursCards";
+import {
+  ALL_PLACES,
+  PlaceFilter,
+  type PlaceChoice,
+} from "@/components/admin/PlaceFilter";
 import { downloadHoursXlsx } from "@/lib/export";
 import { toast } from "sonner";
 
@@ -55,6 +60,8 @@ const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
 export default function HoursPage() {
   const now = useNow();
   const employees = useQuery(api.employees.list);
+  const places = useQuery(api.locations.list);
+  const [place, setPlace] = useState<PlaceChoice>(ALL_PLACES);
   const [range, setRange] = useState<DateRange | null>(null); // null = this week (default)
   const [employee, setEmployee] = useState<string>(ALL);
   const [showVoided, setShowVoided] = useState(false);
@@ -78,6 +85,9 @@ export default function HoursPage() {
           to: effective.to,
           ...(employee !== ALL
             ? { employeeId: employee as Id<"employees"> }
+            : {}),
+          ...(place !== ALL_PLACES
+            ? { locationId: place as Id<"locations"> }
             : {}),
         }
       : "skip",
@@ -132,6 +142,10 @@ export default function HoursPage() {
                   to: effective.to,
                   employeeName:
                     employee === ALL ? null : (employeeItems[employee] ?? null),
+                  placeName:
+                    place === ALL_PLACES
+                      ? null
+                      : (places?.find((p) => p._id === place)?.name ?? null),
                   rows: visible,
                 });
               } catch {
@@ -147,14 +161,20 @@ export default function HoursPage() {
           </Button>
           <Button
             className="h-11 px-5 text-base"
-            disabled={employees === undefined || today === null}
+            disabled={
+              employees === undefined || places === undefined || today === null
+            }
             onClick={() =>
               employees &&
+              places &&
               today !== null &&
               setDialog({
                 kind: "add",
                 today,
                 employees: employees.filter((e) => e.active),
+                places,
+                defaultPlace:
+                  place !== ALL_PLACES ? (place as Id<"locations">) : undefined,
               })
             }
           >
@@ -167,6 +187,14 @@ export default function HoursPage() {
         aria-label="Filters"
         className="flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10"
       >
+        {places !== undefined && places.length > 1 && (
+          <PlaceFilter
+            label="Worked at"
+            places={places}
+            value={place}
+            onChange={setPlace}
+          />
+        )}
         {today !== null && effective !== null && (
           <DateRangeFilter
             today={today}
@@ -234,6 +262,9 @@ export default function HoursPage() {
             <h2 id="totals-heading" className="mb-2 text-xl font-bold">
               Totals · {formatDateKey(effective!.from)} –{" "}
               {formatDateKey(effective!.to)}
+              {place !== ALL_PLACES && (
+                <> · {places?.find((p) => p._id === place)?.name}</>
+              )}
             </h2>
             {totalList.length === 0 ? (
               <p className="text-base text-muted-foreground">
@@ -298,6 +329,7 @@ export default function HoursPage() {
                     <TableRow>
                       <TableHead>Date</TableHead>
                       <TableHead>Employee</TableHead>
+                      <TableHead>Place</TableHead>
                       <TableHead>In</TableHead>
                       <TableHead>Out</TableHead>
                       <TableHead className="text-right">Duration</TableHead>
@@ -322,7 +354,7 @@ export default function HoursPage() {
                   {employee !== ALL && totalList.length === 1 && (
                     <TableFooter>
                       <TableRow>
-                        <TableCell colSpan={4} className="font-bold">
+                        <TableCell colSpan={5} className="font-bold">
                           Total
                         </TableCell>
                         <TableCell className="text-right font-bold tabular-nums">
@@ -369,6 +401,9 @@ function ShiftRow({
         {firstOfDay ? date : <span className="sr-only">{date}</span>}
       </TableCell>
       <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell>
+      <TableCell className="label-mono whitespace-nowrap text-xs">
+        {r.locationName ?? <span className="text-muted-foreground">–</span>}
+      </TableCell>
       <TableCell className="tabular-nums">{formatTime(r.clockIn)}</TableCell>
       <TableCell className="whitespace-nowrap tabular-nums">
         <OutTime row={r} />

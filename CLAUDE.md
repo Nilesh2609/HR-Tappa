@@ -8,7 +8,7 @@ App name: HR-Tappa
 
 ## 1. What we're building
 
-A simple web app for one local business (~50 workers, 1 location) to replace paper time tracking.
+A simple web app for one local business (~50 workers) to replace paper time tracking. The hotel has **two places, Gasthaus and Hotel**, each with its own NFC sticker.
 
 - Workers tap their phone on an **NFC sticker** at the entrance → they're clocked in or out.
 - Managers see who's in, review hours, fix mistakes, and export to Excel.
@@ -26,7 +26,7 @@ A simple web app for one local business (~50 workers, 1 location) to replace pap
 7. Export to .xlsx
 
 ### Out of scope (do NOT build unless asked)
-Pay calculation, schedules/shift planning, breaks, multiple locations, notifications, native apps, Web NFC API.
+Pay calculation, schedules/shift planning, breaks, notifications, native apps, Web NFC API. (Multiple places were added on 2026-11-05 for Gasthaus + Hotel; see the decision log.)
 
 ---
 
@@ -80,6 +80,7 @@ employees: {
   clerkId?: string             // set on first sign-in via email match
   role: "manager" | "worker"
   active: boolean
+  homeLocationId?: Id<"locations">  // where they usually work (Gasthaus / Hotel)
 }
 // indexes: by_email [email], by_clerkId [clerkId]
 
@@ -123,7 +124,7 @@ Manager adds employee (name + email) → worker signs in with Clerk using that e
 | `/admin` | manager | In now + needs attention |
 | `/admin/hours` | manager | Filters, totals, edit/add/void, export |
 | `/admin/employees` | manager | Add / edit / deactivate |
-| `/admin/sticker` | manager | Sticker link: set up, copy, make a new one (linked from the dashboard) |
+| `/admin/sticker` | manager | Sticker links, one per place: add a place, copy, make a new link (linked from the dashboard) |
 
 Signed-out users hitting `/tap?t=…` must return to the same URL after sign-in.
 
@@ -262,3 +263,5 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-05: Go-live (pre-pilot C): `vercel.json` build command runs `npx convex deploy --cmd 'npm run build'` only when `VERCEL_ENV=production` (live site → Convex **production**); previews use plain `npm run build` with the dev `NEXT_PUBLIC_CONVEX_URL` (scoped to Preview/Development). `CONVEX_DEPLOY_KEY` (production key) is Production-only in Vercel. A new production database is bootstrapped with `setup:firstManager` (internal; refuses once a manager exists), then the manager creates the sticker link and adds employees in the app.
 - 2026-11-05: **Visual style from the Hotel Rennschuh reception app** (same hotel), adapted for HR-Tappa; see section 8. Kept English-only (no DE | EN switch). Implemented in the theme (`app/globals.css` tokens, `--radius: 0`, `label-mono`, `live-blink`, reduced-motion rule) and shadcn parts (buttons/inputs/selects ≥ 44px, square mono badges, `brand` variants, mono table headers), plus `BrandBar`, boxed `AdminNav` tabs, the dashboard numbers strip, the maroon/black tap poster and `LoadingBlocks`. Clerk's sign-in box is themed with `appearance.variables` (square, ink primary).
 - 2026-11-05: Usability pass (from a screen-by-screen review at 390px): **W1** sign-in page explains "sign in once with the email your manager added; after that a tap is enough" + loading state; Clerk form enlarged via `appearance.elements` with Tailwind `!` classes (Clerk caps field height at 36px, hence `max-h-none!`). **W2** tap results show the person's name + "Not you? Sign out" (shared/borrowed phones). **W3** own icon (`app/icon.svg`, `app/apple-icon.png`; contactless waves on #047857), default favicon removed. **M1** Hours on phones = cards grouped by day (`components/admin/HoursCards.tsx`, shares `ShiftNotes`/`OutTime` with the laptop table); table only from `sm`. **M2** From/To dates behind "Custom dates" (always shown for a non-preset range). **M3** (done): search on Employees (name or email; ignores capitals, accents and ß→ss) with an "x of y" count and "Clear search". **M4** (done): laptop Hours table prints the date once per day (screen readers still get it on every row), a firmer line where a new day starts (on the cells: borders on `<tr>` lose in collapsed tables), and quiet ghost Edit/Void (44px; Void turns maroon on hover). Phone Hours cards follow the Hotel Rennschuh ruled-list style (black rule per day, mono date).
+- 2026-11-05: **Two places: Gasthaus and Hotel** (Nilesh's decision; replaces "multiple locations: out of scope"). Each place is a `locations` row with its **own sticker** (`/admin/sticker` lists every place, "Add a place", per-place "Make a new link"), so `shifts.locationId` records where each tap happened. Employees also get an optional **home place** (`homeLocationId`, "Works at"), used to group and filter staff; people can still tap in at either place (dashboard shows "Usually Hotel" when someone helps out elsewhere). Employees page is split into **Managers** and **Workers** with a "Works at" filter; dashboard "In now" is grouped by place; Hours has a "Worked at" filter, a Place column/line, and the Excel export has a Place column (file name gets the place). "Add shift" asks where they worked (defaults to the person's home place). Edits keep the place unchanged.
+- 2026-11-05: **Demo data** (`convex/demo.ts`, `npx convex run demo:refresh`): 21 fake people (3 managers, 18 workers incl. 1 deactivated) at Gasthaus and Hotel, 3 weeks of shifts incl. a night shift, a forgotten clock-out, an edited, a manual and a voided shift. **Test (dev) database only**: it refuses on production (`savory-gull-454`). Re-running removes the previous fake people (emails `@example.com`) and their shifts, then recreates them, so "In now" matches the time of day; it hard-deletes only those fake rows. Vercel previews show this data.

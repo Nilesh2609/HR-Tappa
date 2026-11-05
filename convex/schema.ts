@@ -9,6 +9,9 @@ export default defineSchema({
     clerkId: v.optional(v.string()), // set on first sign-in via email match
     role: v.union(v.literal("manager"), v.literal("worker")),
     active: v.boolean(),
+    // Where they usually work (Gasthaus or Hotel). Used to group and filter staff; the place
+    // of each shift comes from the sticker they tapped (shifts.locationId).
+    homeLocationId: v.optional(v.id("locations")),
   })
     .index("by_email", ["email"])
     .index("by_clerkId", ["clerkId"]),

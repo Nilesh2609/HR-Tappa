@@ -144,6 +144,12 @@ export function HoursCards({
                   ) : (
                     "now"
                   )}
+                  {r.locationName && (
+                    <span className="label-mono text-xs text-muted-foreground">
+                      {" "}
+                      · {r.locationName}
+                    </span>
+                  )}
                 </div>
                 <ShiftNotes row={r} now={now} />
                 {!r.voided && (
