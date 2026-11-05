@@ -7,8 +7,21 @@ import {
   utcWindowForDates,
 } from "../lib/time";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { requireEmployee, requireManager } from "./lib/auth";
+
+/** Names of all places, for showing where a shift happened (a handful of rows). */
+async function placeNames(
+  ctx: QueryCtx,
+): Promise<Map<Id<"locations">, string>> {
+  const all = await ctx.db.query("locations").collect();
+  return new Map(all.map((l) => [l._id, l.name]));
+}
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -138,10 +151,12 @@ export const mine = query({
       source: v.union(v.literal("nfc"), v.literal("manual")),
       changedByManager: v.boolean(),
       changeReason: v.optional(v.string()),
+      locationName: v.optional(v.string()), // where they tapped (Gasthaus, Hotel, …)
     }),
   ),
   handler: async (ctx) => {
     const me = await requireEmployee(ctx);
+    const places = await placeNames(ctx);
     // Date.now() in a query is fine for a lower bound; it only decides how far back to look.
     const since = Date.now() - 42 * DAY;
     const shifts = await ctx.db
@@ -160,6 +175,8 @@ export const mine = query({
         source: s.source,
         changedByManager: s.editedBy !== undefined,
         changeReason: s.editReason,
+        locationName:
+          s.locationId !== undefined ? places.get(s.locationId) : undefined,
       }));
   },
 });
@@ -178,10 +195,14 @@ export const openNow = query({
       name: v.string(),
       active: v.boolean(),
       clockIn: v.number(),
+      locationId: v.optional(v.id("locations")), // where they tapped in
+      locationName: v.optional(v.string()),
+      homeLocationName: v.optional(v.string()), // where they usually work
     }),
   ),
   handler: async (ctx) => {
     await requireManager(ctx);
+    const places = await placeNames(ctx);
     // ~50 employees: one indexed lookup each is cheaper than scanning every shift ever.
     const employees = await ctx.db.query("employees").collect();
     const rows = [];
@@ -200,6 +221,13 @@ export const openNow = query({
           name: e.name,
           active: e.active,
           clockIn: s.clockIn,
+          locationId: s.locationId,
+          locationName:
+            s.locationId !== undefined ? places.get(s.locationId) : undefined,
+          homeLocationName:
+            e.homeLocationId !== undefined
+              ? places.get(e.homeLocationId)
+              : undefined,
         });
       }
     }
@@ -212,7 +240,8 @@ const MAX_RANGE_DAYS = 93;
 
 /**
  * Manager hours table: shifts whose Berlin start date (rule 3) is between `from` and `to`
- * (inclusive, "YYYY-MM-DD"), optionally for one employee. Includes voided shifts so the
+ * (inclusive, "YYYY-MM-DD"), optionally for one employee and/or one place (where the shift
+ * was tapped or, for manual shifts, the place the manager chose). Includes voided shifts so the
  * page can show them on request; totals never count them.
  */
 export const list = query({
@@ -220,12 +249,15 @@ export const list = query({
     from: v.string(),
     to: v.string(),
     employeeId: v.optional(v.id("employees")),
+    locationId: v.optional(v.id("locations")),
   },
   returns: v.array(
     v.object({
       _id: v.id("shifts"),
       employeeId: v.id("employees"),
       name: v.string(),
+      locationId: v.optional(v.id("locations")),
+      locationName: v.optional(v.string()),
       date: v.string(), // Berlin start date "YYYY-MM-DD"
       clockIn: v.number(),
       clockOut: v.optional(v.number()),
@@ -275,14 +307,20 @@ export const list = query({
       return names.get(id)!;
     };
 
+    const places = await placeNames(ctx);
     const rows = [];
     for (const s of candidates) {
       const date = berlinDateKey(s.clockIn);
       if (date < args.from || date > args.to) continue; // outside the Berlin dates asked for
+      if (args.locationId !== undefined && s.locationId !== args.locationId)
+        continue;
       rows.push({
         _id: s._id,
         employeeId: s.employeeId,
         name: await nameOf(s.employeeId),
+        locationId: s.locationId,
+        locationName:
+          s.locationId !== undefined ? places.get(s.locationId) : undefined,
         date,
         clockIn: s.clockIn,
         clockOut: s.clockOut,
@@ -442,6 +480,7 @@ export const edit = mutation({
 export const addManual = mutation({
   args: {
     employeeId: v.id("employees"),
+    locationId: v.optional(v.id("locations")), // where they worked
     clockIn: wallClock,
     clockOut: v.optional(wallClock),
     reason: v.string(),
@@ -451,6 +490,11 @@ export const addManual = mutation({
     const manager = await requireManager(ctx);
     const employee = await ctx.db.get(args.employeeId);
     if (employee === null) throw new ConvexError("Employee not found");
+    if (args.locationId !== undefined) {
+      const place = await ctx.db.get(args.locationId);
+      if (place === null || !place.active)
+        throw new ConvexError("That place doesn't exist any more");
+    }
     const reason = cleanReason(args.reason);
     const clockIn = toUtc(args.clockIn, "Clock-in");
     const clockOut = args.clockOut
@@ -460,6 +504,7 @@ export const addManual = mutation({
 
     return await ctx.db.insert("shifts", {
       employeeId: employee._id,
+      locationId: args.locationId,
       clockIn,
       clockOut,
       source: "manual",

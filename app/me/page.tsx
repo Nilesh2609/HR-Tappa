@@ -266,6 +266,12 @@ function ShiftRow({
       <div className="flex items-baseline justify-between gap-3">
         <span className="text-lg tabular-nums">
           {formatTime(shift.clockIn)} – {end}
+          {shift.locationName && (
+            <span className="label-mono text-xs text-muted-foreground">
+              {" "}
+              · {shift.locationName}
+            </span>
+          )}
         </span>
         <span className="text-lg font-semibold tabular-nums">
           {shift.clockOut === undefined && !isCurrent

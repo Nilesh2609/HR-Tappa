@@ -1,6 +1,11 @@
 import { ConvexError, v } from "convex/values";
 import type { Id } from "./_generated/dataModel";
-import { mutation, query, type QueryCtx } from "./_generated/server";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import { getCurrentEmployee, requireManager } from "./lib/auth";
 
 const role = v.union(v.literal("manager"), v.literal("worker"));
@@ -35,7 +40,9 @@ export const linkMe = mutation({
     }
     const employee = await ctx.db
       .query("employees")
-      .withIndex("by_email", (q) => q.eq("email", identity.email!.toLowerCase()))
+      .withIndex("by_email", (q) =>
+        q.eq("email", identity.email!.toLowerCase()),
+      )
       .unique();
     if (employee === null) return { status: "not_registered" as const };
     if (!employee.active) return { status: "deactivated" as const };
@@ -73,7 +80,8 @@ export const me = query({
 function cleanName(name: string): string {
   const trimmed = name.trim().replace(/\s+/g, " ");
   if (trimmed.length < 1) throw new ConvexError("Name is required");
-  if (trimmed.length > 80) throw new ConvexError("Name is too long (max 80 characters)");
+  if (trimmed.length > 80)
+    throw new ConvexError("Name is too long (max 80 characters)");
   return trimmed;
 }
 
@@ -101,6 +109,18 @@ async function assertEmailFree(
   }
 }
 
+/** The home place must be an active place (or left empty). */
+async function checkHomeLocation(
+  ctx: MutationCtx,
+  id: Id<"locations"> | undefined,
+): Promise<Id<"locations"> | undefined> {
+  if (id === undefined) return undefined;
+  const place = await ctx.db.get(id);
+  if (place === null || !place.active)
+    throw new ConvexError("That place doesn't exist any more");
+  return place._id;
+}
+
 /** Everyone, for the manager's Employees page. Active first, then by name. */
 export const list = query({
   args: {},
@@ -113,11 +133,18 @@ export const list = query({
       active: v.boolean(),
       signedIn: v.boolean(), // has this person signed in at least once (Clerk account linked)?
       isMe: v.boolean(),
+      homeLocationId: v.optional(v.id("locations")),
+      homeLocationName: v.optional(v.string()),
     }),
   ),
   handler: async (ctx) => {
     const me = await requireManager(ctx);
     const all = await ctx.db.query("employees").collect(); // ~50 rows, so no paging needed
+    const places = new Map(
+      (await ctx.db.query("locations").collect())
+        .filter((l) => l.active)
+        .map((l) => [l._id, l.name]),
+    );
     return all
       .map((e) => ({
         _id: e._id,
@@ -126,6 +153,15 @@ export const list = query({
         role: e.role,
         active: e.active,
         signedIn: e.clerkId !== undefined,
+        // A removed place counts as "not set".
+        homeLocationId:
+          e.homeLocationId !== undefined && places.has(e.homeLocationId)
+            ? e.homeLocationId
+            : undefined,
+        homeLocationName:
+          e.homeLocationId !== undefined
+            ? places.get(e.homeLocationId)
+            : undefined,
         isMe: e._id === me._id,
       }))
       .sort(
@@ -137,25 +173,38 @@ export const list = query({
 
 /** Add a new employee. They can sign in once they use this email in Clerk. */
 export const create = mutation({
-  args: { name: v.string(), email: v.string(), role },
+  args: {
+    name: v.string(),
+    email: v.string(),
+    role,
+    homeLocationId: v.optional(v.id("locations")),
+  },
   returns: v.id("employees"),
   handler: async (ctx, args) => {
     await requireManager(ctx);
     const name = cleanName(args.name);
     const email = cleanEmail(args.email);
     await assertEmailFree(ctx, email);
+    const homeLocationId = await checkHomeLocation(ctx, args.homeLocationId);
     return await ctx.db.insert("employees", {
       name,
       email,
       role: args.role,
       active: true,
+      homeLocationId,
     });
   },
 });
 
-/** Edit name, email or role. */
+/** Edit name, email, role or home place (leave homeLocationId out for "not set"). */
 export const update = mutation({
-  args: { id: v.id("employees"), name: v.string(), email: v.string(), role },
+  args: {
+    id: v.id("employees"),
+    name: v.string(),
+    email: v.string(),
+    role,
+    homeLocationId: v.optional(v.id("locations")),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const me = await requireManager(ctx);
@@ -168,6 +217,7 @@ export const update = mutation({
     const name = cleanName(args.name);
     const email = cleanEmail(args.email);
     await assertEmailFree(ctx, email, employee._id);
+    const homeLocationId = await checkHomeLocation(ctx, args.homeLocationId);
 
     // New email = new identity: unlink the old Clerk account, so the next sign-in
     // must use the new address. Patching a field to undefined removes it.
@@ -176,6 +226,7 @@ export const update = mutation({
       name,
       email,
       role: args.role,
+      homeLocationId,
       ...(emailChanged ? { clerkId: undefined } : {}),
     });
     return null;

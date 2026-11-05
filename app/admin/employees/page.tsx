@@ -29,6 +29,12 @@ import {
 } from "@/components/admin/EmployeeDialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  ALL_PLACES,
+  NO_PLACE,
+  PlaceFilter,
+  type PlaceChoice,
+} from "@/components/admin/PlaceFilter";
 import { errorMessage } from "@/lib/errors";
 
 /** Lowercase, accents removed, ß → ss: so "jurgen" finds "Jürgen" and "weiss" finds "Weiß". */
@@ -40,16 +46,27 @@ function forSearch(text: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-type Row = EditableEmployee & { active: boolean; signedIn: boolean };
+type Row = EditableEmployee & {
+  active: boolean;
+  signedIn: boolean;
+  homeLocationName?: string;
+};
+
+const GROUPS = [
+  { role: "manager", title: "Managers" },
+  { role: "worker", title: "Workers" },
+] as const;
 
 export default function EmployeesPage() {
   const employees = useQuery(api.employees.list);
+  const places = useQuery(api.locations.list);
   const setActive = useMutation(api.employees.setActive);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EditableEmployee | null>(null);
   const [toDeactivate, setToDeactivate] = useState<Row | null>(null);
   const [search, setSearch] = useState("");
+  const [place, setPlace] = useState<PlaceChoice>(ALL_PLACES);
 
   function openAdd() {
     setEditing(null);
@@ -77,9 +94,24 @@ export default function EmployeesPage() {
 
   const activeCount = employees?.filter((e) => e.active).length ?? 0;
   const term = forSearch(search.trim());
+  const atPlace = (e: Row) =>
+    place === ALL_PLACES ||
+    (place === NO_PLACE
+      ? e.homeLocationId === undefined
+      : e.homeLocationId === place);
   const shown = (employees ?? []).filter(
-    (e) => term === "" || forSearch(`${e.name} ${e.email}`).includes(term),
+    (e) =>
+      atPlace(e) &&
+      (term === "" || forSearch(`${e.name} ${e.email}`).includes(term)),
   );
+  const filtering = term !== "" || place !== ALL_PLACES;
+  const anyWithoutPlace = (employees ?? []).some(
+    (e) => e.homeLocationId === undefined,
+  );
+  const placeName =
+    place === NO_PLACE
+      ? "no place set"
+      : places?.find((p) => p._id === place)?.name;
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 p-4 sm:p-6">
@@ -123,7 +155,16 @@ export default function EmployeesPage() {
                 autoComplete="off"
               />
             </div>
-            {term !== "" && (
+            {places !== undefined && places.length > 1 && (
+              <PlaceFilter
+                label="Works at"
+                places={places}
+                value={place}
+                onChange={setPlace}
+                showNotSet={anyWithoutPlace}
+              />
+            )}
+            {filtering && (
               <p role="status" className="pb-3 text-sm text-muted-foreground">
                 {shown.length} of {employees.length}
               </p>
@@ -131,92 +172,135 @@ export default function EmployeesPage() {
           </div>
           {shown.length === 0 ? (
             <div className="flex flex-col items-start gap-2 py-6">
-              <p className="text-lg">No one matches “{search.trim()}”.</p>
+              <p className="text-lg">
+                {term !== ""
+                  ? `No one matches “${search.trim()}”${placeName ? ` (${placeName})` : ""}.`
+                  : `No one at ${placeName ?? "this place"} yet.`}
+              </p>
               <Button
                 variant="outline"
                 className="h-11 px-4"
-                onClick={() => setSearch("")}
+                onClick={() => {
+                  setSearch("");
+                  setPlace(ALL_PLACES);
+                }}
               >
-                Clear search
+                Show everyone
               </Button>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="hidden sm:table-cell">Role</TableHead>
-                  <TableHead className="hidden sm:table-cell">Status</TableHead>
-                  <TableHead className="text-right">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {shown.map((e) => (
-                  <TableRow key={e._id}>
-                    <TableCell
-                      className={`whitespace-normal ${e.active ? "" : "text-muted-foreground"}`}
-                    >
-                      <div className="font-medium">
-                        {e.name}
-                        {e.isMe && (
-                          <span className="text-muted-foreground"> (you)</span>
-                        )}
-                      </div>
-                      <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
-                        {e.email}
-                      </div>
-                      {/* Role and status move under the name on small screens. */}
-                      <div className="text-sm text-muted-foreground sm:hidden">
-                        {e.role === "manager" ? "Manager" : "Worker"}
-                      </div>
-                      <div className="mt-1 sm:hidden">
-                        <StatusBadge active={e.active} signedIn={e.signedIn} />
-                      </div>
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      {e.role === "manager" ? "Manager" : "Worker"}
-                    </TableCell>
-                    <TableCell className="hidden whitespace-normal sm:table-cell">
-                      <StatusBadge active={e.active} signedIn={e.signedIn} />
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex flex-col items-end gap-2 sm:flex-row sm:justify-end">
-                        <Button
-                          variant="outline"
-                          className="h-11 min-w-20 px-4"
-                          onClick={() => openEdit(e)}
-                          aria-label={`Edit ${e.name}`}
-                        >
-                          Edit
-                        </Button>
-                        {e.active ? (
-                          <Button
-                            variant="ghost"
-                            className="h-11 min-w-20 px-4"
-                            onClick={() => setToDeactivate(e)}
-                            disabled={e.isMe}
-                            aria-label={`Deactivate ${e.name}`}
+            GROUPS.map((g) => {
+              const rows = shown.filter((e) => e.role === g.role);
+              if (rows.length === 0) return null;
+              return (
+                <section
+                  key={g.role}
+                  aria-labelledby={`${g.role}-heading`}
+                  className="mb-6"
+                >
+                  <h2
+                    id={`${g.role}-heading`}
+                    className="flex items-baseline gap-2 border-b border-foreground pb-2 text-xl font-bold"
+                  >
+                    {g.title}
+                    <span className="label-mono text-sm font-normal text-muted-foreground">
+                      {rows.length}
+                    </span>
+                  </h2>
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead className="hidden sm:table-cell">
+                          Works at
+                        </TableHead>
+                        <TableHead className="hidden sm:table-cell">
+                          Status
+                        </TableHead>
+                        <TableHead className="text-right">
+                          <span className="sr-only">Actions</span>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {rows.map((e) => (
+                        <TableRow key={e._id}>
+                          <TableCell
+                            className={`whitespace-normal ${e.active ? "" : "text-muted-foreground"}`}
                           >
-                            Deactivate
-                          </Button>
-                        ) : (
-                          <Button
-                            variant="ghost"
-                            className="h-11 min-w-20 px-4"
-                            onClick={() => changeActive(e._id, e.name, true)}
-                            aria-label={`Reactivate ${e.name}`}
-                          >
-                            Reactivate
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                            <div className="font-medium">
+                              {e.name}
+                              {e.isMe && (
+                                <span className="text-muted-foreground">
+                                  {" "}
+                                  (you)
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                              {e.email}
+                            </div>
+                            {/* Place and status move under the name on small screens. */}
+                            <div className="label-mono mt-1 text-xs sm:hidden">
+                              <PlaceLabel name={e.homeLocationName} />
+                            </div>
+                            <div className="mt-1 sm:hidden">
+                              <StatusBadge
+                                active={e.active}
+                                signedIn={e.signedIn}
+                              />
+                            </div>
+                          </TableCell>
+                          <TableCell className="label-mono hidden text-sm sm:table-cell">
+                            <PlaceLabel name={e.homeLocationName} />
+                          </TableCell>
+                          <TableCell className="hidden whitespace-normal sm:table-cell">
+                            <StatusBadge
+                              active={e.active}
+                              signedIn={e.signedIn}
+                            />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex flex-col items-end gap-2 sm:flex-row sm:justify-end">
+                              <Button
+                                variant="outline"
+                                className="h-11 min-w-20 px-4"
+                                onClick={() => openEdit(e)}
+                                aria-label={`Edit ${e.name}`}
+                              >
+                                Edit
+                              </Button>
+                              {e.active ? (
+                                <Button
+                                  variant="ghost"
+                                  className="h-11 min-w-20 px-4"
+                                  onClick={() => setToDeactivate(e)}
+                                  disabled={e.isMe}
+                                  aria-label={`Deactivate ${e.name}`}
+                                >
+                                  Deactivate
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="ghost"
+                                  className="h-11 min-w-20 px-4"
+                                  onClick={() =>
+                                    changeActive(e._id, e.name, true)
+                                  }
+                                  aria-label={`Reactivate ${e.name}`}
+                                >
+                                  Reactivate
+                                </Button>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </section>
+              );
+            })
           )}
         </>
       )}
@@ -225,6 +309,14 @@ export default function EmployeesPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         employee={editing}
+        places={places ?? []}
+        defaultPlace={
+          place !== ALL_PLACES && place !== NO_PLACE
+            ? (place as Id<"locations">)
+            : places?.length === 1
+              ? places[0]._id
+              : undefined
+        }
       />
 
       {/* Confirm before deactivating: it stops that person signing in and clocking in. */}
@@ -266,6 +358,14 @@ export default function EmployeesPage() {
         </DialogContent>
       </Dialog>
     </main>
+  );
+}
+
+function PlaceLabel({ name }: { name?: string }) {
+  return name ? (
+    <>{name}</>
+  ) : (
+    <span className="text-muted-foreground">Place not set</span>
   );
 }
 

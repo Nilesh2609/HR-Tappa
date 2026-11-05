@@ -23,10 +23,11 @@ const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 // Manager dashboard: who's in now + open shifts that need attention. Updates live.
 export default function AdminDashboard() {
   const open = useQuery(api.shifts.openNow);
+  const places = useQuery(api.locations.list);
   const now = useNow();
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
 
-  if (open === undefined || now === null) {
+  if (open === undefined || places === undefined || now === null) {
     return <LoadingBlocks />;
   }
 
@@ -36,6 +37,25 @@ export default function AdminDashboard() {
   const inNow = open
     .filter((s) => !needsAttention(s))
     .sort((a, b) => a.name.localeCompare(b.name));
+
+  // "In now", one block per place (where they tapped in). Shifts with no place (old manual
+  // entries) go in a last "Place not set" block, shown only if there are any.
+  const groups = [
+    ...places.map((p) => ({
+      key: p._id as string,
+      title: p.name,
+      people: inNow.filter((s) => s.locationId === p._id),
+    })),
+    {
+      key: "none",
+      title: "Place not set",
+      people: inNow.filter(
+        (s) =>
+          s.locationId === undefined ||
+          !places.some((p) => p._id === s.locationId),
+      ),
+    },
+  ].filter((g) => g.key !== "none" || g.people.length > 0);
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 p-4 sm:p-6">
@@ -80,6 +100,7 @@ export default function AdminDashboard() {
                 <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
                   <span className="label-mono text-xs text-muted-foreground">
                     Open since {formatDate(s.clockIn)} {formatTime(s.clockIn)}
+                    {s.locationName && ` / ${s.locationName}`}
                     {!s.active && " / Deactivated"}
                   </span>
                   <span className="text-lg font-bold">{s.name}</span>
@@ -119,29 +140,64 @@ export default function AdminDashboard() {
         >
           In now
         </h2>
-        {inNow.length === 0 ? (
+        {inNow.length === 0 && groups.length <= 1 ? (
           <p className="py-4 text-base text-muted-foreground">
             Nobody is clocked in right now.
           </p>
         ) : (
-          <ul className="flex flex-col divide-y divide-border">
-            {inNow.map((s) => (
-              <li
-                key={s.shiftId}
-                className="flex items-baseline justify-between gap-3 py-3"
+          <div className="grid gap-x-8 sm:grid-cols-2">
+            {groups.map((g) => (
+              <section
+                key={g.key}
+                aria-label={`In now at ${g.title}`}
+                className="pt-3"
               >
-                <span className="text-lg font-medium">{s.name}</span>
-                <span className="text-base tabular-nums">
-                  <span className="label-mono text-xs text-muted-foreground">
-                    Since {formatTime(s.clockIn)}
-                  </span>{" "}
-                  <span className="font-bold whitespace-nowrap">
-                    {formatDuration(now - s.clockIn)}
+                <h3 className="flex items-baseline justify-between gap-3 border-b border-border pb-1">
+                  <span className="label-mono text-sm">{g.title}</span>
+                  <span className="label-mono text-sm">
+                    <span className="text-lg font-bold tabular-nums">
+                      {g.people.length}
+                    </span>{" "}
+                    in
                   </span>
-                </span>
-              </li>
+                </h3>
+                {g.people.length === 0 ? (
+                  <p className="py-3 text-base text-muted-foreground">
+                    Nobody here right now.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col divide-y divide-border">
+                    {g.people.map((s) => (
+                      <li
+                        key={s.shiftId}
+                        className="flex items-baseline justify-between gap-3 py-3"
+                      >
+                        <span className="flex flex-col">
+                          <span className="text-lg font-medium">{s.name}</span>
+                          {/* Helping out at another place than usual. */}
+                          {s.homeLocationName &&
+                            s.locationName &&
+                            s.homeLocationName !== s.locationName && (
+                              <span className="label-mono text-xs text-muted-foreground">
+                                Usually {s.homeLocationName}
+                              </span>
+                            )}
+                        </span>
+                        <span className="text-base tabular-nums">
+                          <span className="label-mono text-xs text-muted-foreground">
+                            Since {formatTime(s.clockIn)}
+                          </span>{" "}
+                          <span className="font-bold whitespace-nowrap">
+                            {formatDuration(now - s.clockIn)}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
             ))}
-          </ul>
+          </div>
         )}
       </section>
 
@@ -151,17 +207,18 @@ export default function AdminDashboard() {
       >
         <div>
           <h2 id="sticker-heading" className="text-lg font-bold">
-            NFC sticker
+            NFC stickers
           </h2>
           <p className="text-sm text-muted-foreground">
-            See the link to write onto the sticker, or make a new one.
+            One sticker per place. See the links to write onto them, add a
+            place, or make a new link.
           </p>
         </div>
         <Link
           href="/admin/sticker"
           className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
         >
-          Sticker link
+          Sticker links
         </Link>
       </section>
 

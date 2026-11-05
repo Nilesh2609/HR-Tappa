@@ -18,30 +18,41 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 
-// Manager page for the NFC sticker: shows the link to write onto the sticker, and can make
-// a new one if the old link leaked. Linked from the dashboard (keeps the nav short on phones).
+// Manager page for the NFC stickers: one sticker per place (e.g. Gasthaus and Hotel), so each
+// tap records where it happened. Shows each link to write onto its sticker, can make a new one
+// if a link leaked, and adds places. Linked from the dashboard (keeps the nav short on phones).
 export default function StickerPage() {
-  const location = useQuery(api.locations.current);
+  const places = useQuery(api.locations.list);
 
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 p-4 sm:p-6">
-      <h1 className="text-2xl font-bold">Sticker link</h1>
-      {location === undefined ? (
+      <h1 className="text-2xl font-bold">Sticker links</h1>
+      {places === undefined ? (
         <p role="status" className="py-8 text-center text-lg">
           Loading…
         </p>
-      ) : location === null ? (
-        <SetupForm />
       ) : (
-        <StickerLink location={location} />
+        <>
+          {places.length > 0 && (
+            <p className="text-base text-muted-foreground">
+              Each place has its own sticker and link, so the hours show where
+              people worked.
+            </p>
+          )}
+          {places.map((p) => (
+            <StickerLink key={p._id} location={p} />
+          ))}
+          <AddPlaceForm first={places.length === 0} />
+          {places.length > 0 && <HowTo />}
+        </>
       )}
     </main>
   );
 }
 
-function SetupForm() {
+function AddPlaceForm({ first }: { first: boolean }) {
   const create = useMutation(api.locations.create);
-  const [name, setName] = useState("Main entrance");
+  const [name, setName] = useState(first ? "Gasthaus" : "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -51,7 +62,8 @@ function SetupForm() {
     setError(null);
     try {
       await create({ name });
-      toast.success("Sticker link created");
+      toast.success(`Sticker link for ${name.trim()} created`);
+      setName("");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -62,19 +74,25 @@ function SetupForm() {
   return (
     <form
       onSubmit={onSubmit}
-      className="flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10"
+      aria-labelledby="add-place-heading"
+      className="flex flex-col gap-4 border-t border-foreground pt-4"
     >
+      <h2 id="add-place-heading" className="text-xl font-bold">
+        {first ? "Set up the first place" : "Add a place"}
+      </h2>
       <p className="text-base">
-        No sticker is set up yet. Name the place where the sticker will hang,
-        and HR-Tappa makes a private link for it.
+        {first
+          ? "No sticker is set up yet. Name the place where the sticker will hang, and HR-Tappa makes a private link for it."
+          : "For another building or entrance with its own sticker."}
       </p>
       <div className="grid gap-2">
-        <Label htmlFor="location-name">Where is the sticker?</Label>
+        <Label htmlFor="location-name">Name of the place</Label>
         <Input
           id="location-name"
           className="h-11 max-w-sm text-base"
           value={name}
           onChange={(e) => setName(e.target.value)}
+          placeholder="e.g. Hotel"
           required
         />
       </div>
@@ -88,7 +106,7 @@ function SetupForm() {
         className="h-11 w-fit px-5 text-base"
         disabled={saving}
       >
-        {saving ? "Creating…" : "Create sticker link"}
+        {saving ? "Creating…" : first ? "Create sticker link" : "Add place"}
       </Button>
     </form>
   );
@@ -118,7 +136,7 @@ function StickerLink({
     setRotating(true);
     try {
       await rotate({ id: location._id });
-      toast.success("New link created. Rewrite every sticker now.");
+      toast.success(`New link for ${location.name}. Rewrite that sticker now.`);
       setConfirming(false);
     } catch (err) {
       toast.error(errorMessage(err));
@@ -130,10 +148,10 @@ function StickerLink({
   return (
     <>
       <section
-        aria-labelledby="link-heading"
-        className="flex flex-col gap-3 rounded-xl p-4 ring-1 ring-foreground/10"
+        aria-labelledby={`link-${location._id}`}
+        className="flex flex-col gap-3 border-t border-foreground pt-4"
       >
-        <h2 id="link-heading" className="text-xl font-bold">
+        <h2 id={`link-${location._id}`} className="text-xl font-bold">
           {location.name}
         </h2>
         <p className="text-base text-muted-foreground">
@@ -141,19 +159,24 @@ function StickerLink({
           sticker.
         </p>
         <p
-          className="rounded-lg bg-muted p-3 font-mono text-base [overflow-wrap:anywhere]"
-          aria-label="Sticker link"
+          className="border border-border bg-muted p-3 font-mono text-base [overflow-wrap:anywhere]"
+          aria-label={`Sticker link for ${location.name}`}
         >
           {url}
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button className="h-11 px-5 text-base" onClick={copy}>
+          <Button
+            className="h-11 px-5 text-base"
+            onClick={copy}
+            aria-label={`Copy the ${location.name} link`}
+          >
             Copy link
           </Button>
           <Button
             variant="outline"
             className="h-11 px-5 text-base"
             onClick={() => setConfirming(true)}
+            aria-label={`Make a new link for ${location.name}`}
           >
             Make a new link
           </Button>
@@ -165,37 +188,14 @@ function StickerLink({
         </p>
       </section>
 
-      <section
-        aria-labelledby="howto-heading"
-        className="flex flex-col gap-2 rounded-xl p-4 ring-1 ring-foreground/10"
-      >
-        <h2 id="howto-heading" className="text-xl font-bold">
-          How to write the sticker
-        </h2>
-        <ol className="list-decimal space-y-1 pl-6 text-base">
-          <li>
-            Install a free NFC writing app, e.g. “NFC Tools” (iPhone or
-            Android).
-          </li>
-          <li>Copy the link above and send it to that phone.</li>
-          <li>In the app: Write → Add a record → URL → paste the link.</li>
-          <li>
-            Tap Write and hold the phone on the sticker until it confirms.
-          </li>
-          <li>
-            Test: tap the sticker with your phone. You should see “Clocked in”.
-          </li>
-        </ol>
-      </section>
-
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Make a new sticker link?</DialogTitle>
+            <DialogTitle>Make a new link for {location.name}?</DialogTitle>
             <DialogDescription>
-              The current link stops working straight away. Nobody can clock in
-              with the sticker until you write the new link onto it. Hours
-              already recorded are not affected.
+              The current {location.name} link stops working straight away.
+              Nobody can clock in with that sticker until you write the new link
+              onto it. Other places and hours already recorded are not affected.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -218,5 +218,32 @@ function StickerLink({
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+function HowTo() {
+  return (
+    <section
+      aria-labelledby="howto-heading"
+      className="flex flex-col gap-2 border-t border-foreground pt-4"
+    >
+      <h2 id="howto-heading" className="text-xl font-bold">
+        How to write the sticker
+      </h2>
+      <ol className="list-decimal space-y-1 pl-6 text-base">
+        <li>
+          Install a free NFC writing app, e.g. “NFC Tools” (iPhone or Android).
+        </li>
+        <li>
+          Copy the link of that place above and send it to that phone. Each
+          sticker gets its own place’s link.
+        </li>
+        <li>In the app: Write → Add a record → URL → paste the link.</li>
+        <li>Tap Write and hold the phone on the sticker until it confirms.</li>
+        <li>
+          Test: tap the sticker with your phone. You should see “Clocked in”.
+        </li>
+      </ol>
+    </section>
   );
 }

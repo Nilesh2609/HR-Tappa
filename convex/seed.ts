@@ -37,7 +37,7 @@ export const run = internalMutation({
     // --- Location + NFC tag ---
     const tagToken = randomTagToken();
     const locationId = await ctx.db.insert("locations", {
-      name: "Main entrance",
+      name: "Gasthaus",
       tagToken,
       active: true,
     });

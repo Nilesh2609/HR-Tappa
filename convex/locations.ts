@@ -3,14 +3,15 @@ import { mutation, query } from "./_generated/server";
 import { requireManager } from "./lib/auth";
 import { randomTagToken } from "./lib/tokens";
 
-// The NFC sticker's link is https://<domain>/tap?t=<tagToken> (CLAUDE.md §3).
-// One location for now (multiple locations are out of scope).
+// Places where people work (e.g. Gasthaus and Hotel). Each place has its own NFC sticker,
+// whose link is https://<domain>/tap?t=<tagToken> (CLAUDE.md §3), so a tap records where it was.
 
-/** The active sticker location, or null if none is set up yet (e.g. a fresh database). */
-export const current = query({
+const MAX_PLACES = 10;
+
+/** Every active place with its sticker token, sorted by name. Managers only. */
+export const list = query({
   args: {},
-  returns: v.union(
-    v.null(),
+  returns: v.array(
     v.object({
       _id: v.id("locations"),
       name: v.string(),
@@ -19,34 +20,32 @@ export const current = query({
   ),
   handler: async (ctx) => {
     await requireManager(ctx); // the token is effectively the sticker's key: managers only
-    const location = await ctx.db
-      .query("locations")
-      .filter((q) => q.eq(q.field("active"), true))
-      .first();
-    if (location === null) return null;
-    return {
-      _id: location._id,
-      name: location.name,
-      tagToken: location.tagToken,
-    };
+    const all = await ctx.db.query("locations").collect(); // a handful of rows
+    return all
+      .filter((l) => l.active)
+      .map((l) => ({ _id: l._id, name: l.name, tagToken: l.tagToken }))
+      .sort((a, b) => a.name.localeCompare(b.name));
   },
 });
 
-/** First-time setup: create the location and its sticker link. */
+/** Add a place and its sticker link. */
 export const create = mutation({
   args: { name: v.string() },
   returns: v.id("locations"),
   handler: async (ctx, args) => {
     await requireManager(ctx);
-    const name = args.name.trim();
+    const name = args.name.trim().replace(/\s+/g, " ");
     if (name.length < 2)
-      throw new ConvexError("Give the location a name, e.g. Main entrance");
-    const existing = await ctx.db
-      .query("locations")
-      .filter((q) => q.eq(q.field("active"), true))
-      .first();
-    if (existing !== null)
-      throw new ConvexError("A sticker location already exists");
+      throw new ConvexError("Give the place a name, e.g. Hotel");
+    if (name.length > 40)
+      throw new ConvexError("Keep the name under 40 characters");
+    const active = (await ctx.db.query("locations").collect()).filter(
+      (l) => l.active,
+    );
+    if (active.some((l) => l.name.toLowerCase() === name.toLowerCase()))
+      throw new ConvexError(`There is already a place called ${name}`);
+    if (active.length >= MAX_PLACES)
+      throw new ConvexError(`At most ${MAX_PLACES} places`);
     return await ctx.db.insert("locations", {
       name,
       tagToken: randomTagToken(),
@@ -56,8 +55,8 @@ export const create = mutation({
 });
 
 /**
- * New sticker link. The old link stops working immediately, so every sticker must be
- * rewritten. Use it if a link was shared or copied (e.g. photographed and used from home).
+ * New sticker link for one place. Its old link stops working immediately, so that place's
+ * sticker must be rewritten. Use it if a link was shared or copied (e.g. photographed).
  */
 export const rotateToken = mutation({
   args: { id: v.id("locations") },
@@ -66,7 +65,7 @@ export const rotateToken = mutation({
     await requireManager(ctx);
     const location = await ctx.db.get(args.id);
     if (location === null || !location.active)
-      throw new ConvexError("Location not found");
+      throw new ConvexError("Place not found");
     const tagToken = randomTagToken();
     await ctx.db.patch(location._id, { tagToken });
     return tagToken;
