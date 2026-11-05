@@ -108,16 +108,16 @@ export function HoursCards({
         <section
           key={day.date}
           aria-label={`${formatWeekday(day.first)} ${formatDateKey(day.date)}`}
-          className="rounded-xl ring-1 ring-foreground/10"
+          className="border-t border-foreground"
         >
-          <h3 className="border-b px-4 py-2 text-base font-semibold">
+          <h3 className="label-mono px-1 pt-2 text-sm">
             {formatWeekday(day.first)} {formatDateKey(day.date)}
           </h3>
-          <ul className="divide-y">
+          <ul className="divide-y divide-border">
             {day.rows.map((r) => (
               <li
                 key={r._id}
-                className={`flex flex-col gap-2 px-4 py-3 ${r.voided ? "text-muted-foreground" : ""}`}
+                className={`flex flex-col gap-2 px-1 py-3 ${r.voided ? "text-muted-foreground" : ""}`}
               >
                 <div className="flex items-baseline justify-between gap-3">
                   <span

@@ -292,7 +292,7 @@ export default function HoursPage() {
                   onVoid={(r) => setToVoid(r)}
                 />
               </div>
-              <div className="hidden overflow-x-auto rounded-xl ring-1 ring-foreground/10 sm:block">
+              <div className="hidden overflow-x-auto border-t border-foreground sm:block">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -308,11 +308,12 @@ export default function HoursPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {visible.map((r) => (
+                    {visible.map((r, i) => (
                       <ShiftRow
                         key={r._id}
                         row={r}
                         now={now}
+                        firstOfDay={i === 0 || visible[i - 1].date !== r.date}
                         onEdit={() => setDialog({ kind: "edit", shift: r })}
                         onVoid={() => setToVoid(r)}
                       />
@@ -346,18 +347,26 @@ export default function HoursPage() {
 function ShiftRow({
   row: r,
   now,
+  firstOfDay,
   onEdit,
   onVoid,
 }: {
   row: Row;
   now: number;
+  firstOfDay: boolean; // first shift of a new day: show the date and a firmer line above
   onEdit: () => void;
   onVoid: () => void;
 }) {
+  const date = `${formatWeekday(r.clockIn)} ${formatDateKey(r.date)}`;
   return (
-    <TableRow className={r.voided ? "text-muted-foreground line-through" : ""}>
-      <TableCell className="whitespace-nowrap">
-        {formatWeekday(r.clockIn)} {formatDateKey(r.date)}
+    <TableRow
+      className={`${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
+        r.voided ? "text-muted-foreground line-through" : ""
+      }`}
+    >
+      <TableCell className="label-mono whitespace-nowrap text-sm">
+        {/* The date is printed once per day; screen readers still hear it on every row. */}
+        {firstOfDay ? date : <span className="sr-only">{date}</span>}
       </TableCell>
       <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell>
       <TableCell className="tabular-nums">{formatTime(r.clockIn)}</TableCell>
@@ -374,10 +383,11 @@ function ShiftRow({
       </TableCell>
       <TableCell className="no-underline">
         {!r.voided && (
-          <div className="flex gap-1">
+          // Quiet text buttons (still 44px tall), so a long table isn't a wall of buttons.
+          <div className="flex justify-end">
             <Button
-              variant="outline"
-              className="h-11 px-3"
+              variant="ghost"
+              className="h-11 px-3 text-muted-foreground hover:text-foreground"
               onClick={onEdit}
               aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
             >
@@ -385,7 +395,7 @@ function ShiftRow({
             </Button>
             <Button
               variant="ghost"
-              className="h-11 px-3"
+              className="h-11 px-3 text-muted-foreground hover:text-brand"
               onClick={onVoid}
               aria-label={`Void ${r.name}'s shift on ${formatDateKey(r.date)}`}
             >

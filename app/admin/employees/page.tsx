@@ -27,7 +27,18 @@ import {
   EmployeeDialog,
   type EditableEmployee,
 } from "@/components/admin/EmployeeDialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
+
+/** Lowercase, accents removed, ß → ss: so "jurgen" finds "Jürgen" and "weiss" finds "Weiß". */
+function forSearch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
 
 type Row = EditableEmployee & { active: boolean; signedIn: boolean };
 
@@ -38,6 +49,7 @@ export default function EmployeesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EditableEmployee | null>(null);
   const [toDeactivate, setToDeactivate] = useState<Row | null>(null);
+  const [search, setSearch] = useState("");
 
   function openAdd() {
     setEditing(null);
@@ -48,16 +60,26 @@ export default function EmployeesPage() {
     setDialogOpen(true);
   }
 
-  async function changeActive(id: Id<"employees">, name: string, active: boolean) {
+  async function changeActive(
+    id: Id<"employees">,
+    name: string,
+    active: boolean,
+  ) {
     try {
       await setActive({ id, active });
-      toast.success(active ? `${name} is active again` : `${name} is deactivated`);
+      toast.success(
+        active ? `${name} is active again` : `${name} is deactivated`,
+      );
     } catch (err) {
       toast.error(errorMessage(err));
     }
   }
 
   const activeCount = employees?.filter((e) => e.active).length ?? 0;
+  const term = forSearch(search.trim());
+  const shown = (employees ?? []).filter(
+    (e) => term === "" || forSearch(`${e.name} ${e.email}`).includes(term),
+  );
 
   return (
     <main className="mx-auto w-full max-w-4xl flex-1 p-4 sm:p-6">
@@ -66,7 +88,8 @@ export default function EmployeesPage() {
           <h1 className="text-2xl font-bold">Employees</h1>
           {employees && (
             <p className="text-sm text-muted-foreground">
-              {activeCount} active · {employees.length - activeCount} deactivated
+              {activeCount} active · {employees.length - activeCount}{" "}
+              deactivated
             </p>
           )}
         </div>
@@ -80,85 +103,129 @@ export default function EmployeesPage() {
           Loading…
         </p>
       ) : employees.length === 0 ? (
-        <p className="py-8 text-center text-lg">No employees yet. Add your first one.</p>
+        <p className="py-8 text-center text-lg">
+          No employees yet. Add your first one.
+        </p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead className="hidden sm:table-cell">Role</TableHead>
-              <TableHead className="hidden sm:table-cell">Status</TableHead>
-              <TableHead className="text-right">
-                <span className="sr-only">Actions</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {employees.map((e) => (
-              <TableRow key={e._id}>
-                <TableCell
-                  className={`whitespace-normal ${e.active ? "" : "text-muted-foreground"}`}
-                >
-                  <div className="font-medium">
-                    {e.name}
-                    {e.isMe && <span className="text-muted-foreground"> (you)</span>}
-                  </div>
-                  <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
-                    {e.email}
-                  </div>
-                  {/* Role and status move under the name on small screens. */}
-                  <div className="text-sm text-muted-foreground sm:hidden">
-                    {e.role === "manager" ? "Manager" : "Worker"}
-                  </div>
-                  <div className="mt-1 sm:hidden">
-                    <StatusBadge active={e.active} signedIn={e.signedIn} />
-                  </div>
-                </TableCell>
-                <TableCell className="hidden sm:table-cell">
-                  {e.role === "manager" ? "Manager" : "Worker"}
-                </TableCell>
-                <TableCell className="hidden whitespace-normal sm:table-cell">
-                  <StatusBadge active={e.active} signedIn={e.signedIn} />
-                </TableCell>
-                <TableCell className="text-right">
-                  <div className="flex flex-col items-end gap-2 sm:flex-row sm:justify-end">
-                    <Button
-                      variant="outline"
-                      className="h-11 min-w-20 px-4"
-                      onClick={() => openEdit(e)}
-                      aria-label={`Edit ${e.name}`}
+        <>
+          <div className="mb-3 flex flex-wrap items-end gap-3">
+            <div className="grid w-full max-w-sm gap-1">
+              <Label htmlFor="employee-search" className="label-mono text-xs">
+                Search
+              </Label>
+              <Input
+                id="employee-search"
+                type="search"
+                className="h-11 text-base"
+                placeholder="Name or email"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                autoComplete="off"
+              />
+            </div>
+            {term !== "" && (
+              <p role="status" className="pb-3 text-sm text-muted-foreground">
+                {shown.length} of {employees.length}
+              </p>
+            )}
+          </div>
+          {shown.length === 0 ? (
+            <div className="flex flex-col items-start gap-2 py-6">
+              <p className="text-lg">No one matches “{search.trim()}”.</p>
+              <Button
+                variant="outline"
+                className="h-11 px-4"
+                onClick={() => setSearch("")}
+              >
+                Clear search
+              </Button>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead className="hidden sm:table-cell">Role</TableHead>
+                  <TableHead className="hidden sm:table-cell">Status</TableHead>
+                  <TableHead className="text-right">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {shown.map((e) => (
+                  <TableRow key={e._id}>
+                    <TableCell
+                      className={`whitespace-normal ${e.active ? "" : "text-muted-foreground"}`}
                     >
-                      Edit
-                    </Button>
-                    {e.active ? (
-                      <Button
-                        variant="ghost"
-                        className="h-11 min-w-20 px-4"
-                        onClick={() => setToDeactivate(e)}
-                        disabled={e.isMe}
-                        aria-label={`Deactivate ${e.name}`}
-                      >
-                        Deactivate
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="ghost"
-                        className="h-11 min-w-20 px-4"
-                        onClick={() => changeActive(e._id, e.name, true)}
-                        aria-label={`Reactivate ${e.name}`}
-                      >
-                        Reactivate
-                      </Button>
-                    )}
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                      <div className="font-medium">
+                        {e.name}
+                        {e.isMe && (
+                          <span className="text-muted-foreground"> (you)</span>
+                        )}
+                      </div>
+                      <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                        {e.email}
+                      </div>
+                      {/* Role and status move under the name on small screens. */}
+                      <div className="text-sm text-muted-foreground sm:hidden">
+                        {e.role === "manager" ? "Manager" : "Worker"}
+                      </div>
+                      <div className="mt-1 sm:hidden">
+                        <StatusBadge active={e.active} signedIn={e.signedIn} />
+                      </div>
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                      {e.role === "manager" ? "Manager" : "Worker"}
+                    </TableCell>
+                    <TableCell className="hidden whitespace-normal sm:table-cell">
+                      <StatusBadge active={e.active} signedIn={e.signedIn} />
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex flex-col items-end gap-2 sm:flex-row sm:justify-end">
+                        <Button
+                          variant="outline"
+                          className="h-11 min-w-20 px-4"
+                          onClick={() => openEdit(e)}
+                          aria-label={`Edit ${e.name}`}
+                        >
+                          Edit
+                        </Button>
+                        {e.active ? (
+                          <Button
+                            variant="ghost"
+                            className="h-11 min-w-20 px-4"
+                            onClick={() => setToDeactivate(e)}
+                            disabled={e.isMe}
+                            aria-label={`Deactivate ${e.name}`}
+                          >
+                            Deactivate
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            className="h-11 min-w-20 px-4"
+                            onClick={() => changeActive(e._id, e.name, true)}
+                            aria-label={`Reactivate ${e.name}`}
+                          >
+                            Reactivate
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </>
       )}
 
-      <EmployeeDialog open={dialogOpen} onOpenChange={setDialogOpen} employee={editing} />
+      <EmployeeDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+        employee={editing}
+      />
 
       {/* Confirm before deactivating: it stops that person signing in and clocking in. */}
       <Dialog
@@ -171,8 +238,8 @@ export default function EmployeesPage() {
           <DialogHeader>
             <DialogTitle>Deactivate {toDeactivate?.name}?</DialogTitle>
             <DialogDescription>
-              They won&apos;t be able to sign in or clock in. Their past hours stay, and you
-              can reactivate them any time.
+              They won&apos;t be able to sign in or clock in. Their past hours
+              stay, and you can reactivate them any time.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -203,7 +270,13 @@ export default function EmployeesPage() {
 }
 
 // Text, not just colour, says the status (accessibility).
-function StatusBadge({ active, signedIn }: { active: boolean; signedIn: boolean }) {
+function StatusBadge({
+  active,
+  signedIn,
+}: {
+  active: boolean;
+  signedIn: boolean;
+}) {
   return (
     <div className="flex flex-col items-start gap-1">
       <Badge variant={active ? "secondary" : "outline"}>
