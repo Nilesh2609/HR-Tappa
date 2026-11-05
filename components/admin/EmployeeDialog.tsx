@@ -25,7 +25,7 @@ import {
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
 
-type Role = "manager" | "worker";
+type Role = "admin" | "manager" | "worker";
 
 export type EditableEmployee = {
   _id: Id<"employees">;
@@ -42,6 +42,14 @@ export type Place = { _id: Id<"locations">; name: string };
 const ROLE_LABELS: Record<Role, string> = {
   worker: "Worker",
   manager: "Manager",
+  admin: "Admin",
+};
+
+// What each role can do, shown under the picker.
+const ROLE_HELP: Record<Role, string> = {
+  worker: "Clocks in and out, sees their own hours.",
+  manager: "Plans the rota for both places.",
+  admin: "Sees and changes everything: staff, hours, stickers, rota.",
 };
 
 /** Add a new employee (employee = null) or edit an existing one. */
@@ -174,7 +182,8 @@ function EmployeeForm({
           items={ROLE_LABELS}
           value={role}
           onValueChange={(value) => {
-            if (value === "manager" || value === "worker") setRole(value);
+            if (value === "admin" || value === "manager" || value === "worker")
+              setRole(value);
           }}
           disabled={editing && employee.isMe}
         >
@@ -184,13 +193,14 @@ function EmployeeForm({
           <SelectContent>
             <SelectItem value="worker">Worker</SelectItem>
             <SelectItem value="manager">Manager</SelectItem>
+            <SelectItem value="admin">Admin</SelectItem>
           </SelectContent>
         </Select>
-        {editing && employee.isMe && (
-          <p className="text-sm text-muted-foreground">
-            You can&apos;t change your own role.
-          </p>
-        )}
+        <p className="text-sm text-muted-foreground">
+          {editing && employee.isMe
+            ? "You can't change your own role."
+            : ROLE_HELP[role]}
+        </p>
       </div>
 
       {places.length > 0 && (

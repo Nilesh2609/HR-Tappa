@@ -11,7 +11,8 @@ App name: HR-Tappa
 A simple web app for one local business (~50 workers) to replace paper time tracking. The hotel has **two places, Gasthaus and Hotel**, each with its own NFC sticker.
 
 - Workers tap their phone on an **NFC sticker** at the entrance → they're clocked in or out.
-- Managers see who's in, review hours, fix mistakes, and export to Excel.
+- **Three roles:** **Admin** (the owner: sees and changes everything; dashboard of all shift activity), **Manager** (plans shifts on the rota; more features to come), **Worker** (own shifts and hours).
+- Admins see who's in, review hours, fix mistakes, and export to Excel. Managers (and admins) plan the weekly **rota**.
 - It runs **alongside the paper sheet for a 2-month pilot**. Accuracy and simplicity matter more than features.
 - UI language: **English only.**
 - Builder: Nilesh (product designer, intermediate coder). Explain non-obvious choices in 1–2 lines.
@@ -24,9 +25,10 @@ A simple web app for one local business (~50 workers) to replace paper time trac
 5. Manager edits: edit / add manual / void entries, always with a reason (audit)
 6. Manager employee management: add, edit, deactivate
 7. Export to .xlsx
+8. Shift planning: weekly rota per place (added 2026-11-05)
 
 ### Out of scope (do NOT build unless asked)
-Pay calculation, schedules/shift planning, breaks, notifications, native apps, Web NFC API. (Multiple places were added on 2026-11-05 for Gasthaus + Hotel; see the decision log.)
+Pay calculation, breaks, notifications, native apps, Web NFC API. (Multiple places and shift planning were added on 2026-11-05; see the decision log.)
 
 ---
 
@@ -61,8 +63,8 @@ The phone's OS opens the URL on tap → the `/tap` page calls a Convex mutation 
 1. **Server time only.** Clock times come from `Date.now()` inside Convex mutations, never from the client.
 2. **Store UTC milliseconds; display in `Europe/Berlin`.** Use `Intl.DateTimeFormat` with `timeZone: "Europe/Berlin"`. No manual offset maths. Helpers live in `lib/time.ts`.
 3. **A shift belongs to the date it started** (a 22:00–06:00 shift is one row on the start date).
-4. **Every Convex function that touches data checks auth** via helpers in `convex/lib/auth.ts` (`requireEmployee`, `requireManager`). Never rely on UI-only protection.
-5. **Workers can only read their own data.** Managers can read and edit everything.
+4. **Every Convex function that touches data checks auth** via helpers in `convex/lib/auth.ts` (`requireEmployee`, `requirePlanner` = manager or admin, `requireAdmin`). Never rely on UI-only protection.
+5. **Workers can only read their own data.** Admins can read and edit everything. Managers can read and change the rota (not hours or staff, for now).
 6. **Never hard-delete shifts.** Use `voided: true`.
 7. **Every manager edit stores an audit trail**: on first edit copy the originals into `originalClockIn/Out`, and always set `editedBy`, `editedAt`, `editReason`.
 8. **Double-tap guard:** if the worker's last clock event was < 2 minutes ago, return a `confirm` status instead of toggling.
@@ -78,7 +80,7 @@ employees: {
   name: string
   email: string                // always lowercase
   clerkId?: string             // set on first sign-in via email match
-  role: "manager" | "worker"
+  role: "admin" | "manager" | "worker"
   active: boolean
   homeLocationId?: Id<"locations">  // where they usually work (Gasthaus / Hotel)
 }
@@ -105,6 +107,16 @@ shifts: {
   voided?: boolean
 }
 // indexes: by_employee_clockIn [employeeId, clockIn], by_clockIn [clockIn], by_employee_open [employeeId, clockOut]
+
+plannedShifts: {               // the rota (planned, not worked; never changes `shifts`)
+  employeeId: Id<"employees">
+  locationId: Id<"locations">
+  start: number                // UTC ms
+  end: number                  // UTC ms
+  updatedBy: Id<"employees">
+  updatedAt: number
+}
+// indexes: by_start [start], by_employee_start [employeeId, start]
 ```
 
 ### Identity flow
@@ -121,10 +133,12 @@ Manager adds employee (name + email) → worker signs in with Clerk using that e
 | `/not-registered` | public | "Ask your manager to add you" / deactivated |
 | `/tap?t=…` | worker | Clock in/out + full-screen confirmation |
 | `/me` | worker | Status, this week, this month, shift list |
-| `/admin` | manager | In now + needs attention |
-| `/admin/hours` | manager | Filters, totals, edit/add/void, export |
-| `/admin/employees` | manager | Add / edit / deactivate |
-| `/admin/sticker` | manager | Sticker links, one per place: add a place, copy, make a new link (linked from the dashboard) |
+| `/admin` | admin | In now + needs attention + today's rota |
+| `/rota` | manager, admin | Weekly rota per place: plan, change, remove shifts |
+| `/admin/hours` | admin | Filters, totals, edit/add/void, export |
+| `/admin/employees` | admin | "Staff": add / edit / deactivate (Admins, Managers, Workers) |
+| `/demo/worker` | admin | TEMPORARY demo: "My hours" as one chosen worker (test site) |
+| `/admin/sticker` | admin | Sticker links, one per place: add a place, copy, make a new link (linked from the dashboard) |
 
 Signed-out users hitting `/tap?t=…` must return to the same URL after sign-in.
 
@@ -266,3 +280,6 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-05: **Two places: Gasthaus and Hotel** (Nilesh's decision; replaces "multiple locations: out of scope"). Each place is a `locations` row with its **own sticker** (`/admin/sticker` lists every place, "Add a place", per-place "Make a new link"), so `shifts.locationId` records where each tap happened. Employees also get an optional **home place** (`homeLocationId`, "Works at"), used to group and filter staff; people can still tap in at either place (dashboard shows "Usually Hotel" when someone helps out elsewhere). Employees page is split into **Managers** and **Workers** with a "Works at" filter; dashboard "In now" is grouped by place; Hours has a "Worked at" filter, a Place column/line, and the Excel export has a Place column (file name gets the place). "Add shift" asks where they worked (defaults to the person's home place). Edits keep the place unchanged.
 - 2026-11-05: **Demo data** (`convex/demo.ts`, `npx convex run demo:refresh`): 21 fake people (3 managers, 18 workers incl. 1 deactivated) at Gasthaus and Hotel, 3 weeks of shifts incl. a night shift, a forgotten clock-out, an edited, a manual and a voided shift. **Test (dev) database only**: it refuses on production (`savory-gull-454`). Re-running removes the previous fake people (emails `@example.com`) and their shifts, then recreates them, so "In now" matches the time of day; it hard-deletes only those fake rows. Vercel previews show this data.
 - 2026-11-05: Place filter = just the places (**Gasthaus | Hotel**), no "All places" or "Not set" button (Nilesh's call): tap a place to filter, tap it again to show everyone (the label then says "tap again for all"). Every employee must have a place: "Works at" is required in the Add/Edit dialog (older entries show "Place not set" until edited). The server still accepts no place, so old rows stay valid.
+- 2026-11-05: **Shift planning + three roles** (Nilesh: "the whole idea should be a shift management application"). Roles: `admin` (owner, everything; the old "manager" pages are now admin-only), `manager` (plans the rota; lands on `/rota`, menu = Rota only), `worker`. Auth helpers `requireAdmin` / `requirePlanner` replace `requireManager`. Existing managers are switched to admin once with `setup:makeAdmin` (refuses if an admin exists); `setup:firstManager` now creates an admin. **Rota** (`convex/rota.ts`, `/rota`, `components/rota/PlanDialog.tsx`): one week (Mon–Sun) and one place at a time; laptop = grid people × days with planned hours per person and people per day; phone = one list per day. Plan with + (or "Plan a shift"), quick picks (Early/Lunch/Late/Evening/Night) or typed times; end ≤ start = ends next day; max 16h; nobody planned twice at the same time at any place (server check). People from the other place can be planned too (their plans elsewhere show dashed). Plans are a separate table, so they never change worked hours; removing a plan really deletes it (rule 6 is about `shifts`). Admin dashboard shows **Today's rota** per place with "In now". First version only: no planned-vs-actual, no publish step, workers don't see the rota yet. Nav tab "Employees" renamed **Staff** (4 tabs must fit 360px).
+- 2026-11-05: **TEMPORARY demo tabs** "Demo · view as Admin | Manager | Workers" (`components/DemoBar.tsx`, `lib/demoView.ts`, `/demo/worker`): only for admins on the **test** database (`demo.enabled` checks the deployment on the server, so the live site never shows them). Manager view = the manager's menu on `/rota`; Workers view = the real "My hours" screen (`components/MyHoursView.tsx`, shared with `/me`) for a chosen demo worker via admin-only `shifts.mineOf`. Remove before the pilot ends. Demo data now includes this and next week's rota.
+

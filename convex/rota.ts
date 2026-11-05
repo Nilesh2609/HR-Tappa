@@ -1,0 +1,315 @@
+import { ConvexError, v } from "convex/values";
+import type { Doc, Id } from "./_generated/dataModel";
+import {
+  mutation,
+  query,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
+import { requireAdmin, requirePlanner } from "./lib/auth";
+import {
+  addDays,
+  berlinDateKey,
+  berlinToUtc,
+  isDateKey,
+  isTimeString,
+  utcWindowForDates,
+  weekDateKeys,
+} from "../lib/time";
+
+// The rota (shift planning). Managers and admins plan shifts ahead per place; workers will
+// see theirs later. Plans live in `plannedShifts`, apart from the worked `shifts`, so planning
+// can never change recorded hours. Times typed by a manager are Berlin wall-clock times and are
+// converted on the server (rule 2); a planned shift belongs to the date it starts (rule 3).
+
+const HOUR = 60 * 60 * 1000;
+const MAX_PLANNED = 16 * HOUR;
+
+const planRow = v.object({
+  _id: v.id("plannedShifts"),
+  employeeId: v.id("employees"),
+  locationId: v.id("locations"),
+  date: v.string(), // Berlin start date "YYYY-MM-DD"
+  start: v.number(),
+  end: v.number(),
+});
+
+function toRow(p: Doc<"plannedShifts">) {
+  return {
+    _id: p._id,
+    employeeId: p.employeeId,
+    locationId: p.locationId,
+    date: berlinDateKey(p.start),
+    start: p.start,
+    end: p.end,
+  };
+}
+
+/** Planned shifts starting on these Berlin dates (inclusive), all places. */
+async function plansBetween(ctx: QueryCtx, from: string, to: string) {
+  const { start, end } = utcWindowForDates(from, to);
+  const rows = await ctx.db
+    .query("plannedShifts")
+    .withIndex("by_start", (q) => q.gte("start", start).lt("start", end))
+    .collect();
+  return rows.filter((p) => {
+    const d = berlinDateKey(p.start);
+    return d >= from && d <= to;
+  });
+}
+
+/**
+ * One week of the rota for one place: the people who usually work there (plus anyone planned
+ * there that week), their plans at this place, and their plans elsewhere (shown greyed out,
+ * so nobody is planned in two places at once).
+ */
+export const week = query({
+  args: { weekStart: v.string(), locationId: v.id("locations") },
+  returns: v.object({
+    days: v.array(v.string()),
+    people: v.array(
+      v.object({
+        _id: v.id("employees"),
+        name: v.string(),
+        role: v.union(
+          v.literal("admin"),
+          v.literal("manager"),
+          v.literal("worker"),
+        ),
+        homeLocationName: v.optional(v.string()),
+        fromElsewhere: v.boolean(), // usually works at another place
+      }),
+    ),
+    plans: v.array(planRow),
+    // Everyone active, so someone from the other place can be planned here too.
+    staff: v.array(
+      v.object({
+        _id: v.id("employees"),
+        name: v.string(),
+        homeLocationName: v.optional(v.string()),
+      }),
+    ),
+    elsewhere: v.array(
+      v.object({ ...planRow.fields, locationName: v.string() }),
+    ),
+  }),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    if (!isDateKey(args.weekStart)) throw new ConvexError("Pick a valid week");
+    const days = weekDateKeys(args.weekStart);
+    if (days[0] !== args.weekStart)
+      throw new ConvexError("A rota week starts on Monday");
+
+    const places = new Map(
+      (await ctx.db.query("locations").collect()).map((l) => [l._id, l]),
+    );
+    const all = await plansBetween(ctx, days[0], days[6]);
+    const here = all.filter((p) => p.locationId === args.locationId);
+
+    const employees = await ctx.db.query("employees").collect(); // ~50 rows
+    const plannedHere = new Set(here.map((p) => p.employeeId));
+    const people = employees
+      .filter(
+        (e) =>
+          (e.active && e.homeLocationId === args.locationId) ||
+          plannedHere.has(e._id),
+      )
+      .map((e) => ({
+        _id: e._id,
+        name: e.name,
+        role: e.role,
+        homeLocationName:
+          e.homeLocationId !== undefined
+            ? places.get(e.homeLocationId)?.name
+            : undefined,
+        fromElsewhere: e.homeLocationId !== args.locationId,
+      }))
+      // Managers first, then workers; people from another place at the end.
+      .sort(
+        (a, b) =>
+          Number(a.fromElsewhere) - Number(b.fromElsewhere) ||
+          Number(a.role === "worker") - Number(b.role === "worker") ||
+          a.name.localeCompare(b.name),
+      );
+    const ids = new Set(people.map((p) => p._id));
+
+    return {
+      days,
+      people,
+      plans: here.map(toRow).sort((a, b) => a.start - b.start),
+      staff: employees
+        .filter((e) => e.active)
+        .map((e) => ({
+          _id: e._id,
+          name: e.name,
+          homeLocationName:
+            e.homeLocationId !== undefined
+              ? places.get(e.homeLocationId)?.name
+              : undefined,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name)),
+      elsewhere: all
+        .filter(
+          (p) => p.locationId !== args.locationId && ids.has(p.employeeId),
+        )
+        .map((p) => ({
+          ...toRow(p),
+          locationName: places.get(p.locationId)?.name ?? "Other place",
+        })),
+    };
+  },
+});
+
+/** Admin dashboard: everything planned for today, with whether that person is clocked in now. */
+export const today = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      ...planRow.fields,
+      name: v.string(),
+      locationName: v.string(),
+      inNow: v.boolean(),
+    }),
+  ),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const date = berlinDateKey(Date.now()); // a query only uses this to pick the day
+    const plans = await plansBetween(ctx, date, date);
+    const rows = [];
+    for (const p of plans) {
+      const employee = await ctx.db.get(p.employeeId);
+      const place = await ctx.db.get(p.locationId);
+      const open = await ctx.db
+        .query("shifts")
+        .withIndex("by_employee_open", (q) =>
+          q.eq("employeeId", p.employeeId).eq("clockOut", undefined),
+        )
+        .collect();
+      rows.push({
+        ...toRow(p),
+        name: employee?.name ?? "Unknown",
+        locationName: place?.name ?? "Other place",
+        inNow: open.some((s) => !s.voided),
+      });
+    }
+    return rows.sort((a, b) => a.start - b.start);
+  },
+});
+
+// ---------- Changing the rota ----------
+
+const planInput = {
+  employeeId: v.id("employees"),
+  date: v.string(), // Berlin date the shift starts
+  start: v.string(), // "HH:mm"
+  end: v.string(), // "HH:mm"; at or before start = ends the next day (night shift)
+};
+
+/** Turns the typed day + times into UTC ms and checks them. */
+async function checkPlan(
+  ctx: MutationCtx,
+  args: {
+    employeeId: Id<"employees">;
+    locationId: Id<"locations">;
+    date: string;
+    start: string;
+    end: string;
+  },
+  exceptId?: Id<"plannedShifts">,
+): Promise<{ start: number; end: number }> {
+  if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
+  if (!isTimeString(args.start) || !isTimeString(args.end))
+    throw new ConvexError("Enter start and end times like 09:00");
+  const employee = await ctx.db.get(args.employeeId);
+  if (employee === null || !employee.active)
+    throw new ConvexError("Choose an active employee");
+  const place = await ctx.db.get(args.locationId);
+  if (place === null || !place.active)
+    throw new ConvexError("That place doesn't exist any more");
+
+  const endDate = args.end <= args.start ? addDays(args.date, 1) : args.date;
+  const start = berlinToUtc(args.date, args.start);
+  const end = berlinToUtc(endDate, args.end);
+  if (start === null || end === null)
+    throw new ConvexError("That time doesn't exist (clocks change)");
+  if (end - start > MAX_PLANNED)
+    throw new ConvexError("A shift can be at most 16 hours");
+
+  // Nobody can be planned twice at the same time (at any place).
+  const nearby = await ctx.db
+    .query("plannedShifts")
+    .withIndex("by_employee_start", (q) =>
+      q
+        .eq("employeeId", args.employeeId)
+        .gte("start", start - MAX_PLANNED)
+        .lt("start", end),
+    )
+    .collect();
+  const clash = nearby.find(
+    (p) => p._id !== exceptId && p.start < end && start < p.end,
+  );
+  if (clash) {
+    const where = (await ctx.db.get(clash.locationId))?.name ?? "another place";
+    throw new ConvexError(
+      `${employee.name} is already planned then (${where})`,
+    );
+  }
+  return { start, end };
+}
+
+/** Plan a shift for someone at a place. */
+export const add = mutation({
+  args: { ...planInput, locationId: v.id("locations") },
+  returns: v.id("plannedShifts"),
+  handler: async (ctx, args) => {
+    const me = await requirePlanner(ctx);
+    const { start, end } = await checkPlan(ctx, args);
+    return await ctx.db.insert("plannedShifts", {
+      employeeId: args.employeeId,
+      locationId: args.locationId,
+      start,
+      end,
+      updatedBy: me._id,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+/** Change a planned shift (person, day or times). The place stays the same. */
+export const update = mutation({
+  args: { id: v.id("plannedShifts"), ...planInput },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const me = await requirePlanner(ctx);
+    const plan = await ctx.db.get(args.id);
+    if (plan === null) throw new ConvexError("This planned shift is gone");
+    const { start, end } = await checkPlan(
+      ctx,
+      { ...args, locationId: plan.locationId },
+      plan._id,
+    );
+    await ctx.db.patch(plan._id, {
+      employeeId: args.employeeId,
+      start,
+      end,
+      updatedBy: me._id,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/**
+ * Remove a planned shift. Plans are not worked hours, so they are really deleted; rule 6
+ * (never hard-delete) is about the `shifts` table, which this never touches.
+ */
+export const remove = mutation({
+  args: { id: v.id("plannedShifts") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    const plan = await ctx.db.get(args.id);
+    if (plan !== null) await ctx.db.delete(plan._id);
+    return null;
+  },
+});

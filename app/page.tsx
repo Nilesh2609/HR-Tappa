@@ -22,7 +22,14 @@ export default function Home() {
     linkMe()
       .then((result) => {
         if (result.status === "ok") {
-          router.replace(result.role === "manager" ? "/admin" : "/me");
+          // Admin (owner) → dashboard, manager → rota, worker → own hours.
+          router.replace(
+            result.role === "admin"
+              ? "/admin"
+              : result.role === "manager"
+                ? "/rota"
+                : "/me",
+          );
         } else if (result.status === "deactivated") {
           router.replace("/not-registered?reason=deactivated");
         } else {

@@ -6,9 +6,13 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { getCurrentEmployee, requireManager } from "./lib/auth";
+import { getCurrentEmployee, requireAdmin } from "./lib/auth";
 
-const role = v.union(v.literal("manager"), v.literal("worker"));
+const role = v.union(
+  v.literal("admin"),
+  v.literal("manager"),
+  v.literal("worker"),
+);
 
 /**
  * Called by the home page after sign-in. Links the Clerk account to the employee row
@@ -64,13 +68,14 @@ export const me = query({
       email: v.string(),
       role,
       active: v.boolean(),
+      homeLocationId: v.optional(v.id("locations")),
     }),
   ),
   handler: async (ctx) => {
     const employee = await getCurrentEmployee(ctx);
     if (employee === null) return null;
-    const { name, email, role, active } = employee;
-    return { name, email, role, active };
+    const { name, email, role, active, homeLocationId } = employee;
+    return { name, email, role, active, homeLocationId };
   },
 });
 
@@ -138,7 +143,7 @@ export const list = query({
     }),
   ),
   handler: async (ctx) => {
-    const me = await requireManager(ctx);
+    const me = await requireAdmin(ctx);
     const all = await ctx.db.query("employees").collect(); // ~50 rows, so no paging needed
     const places = new Map(
       (await ctx.db.query("locations").collect())
@@ -181,7 +186,7 @@ export const create = mutation({
   },
   returns: v.id("employees"),
   handler: async (ctx, args) => {
-    await requireManager(ctx);
+    await requireAdmin(ctx);
     const name = cleanName(args.name);
     const email = cleanEmail(args.email);
     await assertEmailFree(ctx, email);
@@ -207,12 +212,12 @@ export const update = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const me = await requireManager(ctx);
+    const me = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.id);
     if (employee === null) throw new ConvexError("Employee not found");
     // Stops a manager from locking themselves out of the manager pages.
-    if (employee._id === me._id && args.role !== "manager") {
-      throw new ConvexError("You can't remove your own manager role");
+    if (employee._id === me._id && args.role !== "admin") {
+      throw new ConvexError("You can't remove your own admin role");
     }
     const name = cleanName(args.name);
     const email = cleanEmail(args.email);
@@ -238,7 +243,7 @@ export const setActive = mutation({
   args: { id: v.id("employees"), active: v.boolean() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const me = await requireManager(ctx);
+    const me = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.id);
     if (employee === null) throw new ConvexError("Employee not found");
     if (employee._id === me._id && !args.active) {

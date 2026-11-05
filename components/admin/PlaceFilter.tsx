@@ -19,11 +19,13 @@ export function PlaceFilter({
   value,
   onChange,
   label = "Place",
+  allowAll = true,
 }: {
   places: { _id: Id<"locations">; name: string }[];
   value: PlaceChoice;
   onChange: (value: PlaceChoice) => void;
   label?: string;
+  allowAll?: boolean; // false = always one place (the rota): tapping the chosen one keeps it
 }) {
   const labelId = useId();
   const options = places.map((p) => ({
@@ -34,7 +36,7 @@ export function PlaceFilter({
     <div className="grid gap-1">
       <span id={labelId} className="label-mono text-xs">
         {label}
-        {value !== ALL_PLACES && (
+        {allowAll && value !== ALL_PLACES && (
           <span className="text-muted-foreground"> · tap again for all</span>
         )}
       </span>
@@ -46,7 +48,7 @@ export function PlaceFilter({
               key={o.value}
               type="button"
               aria-pressed={on}
-              onClick={() => onChange(on ? ALL_PLACES : o.value)}
+              onClick={() => onChange(on && allowAll ? ALL_PLACES : o.value)}
               className={cn(
                 "relative -ml-px inline-flex h-11 items-center border border-foreground px-3 text-base whitespace-nowrap first:ml-0 hover:bg-muted focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
                 on &&

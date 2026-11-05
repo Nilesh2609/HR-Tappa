@@ -1,6 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
-import { requireManager } from "./lib/auth";
+import { requireAdmin, requirePlanner } from "./lib/auth";
 import { randomTagToken } from "./lib/tokens";
 
 // Places where people work (e.g. Gasthaus and Hotel). Each place has its own NFC sticker,
@@ -19,11 +19,25 @@ export const list = query({
     }),
   ),
   handler: async (ctx) => {
-    await requireManager(ctx); // the token is effectively the sticker's key: managers only
+    await requireAdmin(ctx); // the token is effectively the sticker's key: admins only
     const all = await ctx.db.query("locations").collect(); // a handful of rows
     return all
       .filter((l) => l.active)
       .map((l) => ({ _id: l._id, name: l.name, tagToken: l.tagToken }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+});
+
+/** Place names only (no sticker tokens), for managers planning the rota. */
+export const names = query({
+  args: {},
+  returns: v.array(v.object({ _id: v.id("locations"), name: v.string() })),
+  handler: async (ctx) => {
+    await requirePlanner(ctx);
+    const all = await ctx.db.query("locations").collect();
+    return all
+      .filter((l) => l.active)
+      .map((l) => ({ _id: l._id, name: l.name }))
       .sort((a, b) => a.name.localeCompare(b.name));
   },
 });
@@ -33,7 +47,7 @@ export const create = mutation({
   args: { name: v.string() },
   returns: v.id("locations"),
   handler: async (ctx, args) => {
-    await requireManager(ctx);
+    await requireAdmin(ctx);
     const name = args.name.trim().replace(/\s+/g, " ");
     if (name.length < 2)
       throw new ConvexError("Give the place a name, e.g. Hotel");
@@ -62,7 +76,7 @@ export const rotateToken = mutation({
   args: { id: v.id("locations") },
   returns: v.string(),
   handler: async (ctx, args) => {
-    await requireManager(ctx);
+    await requireAdmin(ctx);
     const location = await ctx.db.get(args.id);
     if (location === null || !location.active)
       throw new ConvexError("Place not found");

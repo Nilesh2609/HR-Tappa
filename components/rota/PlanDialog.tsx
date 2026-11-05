@@ -1,0 +1,348 @@
+"use client";
+
+import { useMutation } from "convex/react";
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { errorMessage } from "@/lib/errors";
+import {
+  addDays,
+  berlinToUtc,
+  formatDateKey,
+  formatDuration,
+  formatTime,
+  formatWeekday,
+} from "@/lib/time";
+
+export type PlanPerson = { _id: Id<"employees">; name: string };
+
+export type PlanDialogMode =
+  | {
+      kind: "add";
+      placeId: Id<"locations">;
+      placeName: string;
+      date: string;
+      employeeId?: Id<"employees">;
+    }
+  | {
+      kind: "edit";
+      placeName: string;
+      plan: {
+        _id: Id<"plannedShifts">;
+        employeeId: Id<"employees">;
+        date: string;
+        start: number;
+        end: number;
+      };
+    };
+
+// One-tap common shifts. Times can still be typed freely.
+const PRESETS = [
+  { label: "Early", start: "06:30", end: "14:30" },
+  { label: "Lunch", start: "10:00", end: "15:30" },
+  { label: "Late", start: "14:00", end: "22:00" },
+  { label: "Evening", start: "16:00", end: "23:00" },
+  { label: "Night", start: "22:00", end: "06:30" },
+];
+
+/** Plan a shift, or change / remove a planned one. */
+export function PlanDialog({
+  mode,
+  people,
+  onClose,
+}: {
+  mode: PlanDialogMode | null; // null = closed
+  people: PlanPerson[];
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={mode !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+        {/* The popup unmounts when closed, so the form starts fresh on every open. */}
+        {mode !== null && (
+          <PlanForm mode={mode} people={people} onDone={onClose} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PlanForm({
+  mode,
+  people,
+  onDone,
+}: {
+  mode: PlanDialogMode;
+  people: PlanPerson[];
+  onDone: () => void;
+}) {
+  const add = useMutation(api.rota.add);
+  const update = useMutation(api.rota.update);
+  const remove = useMutation(api.rota.remove);
+  const plan = mode.kind === "edit" ? mode.plan : null;
+
+  const [employeeId, setEmployeeId] = useState<string>(
+    plan?.employeeId ?? (mode.kind === "add" ? (mode.employeeId ?? "") : ""),
+  );
+  const [date, setDate] = useState(
+    plan ? plan.date : mode.kind === "add" ? mode.date : "",
+  );
+  const [start, setStart] = useState(plan ? formatTime(plan.start) : "");
+  const [end, setEnd] = useState(plan ? formatTime(plan.end) : "");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+
+  // Preview only; the server does the real conversion and checks.
+  const nextDay = start !== "" && end !== "" && end <= start;
+  const startMs = start ? berlinToUtc(date, start) : null;
+  const endMs = end
+    ? berlinToUtc(nextDay ? addDays(date, 1) : date, end)
+    : null;
+  const preview =
+    startMs !== null && endMs !== null
+      ? `${formatDuration(endMs - startMs)}${nextDay ? " · ends the next day" : ""}`
+      : null;
+
+  const personItems = Object.fromEntries(people.map((p) => [p._id, p.name]));
+  const who = personItems[employeeId] ?? "someone";
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    if (!employeeId) return setError("Choose who works this shift");
+    if (!start || !end) return setError("Enter the start and end time");
+    setSaving(true);
+    const args = {
+      employeeId: employeeId as Id<"employees">,
+      date,
+      start,
+      end,
+    };
+    try {
+      if (mode.kind === "edit") {
+        await update({ id: mode.plan._id, ...args });
+        toast.success(`Saved ${who}'s shift`);
+      } else {
+        await add({ ...args, locationId: mode.placeId });
+        toast.success(`Planned ${who} · ${start}–${end}`);
+      }
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function onRemove() {
+    if (mode.kind !== "edit") return;
+    setSaving(true);
+    try {
+      await remove({ id: mode.plan._id });
+      toast.success(`Removed ${who}'s shift`);
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  }
+
+  const field = "h-11 text-base";
+  return (
+    <form onSubmit={onSubmit} className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>
+          {mode.kind === "edit" ? "Change planned shift" : "Plan a shift"}
+        </DialogTitle>
+        <DialogDescription>
+          {mode.placeName}
+          {date &&
+            ` · ${formatWeekday(berlinToUtc(date, "12:00") ?? 0)} ${formatDateKey(date)}`}
+          . Times are Berlin time.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="grid gap-2">
+        <Label htmlFor="plan-person">Who</Label>
+        <Select
+          items={personItems}
+          value={employeeId || null}
+          onValueChange={(v) => setEmployeeId(typeof v === "string" ? v : "")}
+        >
+          <SelectTrigger id="plan-person" className={`${field} w-full`}>
+            <SelectValue placeholder="Choose a person" />
+          </SelectTrigger>
+          <SelectContent>
+            {people.map((p) => (
+              <SelectItem key={p._id} value={p._id}>
+                {p.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div className="grid gap-2">
+        <Label htmlFor="plan-date">Day</Label>
+        <Input
+          id="plan-date"
+          type="date"
+          className={field}
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
+          required
+        />
+      </div>
+
+      <div className="grid gap-2">
+        <span id="plan-presets" className="text-sm font-medium">
+          Quick pick
+        </span>
+        <div
+          role="group"
+          aria-labelledby="plan-presets"
+          className="flex flex-wrap gap-2"
+        >
+          {PRESETS.map((p) => {
+            const on = start === p.start && end === p.end;
+            return (
+              <Button
+                key={p.label}
+                type="button"
+                variant={on ? "default" : "outline"}
+                aria-pressed={on}
+                className="h-11 px-3 text-sm"
+                onClick={() => {
+                  setStart(p.start);
+                  setEnd(p.end);
+                }}
+              >
+                {p.label}{" "}
+                <span className="label-mono text-xs opacity-80">
+                  {p.start}–{p.end}
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-1">
+          <Label htmlFor="plan-start">Start</Label>
+          <Input
+            id="plan-start"
+            type="time"
+            className={field}
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+            required
+          />
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="plan-end">End</Label>
+          <Input
+            id="plan-end"
+            type="time"
+            className={field}
+            value={end}
+            onChange={(e) => setEnd(e.target.value)}
+            required
+          />
+        </div>
+      </div>
+      {preview && (
+        <p className="text-base font-medium" aria-live="polite">
+          {preview}
+        </p>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
+
+      {confirmRemove ? (
+        <div className="flex flex-col gap-2 border-t border-foreground pt-3">
+          <p className="text-base">Remove {who}&apos;s planned shift?</p>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 px-5 text-base"
+              onClick={() => setConfirmRemove(false)}
+            >
+              Keep it
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="h-11 px-5 text-base"
+              disabled={saving}
+              onClick={onRemove}
+            >
+              Remove
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <DialogFooter className="sm:justify-between">
+          {mode.kind === "edit" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 px-4 text-base hover:text-brand"
+              onClick={() => setConfirmRemove(true)}
+            >
+              Remove shift
+            </Button>
+          ) : (
+            <span />
+          )}
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 px-5 text-base"
+              onClick={onDone}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              className="h-11 px-5 text-base"
+              disabled={saving}
+            >
+              {saving
+                ? "Saving…"
+                : mode.kind === "edit"
+                  ? "Save"
+                  : "Plan shift"}
+            </Button>
+          </div>
+        </DialogFooter>
+      )}
+    </form>
+  );
+}

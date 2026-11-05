@@ -46,7 +46,7 @@ export const run = internalMutation({
     const managerId = await ctx.db.insert("employees", {
       name: args.managerName?.trim() || "Test Manager",
       email: (args.managerEmail ?? "manager@example.com").trim().toLowerCase(),
-      role: "manager",
+      role: "admin",
       active: true,
     });
 

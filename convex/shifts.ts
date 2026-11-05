@@ -13,7 +13,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { requireEmployee, requireManager } from "./lib/auth";
+import { requireEmployee, requireAdmin } from "./lib/auth";
 
 /** Names of all places, for showing where a shift happened (a handful of rows). */
 async function placeNames(
@@ -141,43 +141,58 @@ export const tap = mutation({
  * "this month" and a recent list). Workers can only ever see themselves (rule 5).
  * Voided shifts are left out; the manager's user id isn't exposed, only that it was changed.
  */
+const myShift = v.object({
+  _id: v.id("shifts"),
+  clockIn: v.number(),
+  clockOut: v.optional(v.number()),
+  source: v.union(v.literal("nfc"), v.literal("manual")),
+  changedByManager: v.boolean(),
+  changeReason: v.optional(v.string()),
+  locationName: v.optional(v.string()), // where they tapped (Gasthaus, Hotel, …)
+});
+
+/** One person's last ~6 weeks of non-voided shifts, in the shape "My hours" shows. */
+async function recentShiftsOf(ctx: QueryCtx, employeeId: Id<"employees">) {
+  const places = await placeNames(ctx);
+  // Date.now() in a query is fine for a lower bound; it only decides how far back to look.
+  const since = Date.now() - 42 * DAY;
+  const shifts = await ctx.db
+    .query("shifts")
+    .withIndex("by_employee_clockIn", (q) =>
+      q.eq("employeeId", employeeId).gte("clockIn", since),
+    )
+    .order("desc")
+    .collect();
+  return shifts
+    .filter((s) => !s.voided)
+    .map((s) => ({
+      _id: s._id,
+      clockIn: s.clockIn,
+      clockOut: s.clockOut,
+      source: s.source,
+      changedByManager: s.editedBy !== undefined,
+      changeReason: s.editReason,
+      locationName:
+        s.locationId !== undefined ? places.get(s.locationId) : undefined,
+    }));
+}
+
 export const mine = query({
   args: {},
-  returns: v.array(
-    v.object({
-      _id: v.id("shifts"),
-      clockIn: v.number(),
-      clockOut: v.optional(v.number()),
-      source: v.union(v.literal("nfc"), v.literal("manual")),
-      changedByManager: v.boolean(),
-      changeReason: v.optional(v.string()),
-      locationName: v.optional(v.string()), // where they tapped (Gasthaus, Hotel, …)
-    }),
-  ),
+  returns: v.array(myShift),
   handler: async (ctx) => {
     const me = await requireEmployee(ctx);
-    const places = await placeNames(ctx);
-    // Date.now() in a query is fine for a lower bound; it only decides how far back to look.
-    const since = Date.now() - 42 * DAY;
-    const shifts = await ctx.db
-      .query("shifts")
-      .withIndex("by_employee_clockIn", (q) =>
-        q.eq("employeeId", me._id).gte("clockIn", since),
-      )
-      .order("desc")
-      .collect();
-    return shifts
-      .filter((s) => !s.voided)
-      .map((s) => ({
-        _id: s._id,
-        clockIn: s.clockIn,
-        clockOut: s.clockOut,
-        source: s.source,
-        changedByManager: s.editedBy !== undefined,
-        changeReason: s.editReason,
-        locationName:
-          s.locationId !== undefined ? places.get(s.locationId) : undefined,
-      }));
+    return await recentShiftsOf(ctx, me._id);
+  },
+});
+
+/** Admin only: what one worker sees on "My hours" (the demo "Workers" view). */
+export const mineOf = query({
+  args: { employeeId: v.id("employees") },
+  returns: v.array(myShift),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx); // admins can read everything (rule 5)
+    return await recentShiftsOf(ctx, args.employeeId);
   },
 });
 
@@ -201,7 +216,7 @@ export const openNow = query({
     }),
   ),
   handler: async (ctx) => {
-    await requireManager(ctx);
+    await requireAdmin(ctx);
     const places = await placeNames(ctx);
     // ~50 employees: one indexed lookup each is cheaper than scanning every shift ever.
     const employees = await ctx.db.query("employees").collect();
@@ -271,7 +286,7 @@ export const list = query({
     }),
   ),
   handler: async (ctx, args) => {
-    await requireManager(ctx);
+    await requireAdmin(ctx);
     if (!isDateKey(args.from) || !isDateKey(args.to))
       throw new ConvexError("Pick valid dates");
     const span = daysBetween(args.from, args.to);
@@ -452,7 +467,7 @@ export const edit = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const manager = await requireManager(ctx);
+    const manager = await requireAdmin(ctx);
     const shift = await getEditableShift(ctx, args.shiftId);
     const reason = cleanReason(args.reason);
     const clockIn = toUtc(args.clockIn, "Clock-in");
@@ -487,7 +502,7 @@ export const addManual = mutation({
   },
   returns: v.id("shifts"),
   handler: async (ctx, args) => {
-    const manager = await requireManager(ctx);
+    const manager = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.employeeId);
     if (employee === null) throw new ConvexError("Employee not found");
     if (args.locationId !== undefined) {
@@ -520,7 +535,7 @@ export const voidShift = mutation({
   args: { shiftId: v.id("shifts"), reason: v.string() },
   returns: v.null(),
   handler: async (ctx, args) => {
-    const manager = await requireManager(ctx);
+    const manager = await requireAdmin(ctx);
     const shift = await getEditableShift(ctx, args.shiftId);
     const reason = cleanReason(args.reason);
     await ctx.db.patch(shift._id, {
