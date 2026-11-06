@@ -201,13 +201,11 @@ export default function EmployeesPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
-                        <TableHead className="hidden w-[30%] lg:table-cell">
-                          Email
-                        </TableHead>
-                        <TableHead className="hidden w-36 sm:table-cell">
+                        {/* Email is in the Edit dialog, not the table (Nilesh, 2026-11-06). */}
+                        <TableHead className="hidden w-40 sm:table-cell lg:w-56">
                           Works at
                         </TableHead>
-                        <TableHead className="hidden w-44 sm:table-cell">
+                        <TableHead className="hidden w-44 sm:table-cell lg:w-56">
                           Status
                         </TableHead>
                         <TableHead className="w-32 text-right sm:w-60">
@@ -243,9 +241,6 @@ export default function EmployeesPage() {
                                 {e.note}
                               </p>
                             )}
-                            <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground lg:hidden">
-                              {e.email}
-                            </div>
                             {/* Place and status move under the name on small screens. */}
                             <div className="label-mono mt-1 text-xs sm:hidden">
                               <PlaceLabel name={e.homeLocationName} />
@@ -256,9 +251,6 @@ export default function EmployeesPage() {
                                 signedIn={e.signedIn}
                               />
                             </div>
-                          </TableCell>
-                          <TableCell className="hidden text-base [overflow-wrap:anywhere] lg:table-cell">
-                            {e.email}
                           </TableCell>
                           <TableCell className="label-mono hidden text-sm sm:table-cell">
                             <PlaceLabel name={e.homeLocationName} />
