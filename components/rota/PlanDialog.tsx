@@ -33,7 +33,13 @@ import {
   formatWeekday,
 } from "@/lib/time";
 
-export type PlanPerson = { _id: Id<"employees">; name: string };
+export type PlanPerson = {
+  _id: Id<"employees">;
+  name: string;
+  jobId?: Id<"jobs">; // their usual job
+};
+export type PlanJob = { _id: Id<"jobs">; name: string };
+const NO_JOB = "none";
 
 export type PlanDialogMode =
   | {
@@ -52,6 +58,7 @@ export type PlanDialogMode =
         date: string;
         start: number;
         end: number;
+        jobId?: Id<"jobs">;
       };
     };
 
@@ -68,10 +75,12 @@ const PRESETS = [
 export function PlanDialog({
   mode,
   people,
+  jobs,
   onClose,
 }: {
   mode: PlanDialogMode | null; // null = closed
   people: PlanPerson[];
+  jobs: PlanJob[];
   onClose: () => void;
 }) {
   return (
@@ -79,7 +88,7 @@ export function PlanDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         {/* The popup unmounts when closed, so the form starts fresh on every open. */}
         {mode !== null && (
-          <PlanForm mode={mode} people={people} onDone={onClose} />
+          <PlanForm mode={mode} people={people} jobs={jobs} onDone={onClose} />
         )}
       </DialogContent>
     </Dialog>
@@ -89,10 +98,12 @@ export function PlanDialog({
 function PlanForm({
   mode,
   people,
+  jobs,
   onDone,
 }: {
   mode: PlanDialogMode;
   people: PlanPerson[];
+  jobs: PlanJob[];
   onDone: () => void;
 }) {
   const add = useMutation(api.rota.add);
@@ -108,6 +119,16 @@ function PlanForm({
   );
   const [start, setStart] = useState(plan ? formatTime(plan.start) : "");
   const [end, setEnd] = useState(plan ? formatTime(plan.end) : "");
+  // Job for this shift: starts as the person's usual job and follows the person chosen,
+  // until the planner picks a job themselves.
+  const usualJob = (id: string) =>
+    people.find((p) => p._id === id)?.jobId ?? NO_JOB;
+  const [job, setJob] = useState<string>(
+    plan ? (plan.jobId ?? NO_JOB) : usualJob(employeeId),
+  );
+  const [jobTouched, setJobTouched] = useState(plan !== null);
+  const jobItems: Record<string, string> = { [NO_JOB]: "No job" };
+  for (const j of jobs) jobItems[j._id] = j.name;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -137,6 +158,7 @@ function PlanForm({
       date,
       start,
       end,
+      ...(job !== NO_JOB ? { jobId: job as Id<"jobs"> } : {}),
     };
     try {
       if (mode.kind === "edit") {
@@ -187,7 +209,11 @@ function PlanForm({
         <Select
           items={personItems}
           value={employeeId || null}
-          onValueChange={(v) => setEmployeeId(typeof v === "string" ? v : "")}
+          onValueChange={(v) => {
+            const id = typeof v === "string" ? v : "";
+            setEmployeeId(id);
+            if (!jobTouched) setJob(usualJob(id));
+          }}
         >
           <SelectTrigger id="plan-person" className={`${field} w-full`}>
             <SelectValue placeholder="Choose a person" />
@@ -201,6 +227,37 @@ function PlanForm({
           </SelectContent>
         </Select>
       </div>
+
+      {jobs.length > 0 && (
+        <div className="grid gap-2">
+          <Label htmlFor="plan-job">Job for this shift</Label>
+          <Select
+            items={jobItems}
+            value={job}
+            onValueChange={(v) => {
+              setJobTouched(true);
+              setJob(typeof v === "string" ? v : NO_JOB);
+            }}
+          >
+            <SelectTrigger id="plan-job" className={`${field} w-full`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {jobs.map((j) => (
+                <SelectItem key={j._id} value={j._id}>
+                  {j.name}
+                </SelectItem>
+              ))}
+              <SelectItem value={NO_JOB}>No job</SelectItem>
+            </SelectContent>
+          </Select>
+          {employeeId && job !== usualJob(employeeId) && (
+            <p className="text-sm text-muted-foreground">
+              Not their usual job ({jobItems[usualJob(employeeId)] ?? "none"}).
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="grid gap-2">
         <Label htmlFor="plan-date">Day</Label>

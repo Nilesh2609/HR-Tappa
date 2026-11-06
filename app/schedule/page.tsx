@@ -81,6 +81,30 @@ export default function SchedulePage() {
   const people = week?.people ?? [];
   const planned = (week?.plans ?? []).length;
 
+  // Jobs: names, and the rota grouped by each person's usual job (this place's jobs first).
+  const jobs = week?.jobs ?? [];
+  const jobName = (id?: Id<"jobs">) =>
+    id ? jobs.find((j) => j._id === id)?.name : undefined;
+  const jobOrder = (id?: Id<"jobs">) => {
+    const j = jobs.find((x) => x._id === id);
+    if (!j) return 10_000; // no job: last
+    return (j.locationId === placeId ? 0 : 1_000) + j.order;
+  };
+  const groups: { key: string; title: string; people: typeof people }[] = [];
+  for (const person of [...people].sort(
+    (a, b) => jobOrder(a.jobId) - jobOrder(b.jobId),
+  )) {
+    const key = person.jobId ?? "none";
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.people.push(person);
+    else
+      groups.push({
+        key,
+        title: jobName(person.jobId) ?? "No job yet",
+        people: [person],
+      });
+  }
+
   const openAdd = (date: string, employeeId?: Id<"employees">) =>
     place &&
     setDialog({
@@ -192,10 +216,18 @@ export default function SchedulePage() {
                           onClick={() => openEdit(p)}
                           className="flex min-h-12 w-full items-baseline justify-between gap-3 px-1 py-2 text-left hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                         >
-                          <span className="text-base font-medium">
-                            {week.staff.find((x) => x._id === p.employeeId)
-                              ?.name ??
-                              people.find((x) => x._id === p.employeeId)?.name}
+                          <span className="flex flex-col">
+                            <span className="text-base font-medium">
+                              {week.staff.find((x) => x._id === p.employeeId)
+                                ?.name ??
+                                people.find((x) => x._id === p.employeeId)
+                                  ?.name}
+                            </span>
+                            {jobName(p.jobId) && (
+                              <span className="label-mono text-xs text-muted-foreground">
+                                {jobName(p.jobId)}
+                              </span>
+                            )}
                           </span>
                           <span className="text-base tabular-nums">
                             {timeRange(p)}
@@ -266,88 +298,118 @@ export default function SchedulePage() {
                     </td>
                   </tr>
                 )}
-                {people.map((person) => {
-                  const mine = week.plans.filter(
-                    (p) => p.employeeId === person._id,
-                  );
-                  const away = week.elsewhere.filter(
-                    (p) => p.employeeId === person._id,
-                  );
-                  const total = mine.reduce(
-                    (sum, p) => sum + (p.end - p.start),
-                    0,
-                  );
-                  return (
-                    <tr
-                      key={person._id}
-                      className="border-b border-border align-top"
+                {groups.map((g) => [
+                  <tr
+                    key={`group-${g.key}`}
+                    className="border-b border-foreground"
+                  >
+                    <th
+                      scope="colgroup"
+                      colSpan={9}
+                      className="sticky left-0 bg-background px-2 pt-4 pb-1 text-left font-normal"
                     >
-                      <th
-                        scope="row"
-                        className="sticky left-0 z-10 bg-background p-2 text-left font-normal"
+                      <span className="label-mono text-sm font-bold">
+                        {g.title}
+                      </span>{" "}
+                      <span className="label-mono text-xs text-muted-foreground">
+                        · {g.people.length}
+                      </span>
+                    </th>
+                  </tr>,
+                  ...g.people.map((person) => {
+                    const mine = week.plans.filter(
+                      (p) => p.employeeId === person._id,
+                    );
+                    const away = week.elsewhere.filter(
+                      (p) => p.employeeId === person._id,
+                    );
+                    const total = mine.reduce(
+                      (sum, p) => sum + (p.end - p.start),
+                      0,
+                    );
+                    return (
+                      <tr
+                        key={person._id}
+                        className="border-b border-border align-top"
                       >
-                        <span className="block text-base font-medium">
-                          {person.name}
-                        </span>
-                        <span className="label-mono text-xs text-muted-foreground">
-                          {person.role === "worker"
-                            ? "Worker"
-                            : person.role === "manager"
-                              ? "Manager"
-                              : "Admin"}
-                          {person.fromElsewhere && person.homeLocationName
-                            ? ` · usually ${person.homeLocationName}`
-                            : ""}
-                        </span>
-                      </th>
-                      {days.map((d) => {
-                        const cell = mine.filter((p) => p.date === d);
-                        const other = away.filter((p) => p.date === d);
-                        return (
-                          <td
-                            key={d}
-                            className={cn("p-1", d === today && "bg-muted")}
-                          >
-                            <div className="flex flex-col gap-1">
-                              {cell.map((p) => (
-                                <button
-                                  key={p._id}
-                                  type="button"
-                                  onClick={() => openEdit(p)}
-                                  aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}. Change`}
-                                  className="min-h-11 border border-foreground bg-card px-1.5 py-1 text-left whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-                                >
-                                  {timeRange(p)}
-                                </button>
-                              ))}
-                              {other.map((p) => (
-                                <span
-                                  key={p._id}
-                                  className="label-mono border border-dashed border-border px-2 py-1 text-xs text-muted-foreground"
-                                >
-                                  {p.locationName} {timeRange(p)}
-                                </span>
-                              ))}
-                              {cell.length === 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => openAdd(d, person._id)}
-                                  aria-label={`Plan ${person.name} on ${dayName(d)} ${formatDateKey(d)}`}
-                                  className="flex min-h-11 items-center justify-center text-muted-foreground opacity-40 hover:bg-muted hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-                                >
-                                  <Plus aria-hidden className="size-4" />
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                        );
-                      })}
-                      <td className="p-2 text-right font-semibold tabular-nums">
-                        {total > 0 ? formatDuration(total) : "–"}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        <th
+                          scope="row"
+                          className="sticky left-0 z-10 bg-background p-2 text-left font-normal"
+                        >
+                          <span className="block text-base font-medium">
+                            {person.name}
+                          </span>
+                          {/* Grouped by job already; show the app role only for managers/admins. */}
+                          <span className="label-mono text-xs text-muted-foreground">
+                            {[
+                              person.role === "manager"
+                                ? "Manager"
+                                : person.role === "admin"
+                                  ? "Admin"
+                                  : null,
+                              person.fromElsewhere && person.homeLocationName
+                                ? `usually ${person.homeLocationName}`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </th>
+                        {days.map((d) => {
+                          const cell = mine.filter((p) => p.date === d);
+                          const other = away.filter((p) => p.date === d);
+                          return (
+                            <td
+                              key={d}
+                              className={cn("p-1", d === today && "bg-muted")}
+                            >
+                              <div className="flex flex-col gap-1">
+                                {cell.map((p) => (
+                                  <button
+                                    key={p._id}
+                                    type="button"
+                                    onClick={() => openEdit(p)}
+                                    aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}. Change`}
+                                    className="min-h-11 border border-foreground bg-card px-1.5 py-1 text-left whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                  >
+                                    {timeRange(p)}
+                                    {/* Covering another job than usual: say which. */}
+                                    {p.jobId && p.jobId !== person.jobId && (
+                                      <span className="label-mono block text-xs">
+                                        {jobName(p.jobId)}
+                                      </span>
+                                    )}
+                                  </button>
+                                ))}
+                                {other.map((p) => (
+                                  <span
+                                    key={p._id}
+                                    className="label-mono border border-dashed border-border px-2 py-1 text-xs text-muted-foreground"
+                                  >
+                                    {p.locationName} {timeRange(p)}
+                                  </span>
+                                ))}
+                                {cell.length === 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openAdd(d, person._id)}
+                                    aria-label={`Plan ${person.name} on ${dayName(d)} ${formatDateKey(d)}`}
+                                    className="flex min-h-11 items-center justify-center text-muted-foreground opacity-40 hover:bg-muted hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                  >
+                                    <Plus aria-hidden className="size-4" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          );
+                        })}
+                        <td className="p-2 text-right font-semibold tabular-nums">
+                          {total > 0 ? formatDuration(total) : "–"}
+                        </td>
+                      </tr>
+                    );
+                  }),
+                ])}
               </tbody>
               <tfoot>
                 <tr className="border-t border-foreground">
@@ -385,7 +447,9 @@ export default function SchedulePage() {
             p.homeLocationName && p.homeLocationName !== place?.name
               ? `${p.name} (${p.homeLocationName})`
               : p.name,
+          jobId: p.jobId,
         }))}
+        jobs={jobs.filter((j) => j.active)}
         onClose={() => setDialog(null)}
       />
     </AdminPage>

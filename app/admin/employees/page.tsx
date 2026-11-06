@@ -51,6 +51,7 @@ type Row = EditableEmployee & {
   active: boolean;
   signedIn: boolean;
   homeLocationName?: string;
+  jobName?: string;
 };
 
 const GROUPS = [
@@ -227,6 +228,11 @@ export default function EmployeesPage() {
                                 </span>
                               )}
                             </div>
+                            {e.jobName && (
+                              <div className="label-mono text-xs">
+                                {e.jobName}
+                              </div>
+                            )}
                             <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground lg:hidden">
                               {e.email}
                             </div>

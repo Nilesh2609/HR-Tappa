@@ -83,8 +83,16 @@ employees: {
   role: "admin" | "manager" | "worker"
   active: boolean
   homeLocationId?: Id<"locations">  // where they usually work (Gasthaus / Hotel)
+  jobId?: Id<"jobs">           // usual job (Head Chef, Reception…); not the same as role
 }
 // indexes: by_email [email], by_clerkId [clerkId]
+
+jobs: {                        // what people do; each planned shift can be for any job, anywhere
+  name: string
+  locationId?: Id<"locations"> // where the job usually is (sorting/labels only)
+  order: number
+  active: boolean              // removed jobs are archived, not deleted
+}
 
 locations: {
   name: string
@@ -113,6 +121,7 @@ plannedShifts: {               // the rota (planned, not worked; never changes `
   locationId: Id<"locations">
   start: number                // UTC ms
   end: number                  // UTC ms
+  jobId?: Id<"jobs">           // job for this shift (defaults to the person's usual job)
   updatedBy: Id<"employees">
   updatedAt: number
 }
@@ -138,6 +147,7 @@ Manager adds employee (name + email) → worker signs in with Clerk using that e
 | `/admin/hours` | admin | Filters, totals, edit/add/void, export |
 | `/admin/employees` | admin | "Staff": add / edit / deactivate (Admins, Managers, Workers) |
 | `/demo/worker` | admin | TEMPORARY demo: "My hours" as one chosen worker (test site) |
+| `/admin/jobs` | admin | Setup → Jobs: add / rename / remove jobs; one tap adds the Hotel Rennschuh jobs |
 | `/admin/sticker` | admin | Sticker links, one per place: add a place, copy, make a new link (linked from the dashboard) |
 
 Signed-out users hitting `/tap?t=…` must return to the same URL after sign-in.
@@ -287,3 +297,5 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-06: **Layout by audience** (Nilesh: workers mostly on phones, admins/managers mostly at a desk). New `components/admin/AdminShell.tsx` (replaces `AdminNav`): from 1024px a fixed left sidebar (Dashboard, Rota, Hours, Staff; "Setup → Sticker links"; name, role and Sign out at the bottom), content full width; below that the old brand bar + 4 boxed tabs. `PageHeader` on every admin page. Dashboard: 3 numbers (In now, Needs attention, Planned today) + "See hours" / "Plan the rota", work on the left, today's rota and stickers on the right (from 1280px). Hours: one filter toolbar; totals above the table in columns, as a sticky right panel only from 1536px (at 1440px it squeezed the table and cut off Edit/Void). Staff: Email gets its own column from 1024px. Rota: full width, person column pinned. Sticker links: places side by side. Worker "My hours": Sign out moved into the top bar; two columns from 768px. Checked with sample data at 360/390/1024/1100/1440/1600/1920px: no sideways scrolling, tap targets ≥ 44px.
 - 2026-11-06: **"Rota" renamed "Schedule"** in everything users see (Nilesh: "rota" sounds complicated): menu, page title, dashboard ("Plan the schedule", "Today's schedule", "Open schedule"), role descriptions, the week error message. Route `/rota` → `/schedule`, with a permanent redirect in `next.config.ts` so old links keep working. Code names stay (`convex/rota.ts`, `api.rota.*`, `components/rota/`, table `plannedShifts`), because renaming them only changes the API, which nobody sees.
 - 2026-11-06: **Both sites stay in step** (Nilesh: "make it on both sites"): after each merge to the default branch (live), the test-site branch `claude/laughing-feynman-f9aii6` is fast-forwarded to the same commit; see section 9. First done for the layout + Schedule changes (2ee2f23 → 02a4678).
+- 2026-11-06: **Jobs** (Nilesh: roles overlap, "manager can work in reception, housekeeping can work in hotel kitchen, hotel kitchen can work in Gasthaus"). A job (`jobs` table) is what someone does, separate from the app role (Admin/Manager/Worker = what they can open). Each person has a **usual job** (`employees.jobId`, "Usual job" in the Staff dialog, shown under the name); each **planned shift has its own job** (`plannedShifts.jobId`), which starts as the person's usual job and can be changed per shift ("Job for this shift"; the dialog says "Not their usual job" when different). Anyone can be planned for any job at either place. The Schedule groups people by usual job (this place's jobs first); a shift for another job shows that job on the chip (e.g. Felix "CHEF" in the Gasthaus). Setup → **Jobs** (`/admin/jobs`, admin) adds, renames and removes (archives) jobs; on an empty list one tap adds the standard list: Gasthaus = Head Chef, Chef, Support Chef, Dish Washing, Service; Hotel = Reception, Housekeeping, Hotel kitchen, Breakfast service, Office, Hausmeister. Dashboard "Today's schedule" shows each shift's job. Demo data uses Nilesh's real Gasthaus list (Oliver Head Chef; Stefan, Leon Chef; Noha Support Chef; Nilesh, Mandala, Dev Dish Washing; Martin, Quina, Renn Service) with made-up emails, plus Hotel staff and overlaps. Worked hours (`shifts`) have no job yet.
+

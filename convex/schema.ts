@@ -17,9 +17,21 @@ export default defineSchema({
     // Where they usually work (Gasthaus or Hotel). Used to group and filter staff; the place
     // of each shift comes from the sticker they tapped (shifts.locationId).
     homeLocationId: v.optional(v.id("locations")),
+    // Their usual job (Chef, Service, Reception…). Each planned shift can use another job.
+    // Separate from `role`, which only decides what they can open in the app.
+    jobId: v.optional(v.id("jobs")),
   })
     .index("by_email", ["email"])
     .index("by_clerkId", ["clerkId"]),
+
+  // Jobs people do (Head Chef, Dish Washing, Reception, Hausmeister…). `locationId` is where
+  // the job usually is, only for sorting and labels: anyone can be planned for any job anywhere.
+  jobs: defineTable({
+    name: v.string(),
+    locationId: v.optional(v.id("locations")),
+    order: v.number(), // display order
+    active: v.boolean(),
+  }),
 
   locations: defineTable({
     name: v.string(),
@@ -54,6 +66,7 @@ export default defineSchema({
     locationId: v.id("locations"),
     start: v.number(),
     end: v.number(),
+    jobId: v.optional(v.id("jobs")), // the job for this shift (set from their usual job)
     updatedBy: v.id("employees"),
     updatedAt: v.number(),
   })
