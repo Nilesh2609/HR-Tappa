@@ -288,8 +288,15 @@ export default function AdminDashboard() {
                               className="flex items-baseline justify-between gap-3 py-2"
                             >
                               <span className="flex items-baseline gap-2">
-                                <span className="text-base font-medium">
-                                  {r.name}
+                                <span className="flex flex-col">
+                                  <span className="text-base font-medium">
+                                    {r.name}
+                                  </span>
+                                  {r.jobName && (
+                                    <span className="label-mono text-xs text-muted-foreground">
+                                      {r.jobName}
+                                    </span>
+                                  )}
                                 </span>
                                 {r.inNow && <Badge>In now</Badge>}
                               </span>
@@ -313,19 +320,27 @@ export default function AdminDashboard() {
           >
             <div>
               <h2 id="sticker-heading" className="text-lg font-bold">
-                NFC stickers
+                Setup
               </h2>
               <p className="text-sm text-muted-foreground">
-                One sticker per place. See the links to write onto them, add a
-                place, or make a new link.
+                Sticker links (one NFC sticker per place) and the jobs people
+                do.
               </p>
             </div>
-            <Link
-              href="/admin/sticker"
-              className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
-            >
-              Sticker links
-            </Link>
+            <div className="flex flex-wrap">
+              <Link
+                href="/admin/sticker"
+                className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
+              >
+                Sticker links
+              </Link>
+              <Link
+                href="/admin/jobs"
+                className="-ml-px inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
+              >
+                Jobs
+              </Link>
+            </div>
           </section>
         </aside>
       </div>

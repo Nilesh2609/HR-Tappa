@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -34,7 +34,10 @@ export type EditableEmployee = {
   role: Role;
   isMe: boolean;
   homeLocationId?: Id<"locations">;
+  jobId?: Id<"jobs">;
 };
+
+const NO_JOB = "none";
 
 export type Place = { _id: Id<"locations">; name: string };
 
@@ -104,6 +107,12 @@ function EmployeeForm({
   );
   const placeItems: Record<string, string> = {};
   for (const p of places) placeItems[p._id] = p.name;
+  // Their usual job (Chef, Reception…). Separate from the role above, which is about access.
+  const jobs = useQuery(api.jobs.list) ?? [];
+  const [job, setJob] = useState<string>(employee?.jobId ?? NO_JOB);
+  const jobItems: Record<string, string> = { [NO_JOB]: "No job yet" };
+  for (const j of jobs)
+    jobItems[j._id] = j.locationName ? `${j.name} · ${j.locationName}` : j.name;
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -119,12 +128,20 @@ function EmployeeForm({
     }
     setSaving(true);
     const homeLocationId = place ? (place as Id<"locations">) : undefined;
+    const jobId = job === NO_JOB ? undefined : (job as Id<"jobs">);
     try {
       if (editing) {
-        await update({ id: employee._id, name, email, role, homeLocationId });
+        await update({
+          id: employee._id,
+          name,
+          email,
+          role,
+          homeLocationId,
+          jobId,
+        });
         toast.success(`Saved ${name.trim()}`);
       } else {
-        await create({ name, email, role, homeLocationId });
+        await create({ name, email, role, homeLocationId, jobId });
         toast.success(`Added ${name.trim()}`);
       }
       onDone();
@@ -229,6 +246,35 @@ function EmployeeForm({
           </Select>
           <p className="text-sm text-muted-foreground">
             Where they usually work. They can still tap in at any place.
+          </p>
+        </div>
+      )}
+
+      {jobs.length > 0 && (
+        <div className="grid gap-2">
+          <Label htmlFor="employee-job">Usual job</Label>
+          <Select
+            items={jobItems}
+            value={job}
+            onValueChange={(value) =>
+              setJob(typeof value === "string" ? value : NO_JOB)
+            }
+          >
+            <SelectTrigger id="employee-job" className="h-11 w-full text-base">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {jobs.map((j) => (
+                <SelectItem key={j._id} value={j._id}>
+                  {jobItems[j._id]}
+                </SelectItem>
+              ))}
+              <SelectItem value={NO_JOB}>No job yet</SelectItem>
+            </SelectContent>
+          </Select>
+          <p className="text-sm text-muted-foreground">
+            What they normally do. Each planned shift can still be for another
+            job, at either place.
           </p>
         </div>
       )}

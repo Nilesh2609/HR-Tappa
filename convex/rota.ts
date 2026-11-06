@@ -32,6 +32,7 @@ const planRow = v.object({
   date: v.string(), // Berlin start date "YYYY-MM-DD"
   start: v.number(),
   end: v.number(),
+  jobId: v.optional(v.id("jobs")), // the job for this shift
 });
 
 function toRow(p: Doc<"plannedShifts">) {
@@ -42,6 +43,7 @@ function toRow(p: Doc<"plannedShifts">) {
     date: berlinDateKey(p.start),
     start: p.start,
     end: p.end,
+    jobId: p.jobId,
   };
 }
 
@@ -78,6 +80,17 @@ export const week = query({
         ),
         homeLocationName: v.optional(v.string()),
         fromElsewhere: v.boolean(), // usually works at another place
+        jobId: v.optional(v.id("jobs")), // their usual job
+      }),
+    ),
+    // Every job (incl. archived ones still used by a plan this week), for names and grouping.
+    jobs: v.array(
+      v.object({
+        _id: v.id("jobs"),
+        name: v.string(),
+        active: v.boolean(),
+        locationId: v.optional(v.id("locations")),
+        order: v.number(),
       }),
     ),
     plans: v.array(planRow),
@@ -87,6 +100,7 @@ export const week = query({
         _id: v.id("employees"),
         name: v.string(),
         homeLocationName: v.optional(v.string()),
+        jobId: v.optional(v.id("jobs")),
       }),
     ),
     elsewhere: v.array(
@@ -123,6 +137,7 @@ export const week = query({
             ? places.get(e.homeLocationId)?.name
             : undefined,
         fromElsewhere: e.homeLocationId !== args.locationId,
+        jobId: e.jobId,
       }))
       // Managers first, then workers; people from another place at the end.
       .sort(
@@ -132,10 +147,18 @@ export const week = query({
           a.name.localeCompare(b.name),
       );
     const ids = new Set(people.map((p) => p._id));
+    const jobs = (await ctx.db.query("jobs").collect()).map((j) => ({
+      _id: j._id,
+      name: j.name,
+      active: j.active,
+      locationId: j.locationId,
+      order: j.order,
+    }));
 
     return {
       days,
       people,
+      jobs,
       plans: here.map(toRow).sort((a, b) => a.start - b.start),
       staff: employees
         .filter((e) => e.active)
@@ -146,6 +169,7 @@ export const week = query({
             e.homeLocationId !== undefined
               ? places.get(e.homeLocationId)?.name
               : undefined,
+          jobId: e.jobId,
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       elsewhere: all
@@ -168,6 +192,7 @@ export const today = query({
       ...planRow.fields,
       name: v.string(),
       locationName: v.string(),
+      jobName: v.optional(v.string()),
       inNow: v.boolean(),
     }),
   ),
@@ -179,6 +204,7 @@ export const today = query({
     for (const p of plans) {
       const employee = await ctx.db.get(p.employeeId);
       const place = await ctx.db.get(p.locationId);
+      const job = p.jobId ? await ctx.db.get(p.jobId) : null;
       const open = await ctx.db
         .query("shifts")
         .withIndex("by_employee_open", (q) =>
@@ -189,6 +215,7 @@ export const today = query({
         ...toRow(p),
         name: employee?.name ?? "Unknown",
         locationName: place?.name ?? "Other place",
+        jobName: job?.name,
         inNow: open.some((s) => !s.voided),
       });
     }
@@ -203,7 +230,15 @@ const planInput = {
   date: v.string(), // Berlin date the shift starts
   start: v.string(), // "HH:mm"
   end: v.string(), // "HH:mm"; at or before start = ends the next day (night shift)
+  jobId: v.optional(v.id("jobs")), // job for this shift; left out = no job
 };
+
+async function checkJob(ctx: MutationCtx, id: Id<"jobs"> | undefined) {
+  if (id === undefined) return undefined;
+  const job = await ctx.db.get(id);
+  if (job === null) throw new ConvexError("That job doesn't exist any more");
+  return job._id;
+}
 
 /** Turns the typed day + times into UTC ms and checks them. */
 async function checkPlan(
@@ -269,6 +304,7 @@ export const add = mutation({
       locationId: args.locationId,
       start,
       end,
+      jobId: await checkJob(ctx, args.jobId),
       updatedBy: me._id,
       updatedAt: Date.now(),
     });
@@ -292,6 +328,7 @@ export const update = mutation({
       employeeId: args.employeeId,
       start,
       end,
+      jobId: await checkJob(ctx, args.jobId),
       updatedBy: me._id,
       updatedAt: Date.now(),
     });

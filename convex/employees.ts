@@ -126,6 +126,18 @@ async function checkHomeLocation(
   return place._id;
 }
 
+/** The usual job must be an active job (or left empty). */
+async function checkJob(
+  ctx: MutationCtx,
+  id: Id<"jobs"> | undefined,
+): Promise<Id<"jobs"> | undefined> {
+  if (id === undefined) return undefined;
+  const job = await ctx.db.get(id);
+  if (job === null || !job.active)
+    throw new ConvexError("That job doesn't exist any more");
+  return job._id;
+}
+
 /** Everyone, for the manager's Employees page. Active first, then by name. */
 export const list = query({
   args: {},
@@ -140,6 +152,8 @@ export const list = query({
       isMe: v.boolean(),
       homeLocationId: v.optional(v.id("locations")),
       homeLocationName: v.optional(v.string()),
+      jobId: v.optional(v.id("jobs")),
+      jobName: v.optional(v.string()),
     }),
   ),
   handler: async (ctx) => {
@@ -149,6 +163,11 @@ export const list = query({
       (await ctx.db.query("locations").collect())
         .filter((l) => l.active)
         .map((l) => [l._id, l.name]),
+    );
+    const jobs = new Map(
+      (await ctx.db.query("jobs").collect())
+        .filter((j) => j.active)
+        .map((j) => [j._id, j.name]),
     );
     return all
       .map((e) => ({
@@ -167,6 +186,9 @@ export const list = query({
           e.homeLocationId !== undefined
             ? places.get(e.homeLocationId)
             : undefined,
+        // An archived job counts as "no job".
+        jobId: e.jobId !== undefined && jobs.has(e.jobId) ? e.jobId : undefined,
+        jobName: e.jobId !== undefined ? jobs.get(e.jobId) : undefined,
         isMe: e._id === me._id,
       }))
       .sort(
@@ -183,6 +205,7 @@ export const create = mutation({
     email: v.string(),
     role,
     homeLocationId: v.optional(v.id("locations")),
+    jobId: v.optional(v.id("jobs")),
   },
   returns: v.id("employees"),
   handler: async (ctx, args) => {
@@ -191,12 +214,14 @@ export const create = mutation({
     const email = cleanEmail(args.email);
     await assertEmailFree(ctx, email);
     const homeLocationId = await checkHomeLocation(ctx, args.homeLocationId);
+    const jobId = await checkJob(ctx, args.jobId);
     return await ctx.db.insert("employees", {
       name,
       email,
       role: args.role,
       active: true,
       homeLocationId,
+      jobId,
     });
   },
 });
@@ -209,6 +234,7 @@ export const update = mutation({
     email: v.string(),
     role,
     homeLocationId: v.optional(v.id("locations")),
+    jobId: v.optional(v.id("jobs")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -223,6 +249,7 @@ export const update = mutation({
     const email = cleanEmail(args.email);
     await assertEmailFree(ctx, email, employee._id);
     const homeLocationId = await checkHomeLocation(ctx, args.homeLocationId);
+    const jobId = await checkJob(ctx, args.jobId);
 
     // New email = new identity: unlink the old Clerk account, so the next sign-in
     // must use the new address. Patching a field to undefined removes it.
@@ -232,6 +259,7 @@ export const update = mutation({
       email,
       role: args.role,
       homeLocationId,
+      jobId,
       ...(emailChanged ? { clerkId: undefined } : {}),
     });
     return null;

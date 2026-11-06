@@ -11,8 +11,9 @@ import {
 import { getCurrentEmployee } from "./lib/auth";
 import { randomTagToken } from "./lib/tokens";
 
-// Demo data for the TEST (dev) database: two places (Gasthaus, Hotel), managers and workers
-// for each, and three weeks of realistic shifts. Internal, so browsers can't call it.
+// Demo data for the TEST (dev) database: two places (Gasthaus, Hotel), their jobs, managers
+// and workers for each, three weeks of realistic shifts and two weeks of schedule (with people
+// covering other jobs and places). Internal, so browsers can't call it.
 //
 //   npx convex run demo:refresh
 //
@@ -28,7 +29,8 @@ const HOUR = 60 * MINUTE;
 const DAYS_BACK = 20; // three weeks including today
 
 type Place = "Gasthaus" | "Hotel";
-type Pattern = "office" | "lunch" | "evening" | "early" | "late" | "night";
+type Pattern =
+  "office" | "kitchen" | "lunch" | "evening" | "early" | "late" | "night";
 
 /** Start and end (Berlin wall clock) of each kind of shift. Night ends the next day. */
 const PATTERNS: Record<
@@ -36,6 +38,7 @@ const PATTERNS: Record<
   { start: string; end: string; nextDay?: boolean }
 > = {
   office: { start: "09:00", end: "17:30" },
+  kitchen: { start: "10:00", end: "19:30" },
   lunch: { start: "10:00", end: "15:30" },
   evening: { start: "16:00", end: "23:15" },
   early: { start: "06:30", end: "14:45" },
@@ -43,69 +46,203 @@ const PATTERNS: Record<
   night: { start: "22:00", end: "06:30", nextDay: true },
 };
 
+type Job =
+  | "Head Chef"
+  | "Chef"
+  | "Support Chef"
+  | "Dish Washing"
+  | "Service"
+  | "Reception"
+  | "Housekeeping"
+  | "Hotel kitchen"
+  | "Breakfast service"
+  | "Office"
+  | "Hausmeister";
+
+/** The Hotel Rennschuh jobs (same list as `jobs.addStandard`), with the place they belong to. */
+const JOBS: { name: Job; place: Place }[] = [
+  { name: "Head Chef", place: "Gasthaus" },
+  { name: "Chef", place: "Gasthaus" },
+  { name: "Support Chef", place: "Gasthaus" },
+  { name: "Dish Washing", place: "Gasthaus" },
+  { name: "Service", place: "Gasthaus" },
+  { name: "Reception", place: "Hotel" },
+  { name: "Housekeeping", place: "Hotel" },
+  { name: "Hotel kitchen", place: "Hotel" },
+  { name: "Breakfast service", place: "Hotel" },
+  { name: "Office", place: "Hotel" },
+  { name: "Hausmeister", place: "Hotel" },
+];
+
 type Person = {
   name: string;
   role: "manager" | "worker";
   home: Place;
+  job: Job;
   pattern: Pattern;
   active?: false;
 };
 
+// Gasthaus: Nilesh's real team list (2026-11-06), with made-up emails. Hotel: example staff.
 const PEOPLE: Person[] = [
   // Gasthaus
   {
     name: "Sabine Krüger",
     role: "manager",
     home: "Gasthaus",
+    job: "Service",
     pattern: "office",
   },
   {
-    name: "Lena Fischer",
+    name: "Oliver",
     role: "worker",
     home: "Gasthaus",
+    job: "Head Chef",
+    pattern: "kitchen",
+  },
+  {
+    name: "Stefan",
+    role: "worker",
+    home: "Gasthaus",
+    job: "Chef",
     pattern: "evening",
   },
-  { name: "Jonas Wagner", role: "worker", home: "Gasthaus", pattern: "lunch" },
   {
-    name: "Mehmet Demir",
+    name: "Leon",
     role: "worker",
     home: "Gasthaus",
-    pattern: "evening",
-  },
-  { name: "Sofia Rossi", role: "worker", home: "Gasthaus", pattern: "lunch" },
-  { name: "Lukas Braun", role: "worker", home: "Gasthaus", pattern: "evening" },
-  {
-    name: "Mia Zimmermann",
-    role: "worker",
-    home: "Gasthaus",
+    job: "Chef",
     pattern: "lunch",
   },
   {
-    name: "Paul Schröder",
+    name: "Noha",
     role: "worker",
     home: "Gasthaus",
+    job: "Support Chef",
+    pattern: "lunch",
+  },
+  {
+    name: "Mandala",
+    role: "worker",
+    home: "Gasthaus",
+    job: "Dish Washing",
     pattern: "evening",
   },
-  { name: "Elif Kaya", role: "worker", home: "Gasthaus", pattern: "lunch" },
+  {
+    name: "Dev",
+    role: "worker",
+    home: "Gasthaus",
+    job: "Dish Washing",
+    pattern: "lunch",
+  },
+  {
+    name: "Martin",
+    role: "worker",
+    home: "Gasthaus",
+    job: "Service",
+    pattern: "evening",
+  },
+  {
+    name: "Quina",
+    role: "worker",
+    home: "Gasthaus",
+    job: "Service",
+    pattern: "lunch",
+  },
+  {
+    name: "Renn",
+    role: "worker",
+    home: "Gasthaus",
+    job: "Service",
+    pattern: "evening",
+  },
   {
     name: "Jana Lange",
     role: "worker",
     home: "Gasthaus",
+    job: "Service",
     pattern: "lunch",
     active: false,
   },
   // Hotel
-  { name: "Thomas Neumann", role: "manager", home: "Hotel", pattern: "office" },
-  { name: "Katrin Vogel", role: "manager", home: "Hotel", pattern: "late" },
-  { name: "Marie Koch", role: "worker", home: "Hotel", pattern: "early" },
-  { name: "Felix Richter", role: "worker", home: "Hotel", pattern: "late" },
-  { name: "Hannah Wolf", role: "worker", home: "Hotel", pattern: "early" },
-  { name: "Noah Schäfer", role: "worker", home: "Hotel", pattern: "late" },
-  { name: "Lea Klein", role: "worker", home: "Hotel", pattern: "early" },
-  { name: "Ivan Petrov", role: "worker", home: "Hotel", pattern: "night" },
-  { name: "Clara Jung", role: "worker", home: "Hotel", pattern: "early" },
-  { name: "Moritz Weiß", role: "worker", home: "Hotel", pattern: "late" },
-  { name: "Aylin Öztürk", role: "worker", home: "Hotel", pattern: "early" },
+  {
+    name: "Thomas Neumann",
+    role: "manager",
+    home: "Hotel",
+    job: "Office",
+    pattern: "office",
+  },
+  // A manager who also works reception shifts.
+  {
+    name: "Katrin Vogel",
+    role: "manager",
+    home: "Hotel",
+    job: "Reception",
+    pattern: "late",
+  },
+  {
+    name: "Marie Koch",
+    role: "worker",
+    home: "Hotel",
+    job: "Reception",
+    pattern: "early",
+  },
+  {
+    name: "Ivan Petrov",
+    role: "worker",
+    home: "Hotel",
+    job: "Reception",
+    pattern: "night",
+  },
+  {
+    name: "Hannah Wolf",
+    role: "worker",
+    home: "Hotel",
+    job: "Housekeeping",
+    pattern: "early",
+  },
+  {
+    name: "Lea Klein",
+    role: "worker",
+    home: "Hotel",
+    job: "Housekeeping",
+    pattern: "early",
+  },
+  {
+    name: "Aylin Öztürk",
+    role: "worker",
+    home: "Hotel",
+    job: "Housekeeping",
+    pattern: "early",
+  },
+  {
+    name: "Felix Richter",
+    role: "worker",
+    home: "Hotel",
+    job: "Hotel kitchen",
+    pattern: "late",
+  },
+  {
+    name: "Noah Schäfer",
+    role: "worker",
+    home: "Hotel",
+    job: "Hotel kitchen",
+    pattern: "early",
+  },
+  {
+    name: "Clara Jung",
+    role: "worker",
+    home: "Hotel",
+    job: "Breakfast service",
+    pattern: "early",
+  },
+  {
+    name: "Moritz Weiß",
+    role: "worker",
+    home: "Hotel",
+    job: "Hausmeister",
+    pattern: "office",
+  },
 ];
 
 /** "Moritz Weiß" → "moritz.weiss@example.com" */
@@ -198,16 +335,47 @@ export const refresh = internalMutation({
       for (const pl of plans) await ctx.db.delete(pl._id);
       await ctx.db.delete(e._id);
     }
-    // The real people on the test database (e.g. Nilesh) become admins, so the demo tabs show.
-    for (const e of await ctx.db.query("employees").collect()) {
-      if (e.role === "manager") await ctx.db.patch(e._id, { role: "admin" });
-    }
+    // The whole test schedule is rebuilt below.
+    for (const pl of await ctx.db.query("plannedShifts").collect())
+      await ctx.db.delete(pl._id);
 
-    // 2. Places.
+    // 2. Places and jobs.
     const places: Record<Place, Id<"locations">> = {
       Gasthaus: await placeNamed(ctx, "Gasthaus"),
       Hotel: await placeNamed(ctx, "Hotel"),
     };
+    const existingJobs = (await ctx.db.query("jobs").collect()).filter(
+      (j) => j.active,
+    );
+    const jobIds = new Map<Job, Id<"jobs">>();
+    for (const [order, j] of JOBS.entries()) {
+      const found = existingJobs.find(
+        (e) => e.name.toLowerCase() === j.name.toLowerCase(),
+      );
+      jobIds.set(
+        j.name,
+        found?._id ??
+          (await ctx.db.insert("jobs", {
+            name: j.name,
+            locationId: places[j.place],
+            order,
+            active: true,
+          })),
+      );
+    }
+    const job = (name: Job) => jobIds.get(name)!;
+
+    // The real people on the test database (e.g. Nilesh) become admins, so the demo tabs show.
+    // Nilesh is on the Gasthaus list as Dish Washing.
+    for (const e of await ctx.db.query("employees").collect()) {
+      if (e.email.endsWith(FAKE_EMAIL)) continue;
+      await ctx.db.patch(e._id, {
+        ...(e.role === "manager" ? { role: "admin" as const } : {}),
+        ...(e.email === "nileshsuvarna4@gmail.com"
+          ? { homeLocationId: places.Gasthaus, jobId: job("Dish Washing") }
+          : {}),
+      });
+    }
 
     // 3. People.
     const ids = new Map<string, Id<"employees">>();
@@ -220,6 +388,7 @@ export const refresh = internalMutation({
           role: p.role,
           active: p.active ?? true,
           homeLocationId: places[p.home],
+          jobId: job(p.job),
         }),
       );
     }
@@ -253,7 +422,7 @@ export const refresh = internalMutation({
       for (let back = DAYS_BACK; back >= 0; back--) {
         if ((back + i) % 7 < 2) continue; // two days off a week
         if (p.active === false && back < 12) continue; // left the job 12 days ago
-        if (p.name === "Paul Schröder" && back <= 1) continue; // see "forgot to clock out" below
+        if (p.name === "Martin" && back <= 1) continue; // see "forgot to clock out" below
         const date = addDays(today, -back);
         const inMs =
           berlinToUtc(date, pattern.start)! +
@@ -274,8 +443,8 @@ export const refresh = internalMutation({
           clockOut: outMs <= now ? outMs : undefined, // still working → open
         });
 
-        // Lena stayed late 3 days ago and forgot to tap out: the manager corrected it.
-        if (p.name === "Lena Fischer" && back === 3 && outMs <= now) {
+        // Renn stayed late 3 days ago and tapped out too early: the manager corrected it.
+        if (p.name === "Renn" && back === 3 && outMs <= now) {
           await ctx.db.patch(shiftId, {
             originalClockIn: inMs,
             originalClockOut: outMs,
@@ -285,8 +454,8 @@ export const refresh = internalMutation({
             editReason: "Stayed for a private party, tapped out too early",
           });
         }
-        // Jonas tapped twice 2 days ago: the duplicate was voided (rule 6).
-        if (p.name === "Jonas Wagner" && back === 2) {
+        // Leon tapped twice 2 days ago: the duplicate was voided (rule 6).
+        if (p.name === "Leon" && back === 2) {
           await insert({
             employeeId: id(p.name),
             locationId: at,
@@ -332,15 +501,17 @@ export const refresh = internalMutation({
       }
     }
 
-    // Paul forgot to clock out: open for 14h, so the dashboard flags it (rule 9).
+    // Martin forgot to clock out: open for 14h, so the dashboard flags it (rule 9).
     await insert({
-      employeeId: id("Paul Schröder"),
+      employeeId: id("Martin"),
       locationId: places.Gasthaus,
       clockIn: now - 14 * HOUR - 20 * MINUTE,
     });
 
     // 5. The rota: this week and next week, following each person's usual pattern and days
-    //    off (so the past days of this week match what they actually worked).
+    //    off (so the past days of this week match what they actually worked). Overlaps, as in
+    //    real life: Felix (Hotel kitchen) cooks as Chef in the Gasthaus every 4th day; Hannah
+    //    (Housekeeping) helps in the Hotel kitchen every 5th day; Katrin (manager) does Reception.
     const rotaDays = [
       ...weekDateKeys(today),
       ...weekDateKeys(addDays(today, 7)),
@@ -353,13 +524,16 @@ export const refresh = internalMutation({
       for (const date of rotaDays) {
         const back = daysBetween(date, today); // 0 = today, negative = future
         if (mod(back + i, 7) < 2) continue; // days off
-        const at =
-          p.name === "Felix Richter" && mod(back, 4) === 0
-            ? places.Gasthaus
-            : places[p.home];
+        const felixHelps = p.name === "Felix Richter" && mod(back, 4) === 0;
+        const hannahHelps = p.name === "Hannah Wolf" && mod(back, 5) === 0;
         await ctx.db.insert("plannedShifts", {
           employeeId: id(p.name),
-          locationId: at,
+          locationId: felixHelps ? places.Gasthaus : places[p.home],
+          jobId: felixHelps
+            ? job("Chef")
+            : hannahHelps
+              ? job("Hotel kitchen")
+              : job(p.job),
           start: berlinToUtc(date, pattern.start)!,
           end: berlinToUtc(
             pattern.nextDay ? addDays(date, 1) : date,
