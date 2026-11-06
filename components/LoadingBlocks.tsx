@@ -4,7 +4,7 @@ export function LoadingBlocks({ rows = 3 }: { rows?: number }) {
   return (
     <div
       role="status"
-      className="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 sm:p-6"
+      className="flex w-full flex-col gap-4 px-4 py-6 sm:px-6 lg:px-10"
     >
       <span className="sr-only">Loading…</span>
       <div aria-hidden className="h-9 w-48 animate-pulse bg-muted" />

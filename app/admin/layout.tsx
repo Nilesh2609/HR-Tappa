@@ -1,12 +1,11 @@
-import { AdminNav } from "@/components/admin/AdminNav";
+import { AdminShell } from "@/components/admin/AdminShell";
 import { RoleGate } from "@/components/RoleGate";
 
-// Every /admin page is for admins (the owner) only, with the shared nav on top.
+// Every /admin page is for admins (the owner) only, inside the shared admin frame (sidebar on desktop).
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
     <RoleGate role="admin">
-      <AdminNav />
-      {children}
+      <AdminShell>{children}</AdminShell>
     </RoleGate>
   );
 }

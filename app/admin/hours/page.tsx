@@ -50,6 +50,8 @@ import {
   type PlaceChoice,
 } from "@/components/admin/PlaceFilter";
 import { downloadHoursXlsx } from "@/lib/export";
+import { AdminPage } from "@/components/admin/AdminShell";
+import { PageHeader } from "@/components/admin/PageHeader";
 import { toast } from "sonner";
 
 type Row = FunctionReturnType<typeof api.shifts.list>[number];
@@ -124,68 +126,77 @@ export default function HoursPage() {
   const grandTotal = totalList.reduce((sum, t) => sum + t.ms, 0);
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Hours</h1>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            className="h-11 px-5 text-base"
-            disabled={rows === undefined || visible.length === 0 || exporting}
-            onClick={async () => {
-              if (effective === null) return;
-              setExporting(true);
-              try {
-                // Exports exactly what the table shows (same range, employee and voided setting).
-                await downloadHoursXlsx({
-                  from: effective.from,
-                  to: effective.to,
-                  employeeName:
-                    employee === ALL ? null : (employeeItems[employee] ?? null),
-                  placeName:
-                    place === ALL_PLACES
-                      ? null
-                      : (places?.find((p) => p._id === place)?.name ?? null),
-                  rows: visible,
-                });
-              } catch {
-                toast.error(
-                  "Couldn't create the Excel file. Please try again.",
-                );
-              } finally {
-                setExporting(false);
+    <AdminPage>
+      <PageHeader
+        title="Hours"
+        description="Worked hours, one row per shift. Pick a date range, an employee or a place; Excel gets exactly what the table shows."
+        actions={
+          <>
+            <Button
+              variant="outline"
+              className="h-11 px-5 text-base"
+              disabled={rows === undefined || visible.length === 0 || exporting}
+              onClick={async () => {
+                if (effective === null) return;
+                setExporting(true);
+                try {
+                  // Exports exactly what the table shows (same range, employee and voided setting).
+                  await downloadHoursXlsx({
+                    from: effective.from,
+                    to: effective.to,
+                    employeeName:
+                      employee === ALL
+                        ? null
+                        : (employeeItems[employee] ?? null),
+                    placeName:
+                      place === ALL_PLACES
+                        ? null
+                        : (places?.find((p) => p._id === place)?.name ?? null),
+                    rows: visible,
+                  });
+                } catch {
+                  toast.error(
+                    "Couldn't create the Excel file. Please try again.",
+                  );
+                } finally {
+                  setExporting(false);
+                }
+              }}
+            >
+              {exporting ? "Preparing…" : "Export to Excel"}
+            </Button>
+            <Button
+              className="h-11 px-5 text-base"
+              disabled={
+                employees === undefined ||
+                places === undefined ||
+                today === null
               }
-            }}
-          >
-            {exporting ? "Preparing…" : "Export to Excel"}
-          </Button>
-          <Button
-            className="h-11 px-5 text-base"
-            disabled={
-              employees === undefined || places === undefined || today === null
-            }
-            onClick={() =>
-              employees &&
-              places &&
-              today !== null &&
-              setDialog({
-                kind: "add",
-                today,
-                employees: employees.filter((e) => e.active),
-                places,
-                defaultPlace:
-                  place !== ALL_PLACES ? (place as Id<"locations">) : undefined,
-              })
-            }
-          >
-            Add shift
-          </Button>
-        </div>
-      </div>
+              onClick={() =>
+                employees &&
+                places &&
+                today !== null &&
+                setDialog({
+                  kind: "add",
+                  today,
+                  employees: employees.filter((e) => e.active),
+                  places,
+                  defaultPlace:
+                    place !== ALL_PLACES
+                      ? (place as Id<"locations">)
+                      : undefined,
+                })
+              }
+            >
+              Add shift
+            </Button>
+          </>
+        }
+      />
 
       <section
         aria-label="Filters"
-        className="flex flex-col gap-4 rounded-xl p-4 ring-1 ring-foreground/10"
+        className="flex flex-col gap-4 border-b border-border pb-6"
       >
         {places !== undefined && places.length > 1 && (
           <PlaceFilter
@@ -254,50 +265,58 @@ export default function HoursPage() {
           </p>
         )
       ) : (
-        <>
+        // Very wide screens (≥1536px): table on the left, totals in a panel on the right that
+        // stays in view. Otherwise totals sit above the table (names in columns), so the table
+        // keeps its full width.
+        <div className="grid items-start gap-x-10 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
           <section
             aria-labelledby="totals-heading"
-            className="rounded-xl p-4 ring-1 ring-foreground/10"
+            className="border border-foreground bg-card p-4 2xl:sticky 2xl:top-6 2xl:order-2"
           >
-            <h2 id="totals-heading" className="mb-2 text-xl font-bold">
-              Totals · {formatDateKey(effective!.from)} –{" "}
-              {formatDateKey(effective!.to)}
+            <h2 id="totals-heading" className="text-xl font-bold">
+              Totals
+            </h2>
+            <p className="label-mono mb-2 text-xs text-muted-foreground">
+              {formatDateKey(effective!.from)} – {formatDateKey(effective!.to)}
               {place !== ALL_PLACES && (
                 <> · {places?.find((p) => p._id === place)?.name}</>
               )}
-            </h2>
+            </p>
             {totalList.length === 0 ? (
               <p className="text-base text-muted-foreground">
                 No finished shifts in this range.
               </p>
             ) : (
-              <ul className="flex flex-col divide-y">
-                {totalList.map((t) => (
-                  <li
-                    key={t.id}
-                    className="flex items-baseline justify-between gap-3 py-2"
-                  >
-                    <span className="text-base font-medium">{t.name}</span>
-                    <span className="text-base tabular-nums">
-                      <span className="font-semibold">
-                        {formatDuration(t.ms)}
+              <>
+                {/* Names flow into columns when the panel is wide (above the table). */}
+                <ul className="gap-x-10 sm:columns-2 lg:columns-3 2xl:columns-1">
+                  {totalList.map((t) => (
+                    <li
+                      key={t.id}
+                      className="flex break-inside-avoid items-baseline justify-between gap-3 border-b border-border py-2"
+                    >
+                      <span className="text-base font-medium">{t.name}</span>
+                      <span className="text-base tabular-nums">
+                        <span className="font-semibold">
+                          {formatDuration(t.ms)}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {t.shifts} {t.shifts === 1 ? "shift" : "shifts"}
+                        </span>
                       </span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        · {t.shifts} {t.shifts === 1 ? "shift" : "shifts"}
-                      </span>
-                    </span>
-                  </li>
-                ))}
+                    </li>
+                  ))}
+                </ul>
                 {totalList.length > 1 && (
-                  <li className="flex items-baseline justify-between gap-3 py-2">
+                  <p className="flex items-baseline justify-between gap-3 border-t border-foreground py-2 sm:max-w-sm 2xl:max-w-none">
                     <span className="text-base font-bold">Everyone</span>
                     <span className="text-base font-bold tabular-nums">
                       {formatDuration(grandTotal)}
                     </span>
-                  </li>
+                  </p>
                 )}
-              </ul>
+              </>
             )}
             {openCount > 0 && (
               <p className="mt-2 text-sm text-muted-foreground">
@@ -308,71 +327,73 @@ export default function HoursPage() {
             )}
           </section>
 
-          {visible.length === 0 ? (
-            <p className="py-6 text-center text-lg text-muted-foreground">
-              No shifts in this range.
-            </p>
-          ) : (
-            <>
-              {/* Phones: cards grouped by day. Wider screens: the table below. */}
-              <div className="sm:hidden">
-                <HoursCards
-                  rows={visible}
-                  now={now}
-                  onEdit={(r) => setDialog({ kind: "edit", shift: r })}
-                  onVoid={(r) => setToVoid(r)}
-                />
-              </div>
-              <div className="hidden overflow-x-auto border-t border-foreground sm:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Date</TableHead>
-                      <TableHead>Employee</TableHead>
-                      <TableHead>Place</TableHead>
-                      <TableHead>In</TableHead>
-                      <TableHead>Out</TableHead>
-                      <TableHead className="text-right">Duration</TableHead>
-                      <TableHead>Notes</TableHead>
-                      <TableHead>
-                        <span className="sr-only">Actions</span>
-                      </TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {visible.map((r, i) => (
-                      <ShiftRow
-                        key={r._id}
-                        row={r}
-                        now={now}
-                        firstOfDay={i === 0 || visible[i - 1].date !== r.date}
-                        onEdit={() => setDialog({ kind: "edit", shift: r })}
-                        onVoid={() => setToVoid(r)}
-                      />
-                    ))}
-                  </TableBody>
-                  {employee !== ALL && totalList.length === 1 && (
-                    <TableFooter>
+          <div className="min-w-0 2xl:order-1">
+            {visible.length === 0 ? (
+              <p className="py-6 text-center text-lg text-muted-foreground">
+                No shifts in this range.
+              </p>
+            ) : (
+              <>
+                {/* Phones: cards grouped by day. Wider screens: the table below. */}
+                <div className="sm:hidden">
+                  <HoursCards
+                    rows={visible}
+                    now={now}
+                    onEdit={(r) => setDialog({ kind: "edit", shift: r })}
+                    onVoid={(r) => setToVoid(r)}
+                  />
+                </div>
+                <div className="hidden overflow-x-auto border-t border-foreground sm:block">
+                  <Table>
+                    <TableHeader>
                       <TableRow>
-                        <TableCell colSpan={5} className="font-bold">
-                          Total
-                        </TableCell>
-                        <TableCell className="text-right font-bold tabular-nums">
-                          {formatDuration(grandTotal)}
-                        </TableCell>
-                        <TableCell colSpan={2} />
+                        <TableHead>Date</TableHead>
+                        <TableHead>Employee</TableHead>
+                        <TableHead>Place</TableHead>
+                        <TableHead>In</TableHead>
+                        <TableHead>Out</TableHead>
+                        <TableHead className="text-right">Duration</TableHead>
+                        <TableHead>Notes</TableHead>
+                        <TableHead>
+                          <span className="sr-only">Actions</span>
+                        </TableHead>
                       </TableRow>
-                    </TableFooter>
-                  )}
-                </Table>
-              </div>
-            </>
-          )}
-        </>
+                    </TableHeader>
+                    <TableBody>
+                      {visible.map((r, i) => (
+                        <ShiftRow
+                          key={r._id}
+                          row={r}
+                          now={now}
+                          firstOfDay={i === 0 || visible[i - 1].date !== r.date}
+                          onEdit={() => setDialog({ kind: "edit", shift: r })}
+                          onVoid={() => setToVoid(r)}
+                        />
+                      ))}
+                    </TableBody>
+                    {employee !== ALL && totalList.length === 1 && (
+                      <TableFooter>
+                        <TableRow>
+                          <TableCell colSpan={5} className="font-bold">
+                            Total
+                          </TableCell>
+                          <TableCell className="text-right font-bold tabular-nums">
+                            {formatDuration(grandTotal)}
+                          </TableCell>
+                          <TableCell colSpan={2} />
+                        </TableRow>
+                      </TableFooter>
+                    )}
+                  </Table>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       )}
       <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
       <VoidDialog shift={toVoid} onClose={() => setToVoid(null)} />
-    </main>
+    </AdminPage>
   );
 }
 

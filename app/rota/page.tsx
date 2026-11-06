@@ -22,6 +22,8 @@ import {
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
+import { AdminPage } from "@/components/admin/AdminShell";
+import { PageHeader } from "@/components/admin/PageHeader";
 
 type Week = FunctionReturnType<typeof api.rota.week>;
 type Plan = Week["plans"][number];
@@ -34,7 +36,7 @@ const timeRange = (p: { start: number; end: number }) =>
   `${formatTime(p.start)}–${formatTime(p.end)}`;
 
 // The rota: plan who works when, one week and one place at a time. Laptop: a grid of people
-// × days. Phone: one list per day. Tap a shift to change it, or + to plan one.
+// × days using the full width (person column pinned when it scrolls). Phone: one list per day.
 export default function RotaPage() {
   const now = useNow();
   const me = useQuery(api.employees.me);
@@ -66,12 +68,12 @@ export default function RotaPage() {
   }
   if (places.length === 0) {
     return (
-      <main className="mx-auto w-full max-w-4xl flex-1 p-4 sm:p-6">
-        <h1 className="text-3xl font-bold tracking-tight">Rota</h1>
-        <p className="mt-4 text-lg">
-          No places yet. An admin adds them under Dashboard → Sticker links.
+      <AdminPage>
+        <PageHeader title="Rota" />
+        <p className="text-lg">
+          No places yet. An admin adds them under Setup → Sticker links.
         </p>
-      </main>
+      </AdminPage>
     );
   }
 
@@ -92,57 +94,64 @@ export default function RotaPage() {
     place && setDialog({ kind: "edit", placeName: place.name, plan });
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Rota</h1>
-          <p className="label-mono text-sm text-muted-foreground">
-            {shownWeek === thisWeek ? "This week" : "Week"} ·{" "}
-            {formatDateKey(days[0])} – {formatDateKey(days[6])}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-end gap-4">
-          {places.length > 1 && (
-            <PlaceFilter
-              label="Place"
-              places={places}
-              value={placeId ?? ""}
-              allowAll={false}
-              onChange={setPlaceChoice}
-            />
-          )}
-          <div role="group" aria-label="Week" className="flex">
-            <Button
-              variant="outline"
-              className="h-11 px-3 text-base"
-              onClick={() => setWeekStart(addDays(shownWeek, -7))}
-            >
-              ← <span className="sr-only">Previous week</span>
-              <span aria-hidden className="hidden sm:inline">
-                &nbsp;Previous
-              </span>
-            </Button>
-            <Button
-              variant="outline"
-              className="-ml-px h-11 px-3 text-base"
-              disabled={shownWeek === thisWeek}
-              onClick={() => setWeekStart(null)}
-            >
-              This week
-            </Button>
-            <Button
-              variant="outline"
-              className="-ml-px h-11 px-3 text-base"
-              onClick={() => setWeekStart(addDays(shownWeek, 7))}
-            >
-              <span aria-hidden className="hidden sm:inline">
-                Next&nbsp;
-              </span>
-              <span className="sr-only">Next week</span> →
-            </Button>
+    <AdminPage>
+      <PageHeader
+        title="Rota"
+        description={
+          <>
+            <span className="label-mono text-sm">
+              {shownWeek === thisWeek ? "This week" : "Week"} ·{" "}
+              {formatDateKey(days[0])} – {formatDateKey(days[6])}
+            </span>
+            <br />
+            Who works when, one place at a time. Click a shift to change it, or
+            + to plan one.
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-end gap-4">
+            {places.length > 1 && (
+              <PlaceFilter
+                label="Place"
+                places={places}
+                value={placeId ?? ""}
+                allowAll={false}
+                onChange={setPlaceChoice}
+              />
+            )}
+            <div role="group" aria-label="Week" className="flex">
+              <Button
+                variant="outline"
+                className="h-11 px-3 text-base"
+                onClick={() => setWeekStart(addDays(shownWeek, -7))}
+              >
+                ← <span className="sr-only">Previous week</span>
+                <span aria-hidden className="hidden sm:inline">
+                  &nbsp;Previous
+                </span>
+              </Button>
+              <Button
+                variant="outline"
+                className="-ml-px h-11 px-3 text-base"
+                disabled={shownWeek === thisWeek}
+                onClick={() => setWeekStart(null)}
+              >
+                This week
+              </Button>
+              <Button
+                variant="outline"
+                className="-ml-px h-11 px-3 text-base"
+                onClick={() => setWeekStart(addDays(shownWeek, 7))}
+              >
+                <span aria-hidden className="hidden sm:inline">
+                  Next&nbsp;
+                </span>
+                <span className="sr-only">Next week</span> →
+              </Button>
+            </div>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {week === undefined ? (
         <LoadingBlocks />
@@ -151,8 +160,7 @@ export default function RotaPage() {
           <p className="text-base text-muted-foreground">
             {place?.name}: {planned} {planned === 1 ? "shift" : "shifts"}{" "}
             planned for {people.length}{" "}
-            {people.length === 1 ? "person" : "people"}. Tap a shift to change
-            it, or + to plan one.
+            {people.length === 1 ? "person" : "people"}.
           </p>
 
           {/* Phones: one list per day. */}
@@ -219,7 +227,7 @@ export default function RotaPage() {
                 <tr className="border-b border-foreground">
                   <th
                     scope="col"
-                    className="label-mono w-40 p-2 text-left text-xs font-normal"
+                    className="label-mono sticky left-0 z-10 w-44 bg-background p-2 text-left text-xs font-normal"
                   >
                     Person
                   </th>
@@ -274,7 +282,10 @@ export default function RotaPage() {
                       key={person._id}
                       className="border-b border-border align-top"
                     >
-                      <th scope="row" className="p-2 text-left font-normal">
+                      <th
+                        scope="row"
+                        className="sticky left-0 z-10 bg-background p-2 text-left font-normal"
+                      >
                         <span className="block text-base font-medium">
                           {person.name}
                         </span>
@@ -342,7 +353,7 @@ export default function RotaPage() {
                 <tr className="border-t border-foreground">
                   <th
                     scope="row"
-                    className="label-mono p-2 text-left text-xs font-normal"
+                    className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
                   >
                     People
                   </th>
@@ -377,6 +388,6 @@ export default function RotaPage() {
         }))}
         onClose={() => setDialog(null)}
       />
-    </main>
+    </AdminPage>
   );
 }

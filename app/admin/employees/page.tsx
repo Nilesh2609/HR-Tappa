@@ -35,6 +35,8 @@ import {
   type PlaceChoice,
 } from "@/components/admin/PlaceFilter";
 import { errorMessage } from "@/lib/errors";
+import { AdminPage } from "@/components/admin/AdminShell";
+import { PageHeader } from "@/components/admin/PageHeader";
 
 /** Lowercase, accents removed, ß → ss: so "jurgen" finds "Jürgen" and "weiss" finds "Weiß". */
 function forSearch(text: string): string {
@@ -105,21 +107,20 @@ export default function EmployeesPage() {
   const placeName = places?.find((p) => p._id === place)?.name;
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 p-4 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Staff</h1>
-          {employees && (
-            <p className="text-sm text-muted-foreground">
-              {activeCount} active · {employees.length - activeCount}{" "}
-              deactivated
-            </p>
-          )}
-        </div>
-        <Button className="h-11 px-5 text-base" onClick={openAdd}>
-          Add employee
-        </Button>
-      </div>
+    <AdminPage>
+      <PageHeader
+        title="Staff"
+        description={
+          employees
+            ? `${activeCount} active · ${employees.length - activeCount} deactivated. People sign in with the email you add here.`
+            : "People sign in with the email you add here."
+        }
+        actions={
+          <Button className="h-11 px-5 text-base" onClick={openAdd}>
+            Add employee
+          </Button>
+        }
+      />
 
       {employees === undefined ? (
         <p role="status" className="py-8 text-center text-lg">
@@ -130,8 +131,8 @@ export default function EmployeesPage() {
           No employees yet. Add your first one.
         </p>
       ) : (
-        <>
-          <div className="mb-3 flex flex-wrap items-end gap-3">
+        <div className="flex flex-col gap-6">
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <div className="grid w-full max-w-sm gap-1">
               <Label htmlFor="employee-search" className="label-mono text-xs">
                 Search
@@ -183,11 +184,7 @@ export default function EmployeesPage() {
               const rows = shown.filter((e) => e.role === g.role);
               if (rows.length === 0) return null;
               return (
-                <section
-                  key={g.role}
-                  aria-labelledby={`${g.role}-heading`}
-                  className="mb-6"
-                >
+                <section key={g.role} aria-labelledby={`${g.role}-heading`}>
                   <h2
                     id={`${g.role}-heading`}
                     className="flex items-baseline gap-2 border-b border-foreground pb-2 text-xl font-bold"
@@ -201,6 +198,9 @@ export default function EmployeesPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
+                        <TableHead className="hidden lg:table-cell">
+                          Email
+                        </TableHead>
                         <TableHead className="hidden sm:table-cell">
                           Works at
                         </TableHead>
@@ -227,7 +227,7 @@ export default function EmployeesPage() {
                                 </span>
                               )}
                             </div>
-                            <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground">
+                            <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground lg:hidden">
                               {e.email}
                             </div>
                             {/* Place and status move under the name on small screens. */}
@@ -240,6 +240,9 @@ export default function EmployeesPage() {
                                 signedIn={e.signedIn}
                               />
                             </div>
+                          </TableCell>
+                          <TableCell className="hidden text-base [overflow-wrap:anywhere] lg:table-cell">
+                            {e.email}
                           </TableCell>
                           <TableCell className="label-mono hidden text-sm sm:table-cell">
                             <PlaceLabel name={e.homeLocationName} />
@@ -292,7 +295,7 @@ export default function EmployeesPage() {
               );
             })
           )}
-        </>
+        </div>
       )}
 
       <EmployeeDialog
@@ -347,7 +350,7 @@ export default function EmployeesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </main>
+    </AdminPage>
   );
 }
 

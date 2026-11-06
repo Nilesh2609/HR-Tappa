@@ -3,17 +3,22 @@ import type { ReactNode } from "react";
 
 // Shared top of every screen: the maroon band, the "HR" block and the hotel's name.
 // `children` sit on the right of the same row (e.g. Sign out).
+// `wide`: full width (admin pages on smaller screens); otherwise centred like the worker pages.
 export function BrandBar({
   href = "/",
+  wide = false,
   children,
 }: {
   href?: string;
+  wide?: boolean;
   children?: ReactNode;
 }) {
   return (
     <div className="border-b border-foreground">
       <div aria-hidden className="h-1.5 bg-brand" />
-      <div className="mx-auto flex w-full max-w-4xl items-center gap-3 px-4 py-2">
+      <div
+        className={`mx-auto flex w-full items-center gap-3 px-4 py-2 ${wide ? "sm:px-6" : "max-w-5xl"}`}
+      >
         <Link
           href={href}
           className="flex min-h-11 items-center gap-3 outline-none"
