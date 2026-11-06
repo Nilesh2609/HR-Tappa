@@ -35,7 +35,7 @@ export function DemoBar() {
       aria-label="Demo views"
       className="border-b border-foreground bg-foreground text-background"
     >
-      <div className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5">
+      <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-1.5 sm:px-6 lg:px-10">
         <span className="label-mono text-xs">Demo · view as</span>
         <ul className="flex">
           {TABS.map((t) => {

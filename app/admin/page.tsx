@@ -8,11 +8,18 @@ import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
+import { AdminPage } from "@/components/admin/AdminShell";
+import { PageHeader } from "@/components/admin/PageHeader";
 import {
   ShiftDialog,
   type ShiftDialogMode,
 } from "@/components/admin/ShiftDialog";
-import { formatDate, formatDuration, formatTime } from "@/lib/time";
+import {
+  formatDate,
+  formatDuration,
+  formatTime,
+  formatWeekday,
+} from "@/lib/time";
 import { useNow } from "@/lib/useNow";
 
 type OpenShift = FunctionReturnType<typeof api.shifts.openNow>[number];
@@ -20,7 +27,8 @@ type OpenShift = FunctionReturnType<typeof api.shifts.openNow>[number];
 /** Same rule as the tap and My hours: open longer than this = forgot to clock out (rule 9). */
 const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 
-// Manager dashboard: who's in now + open shifts that need attention. Updates live.
+// Admin dashboard: who's in now, open shifts that need attention and today's rota. Updates live.
+// Desktop-first: stats strip across the top, work on the left, today's plan on the right.
 export default function AdminDashboard() {
   const open = useQuery(api.shifts.openNow);
   const places = useQuery(api.locations.list);
@@ -58,243 +66,271 @@ export default function AdminDashboard() {
     },
   ].filter((g) => g.key !== "none" || g.people.length > 0);
 
-  return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-8 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-        {/* The word LIVE sits next to the light, so it never relies on colour or blinking. */}
-        <span className="inline-flex items-center gap-2 label-mono text-sm">
-          <span aria-hidden className="live-blink size-2.5 bg-brand" />
-          Live
-        </span>
-      </div>
+  // Who's in now, one block per place.
+  const inNowBlock = (
+    <section aria-labelledby="in-now-heading">
+      <h2
+        id="in-now-heading"
+        className="border-b border-foreground pb-2 text-xl font-bold"
+      >
+        In now
+      </h2>
+      {inNow.length === 0 && groups.length <= 1 ? (
+        <p className="py-4 text-base text-muted-foreground">
+          Nobody is clocked in right now.
+        </p>
+      ) : (
+        <div className="grid gap-x-8 md:grid-cols-2">
+          {groups.map((g) => (
+            <section
+              key={g.key}
+              aria-label={`In now at ${g.title}`}
+              className="pt-3"
+            >
+              <h3 className="flex items-baseline justify-between gap-3 border-b border-border pb-1">
+                <span className="label-mono text-sm">{g.title}</span>
+                <span className="label-mono text-sm">
+                  <span className="text-lg font-bold tabular-nums">
+                    {g.people.length}
+                  </span>{" "}
+                  in
+                </span>
+              </h3>
+              {g.people.length === 0 ? (
+                <p className="py-3 text-base text-muted-foreground">
+                  Nobody here right now.
+                </p>
+              ) : (
+                <ul className="flex flex-col divide-y divide-border">
+                  {g.people.map((s) => (
+                    <li
+                      key={s.shiftId}
+                      className="flex items-baseline justify-between gap-3 py-3"
+                    >
+                      <span className="flex flex-col">
+                        <span className="text-lg font-medium">{s.name}</span>
+                        {/* Helping out at another place than usual. */}
+                        {s.homeLocationName &&
+                          s.locationName &&
+                          s.homeLocationName !== s.locationName && (
+                            <span className="label-mono text-xs text-muted-foreground">
+                              Usually {s.homeLocationName}
+                            </span>
+                          )}
+                      </span>
+                      <span className="text-base tabular-nums">
+                        <span className="label-mono text-xs text-muted-foreground">
+                          Since {formatTime(s.clockIn)}
+                        </span>{" "}
+                        <span className="font-bold whitespace-nowrap">
+                          {formatDuration(now - s.clockIn)}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+    </section>
+  );
 
-      <dl className="grid grid-cols-2 border-y border-foreground">
+  return (
+    <AdminPage>
+      <PageHeader
+        title="Dashboard"
+        // The word LIVE sits next to the light, so it never relies on colour or blinking.
+        status={
+          <span className="inline-flex items-center gap-2 label-mono text-sm">
+            <span aria-hidden className="live-blink size-2.5 bg-brand" />
+            Live
+          </span>
+        }
+        description={`${formatWeekday(now)} ${formatDate(now)}. Updates by itself when someone taps in or out.`}
+        actions={
+          <>
+            <Link
+              href="/admin/hours"
+              className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
+            >
+              See hours
+            </Link>
+            <Link
+              href="/rota"
+              className="inline-flex h-11 items-center bg-primary px-4 text-base font-medium text-primary-foreground hover:bg-primary/80"
+            >
+              Plan the rota
+            </Link>
+          </>
+        }
+      />
+
+      <dl className="grid grid-cols-3 border-y border-foreground">
         <Stat label="In now" value={inNow.length} />
         <Stat
           label="Needs attention"
           value={attention.length}
           urgent={attention.length > 0}
         />
+        <Stat label="Planned today" value={planned?.length ?? 0} />
       </dl>
 
-      {attention.length > 0 && (
-        <section aria-labelledby="attention-heading">
-          <h2
-            id="attention-heading"
-            className="flex items-center gap-3 border-b border-foreground pb-2 text-xl font-bold"
-          >
-            Needs attention
-            <Badge variant="brand">Urgent</Badge>
-          </h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Open for more than 12 hours (they probably forgot to clock out), or
-            still clocked in after being deactivated. These are never closed
-            automatically: tap Fix to enter the real clock-out time.
-          </p>
-          <ul className="mt-2 flex flex-col divide-y divide-border">
-            {attention.map((s) => (
-              <li
-                key={s.shiftId}
-                className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
+      {/* Desktop: the work (attention + who's in) on the left, today's plan on the right. */}
+      <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
+        <div className="flex min-w-0 flex-col gap-8">
+          {attention.length > 0 && (
+            <section aria-labelledby="attention-heading">
+              <h2
+                id="attention-heading"
+                className="flex items-center gap-3 border-b border-foreground pb-2 text-xl font-bold"
               >
-                <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
-                  <span className="label-mono text-xs text-muted-foreground">
-                    Open since {formatDate(s.clockIn)} {formatTime(s.clockIn)}
-                    {s.locationName && ` / ${s.locationName}`}
-                    {!s.active && " / Deactivated"}
-                  </span>
-                  <span className="text-lg font-bold">{s.name}</span>
-                  <span className="text-base">
-                    Open for{" "}
-                    <span className="font-bold whitespace-nowrap tabular-nums">
-                      {formatDuration(now - s.clockIn)}
-                    </span>
-                  </span>
-                </div>
-                <Button
-                  className="self-start sm:self-center"
-                  aria-label={`Fix ${s.name}'s shift`}
-                  onClick={() =>
-                    setDialog({
-                      kind: "edit",
-                      shift: {
-                        _id: s.shiftId,
-                        name: s.name,
-                        clockIn: s.clockIn,
-                      },
-                    })
-                  }
-                >
-                  Fix
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section aria-labelledby="in-now-heading">
-        <h2
-          id="in-now-heading"
-          className="border-b border-foreground pb-2 text-xl font-bold"
-        >
-          In now
-        </h2>
-        {inNow.length === 0 && groups.length <= 1 ? (
-          <p className="py-4 text-base text-muted-foreground">
-            Nobody is clocked in right now.
-          </p>
-        ) : (
-          <div className="grid gap-x-8 sm:grid-cols-2">
-            {groups.map((g) => (
-              <section
-                key={g.key}
-                aria-label={`In now at ${g.title}`}
-                className="pt-3"
-              >
-                <h3 className="flex items-baseline justify-between gap-3 border-b border-border pb-1">
-                  <span className="label-mono text-sm">{g.title}</span>
-                  <span className="label-mono text-sm">
-                    <span className="text-lg font-bold tabular-nums">
-                      {g.people.length}
-                    </span>{" "}
-                    in
-                  </span>
-                </h3>
-                {g.people.length === 0 ? (
-                  <p className="py-3 text-base text-muted-foreground">
-                    Nobody here right now.
-                  </p>
-                ) : (
-                  <ul className="flex flex-col divide-y divide-border">
-                    {g.people.map((s) => (
-                      <li
-                        key={s.shiftId}
-                        className="flex items-baseline justify-between gap-3 py-3"
-                      >
-                        <span className="flex flex-col">
-                          <span className="text-lg font-medium">{s.name}</span>
-                          {/* Helping out at another place than usual. */}
-                          {s.homeLocationName &&
-                            s.locationName &&
-                            s.homeLocationName !== s.locationName && (
-                              <span className="label-mono text-xs text-muted-foreground">
-                                Usually {s.homeLocationName}
-                              </span>
-                            )}
+                Needs attention
+                <Badge variant="brand">Urgent</Badge>
+              </h2>
+              <p className="mt-2 max-w-prose text-sm text-muted-foreground">
+                Open for more than 12 hours (they probably forgot to clock out),
+                or still clocked in after being deactivated. These are never
+                closed automatically: use Fix to enter the real clock-out time.
+              </p>
+              <ul className="mt-2 flex flex-col divide-y divide-border">
+                {attention.map((s) => (
+                  <li
+                    key={s.shiftId}
+                    className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
+                      <span className="label-mono text-xs text-muted-foreground">
+                        Open since {formatDate(s.clockIn)}{" "}
+                        {formatTime(s.clockIn)}
+                        {s.locationName && ` / ${s.locationName}`}
+                        {!s.active && " / Deactivated"}
+                      </span>
+                      <span className="text-lg font-bold">{s.name}</span>
+                      <span className="text-base">
+                        Open for{" "}
+                        <span className="font-bold whitespace-nowrap tabular-nums">
+                          {formatDuration(now - s.clockIn)}
                         </span>
-                        <span className="text-base tabular-nums">
-                          <span className="label-mono text-xs text-muted-foreground">
-                            Since {formatTime(s.clockIn)}
-                          </span>{" "}
-                          <span className="font-bold whitespace-nowrap">
-                            {formatDuration(now - s.clockIn)}
-                          </span>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="rota-heading">
-        <h2
-          id="rota-heading"
-          className="flex items-baseline justify-between gap-3 border-b border-foreground pb-2 text-xl font-bold"
-        >
-          Today&apos;s rota
-          <Link
-            href="/rota"
-            className="label-mono inline-flex h-11 items-center text-sm font-normal underline underline-offset-4 hover:text-brand"
-          >
-            Open rota
-          </Link>
-        </h2>
-        {planned === undefined ? null : planned.length === 0 ? (
-          <p className="py-4 text-base text-muted-foreground">
-            Nothing planned for today.
-          </p>
-        ) : (
-          <div className="grid gap-x-8 sm:grid-cols-2">
-            {places.map((p) => {
-              const rows = planned.filter((r) => r.locationId === p._id);
-              return (
-                <section
-                  key={p._id}
-                  aria-label={`Planned today at ${p.name}`}
-                  className="pt-3"
-                >
-                  <h3 className="flex items-baseline justify-between gap-3 border-b border-border pb-1">
-                    <span className="label-mono text-sm">{p.name}</span>
-                    <span className="label-mono text-sm">
-                      <span className="text-lg font-bold tabular-nums">
-                        {rows.length}
-                      </span>{" "}
-                      planned
-                    </span>
-                  </h3>
-                  {rows.length === 0 ? (
-                    <p className="py-3 text-base text-muted-foreground">
-                      Nothing planned here.
-                    </p>
-                  ) : (
-                    <ul className="flex flex-col divide-y divide-border">
-                      {rows.map((r) => (
-                        <li
-                          key={r._id}
-                          className="flex items-baseline justify-between gap-3 py-2"
-                        >
-                          <span className="flex items-baseline gap-2">
-                            <span className="text-base font-medium">
-                              {r.name}
-                            </span>
-                            {r.inNow && <Badge>In now</Badge>}
-                          </span>
-                          <span className="text-base whitespace-nowrap tabular-nums">
-                            {formatTime(r.start)}–{formatTime(r.end)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </section>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section
-        aria-labelledby="sticker-heading"
-        className="flex flex-wrap items-center justify-between gap-3 border-y border-foreground py-4"
-      >
-        <div>
-          <h2 id="sticker-heading" className="text-lg font-bold">
-            NFC stickers
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            One sticker per place. See the links to write onto them, add a
-            place, or make a new link.
-          </p>
+                      </span>
+                    </div>
+                    <Button
+                      className="self-start sm:self-center"
+                      aria-label={`Fix ${s.name}'s shift`}
+                      onClick={() =>
+                        setDialog({
+                          kind: "edit",
+                          shift: {
+                            _id: s.shiftId,
+                            name: s.name,
+                            clockIn: s.clockIn,
+                          },
+                        })
+                      }
+                    >
+                      Fix
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {inNowBlock}
         </div>
-        <Link
-          href="/admin/sticker"
-          className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
-        >
-          Sticker links
-        </Link>
-      </section>
 
-      <p className="label-mono text-xs text-muted-foreground">
-        Updates by itself when someone taps in or out.
-      </p>
+        <aside className="flex min-w-0 flex-col gap-8">
+          <section aria-labelledby="rota-heading">
+            <h2
+              id="rota-heading"
+              className="flex items-baseline justify-between gap-3 border-b border-foreground pb-2 text-xl font-bold"
+            >
+              Today&apos;s rota
+              <Link
+                href="/rota"
+                className="label-mono inline-flex h-11 items-center text-sm font-normal underline underline-offset-4 hover:text-brand"
+              >
+                Open rota
+              </Link>
+            </h2>
+            {planned === undefined ? null : planned.length === 0 ? (
+              <p className="py-4 text-base text-muted-foreground">
+                Nothing planned for today.
+              </p>
+            ) : (
+              <div className="grid gap-x-8 md:grid-cols-2 xl:grid-cols-1">
+                {places.map((p) => {
+                  const rows = planned.filter((r) => r.locationId === p._id);
+                  return (
+                    <section
+                      key={p._id}
+                      aria-label={`Planned today at ${p.name}`}
+                      className="pt-3"
+                    >
+                      <h3 className="flex items-baseline justify-between gap-3 border-b border-border pb-1">
+                        <span className="label-mono text-sm">{p.name}</span>
+                        <span className="label-mono text-sm">
+                          <span className="text-lg font-bold tabular-nums">
+                            {rows.length}
+                          </span>{" "}
+                          planned
+                        </span>
+                      </h3>
+                      {rows.length === 0 ? (
+                        <p className="py-3 text-base text-muted-foreground">
+                          Nothing planned here.
+                        </p>
+                      ) : (
+                        <ul className="flex flex-col divide-y divide-border">
+                          {rows.map((r) => (
+                            <li
+                              key={r._id}
+                              className="flex items-baseline justify-between gap-3 py-2"
+                            >
+                              <span className="flex items-baseline gap-2">
+                                <span className="text-base font-medium">
+                                  {r.name}
+                                </span>
+                                {r.inNow && <Badge>In now</Badge>}
+                              </span>
+                              <span className="text-base whitespace-nowrap tabular-nums">
+                                {formatTime(r.start)}–{formatTime(r.end)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          <section
+            aria-labelledby="sticker-heading"
+            className="flex flex-col items-start gap-3 border-y border-foreground py-4"
+          >
+            <div>
+              <h2 id="sticker-heading" className="text-lg font-bold">
+                NFC stickers
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                One sticker per place. See the links to write onto them, add a
+                place, or make a new link.
+              </p>
+            </div>
+            <Link
+              href="/admin/sticker"
+              className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
+            >
+              Sticker links
+            </Link>
+          </section>
+        </aside>
+      </div>
       <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
-    </main>
+    </AdminPage>
   );
 }
 

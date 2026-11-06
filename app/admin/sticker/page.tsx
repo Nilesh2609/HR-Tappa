@@ -17,36 +17,42 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
+import { AdminPage } from "@/components/admin/AdminShell";
+import { PageHeader } from "@/components/admin/PageHeader";
 
 // Manager page for the NFC stickers: one sticker per place (e.g. Gasthaus and Hotel), so each
 // tap records where it happened. Shows each link to write onto its sticker, can make a new one
-// if a link leaked, and adds places. Linked from the dashboard (keeps the nav short on phones).
+// if a link leaked, and adds places. In the sidebar under Setup, and linked from the dashboard.
 export default function StickerPage() {
   const places = useQuery(api.locations.list);
 
   return (
-    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-5 p-4 sm:p-6">
-      <h1 className="text-2xl font-bold">Sticker links</h1>
+    <AdminPage>
+      <PageHeader
+        title="Sticker links"
+        description="Each place has its own sticker and link, so the hours show where people worked."
+      />
       {places === undefined ? (
         <p role="status" className="py-8 text-center text-lg">
           Loading…
         </p>
       ) : (
         <>
+          {/* Desktop: places side by side; setting up a new one next to the how-to. */}
           {places.length > 0 && (
-            <p className="text-base text-muted-foreground">
-              Each place has its own sticker and link, so the hours show where
-              people worked.
-            </p>
+            <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
+              {places.map((p) => (
+                <StickerLink key={p._id} location={p} />
+              ))}
+            </div>
           )}
-          {places.map((p) => (
-            <StickerLink key={p._id} location={p} />
-          ))}
-          <AddPlaceForm first={places.length === 0} />
-          {places.length > 0 && <HowTo />}
+          <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
+            <AddPlaceForm first={places.length === 0} />
+            {places.length > 0 && <HowTo />}
+          </div>
         </>
       )}
-    </main>
+    </AdminPage>
   );
 }
 
