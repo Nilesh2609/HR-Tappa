@@ -15,6 +15,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { NoteField } from "@/components/admin/EmployeeDialog";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  STATUS_LABELS,
+  STATUS_ORDER,
+  type StaffStatus,
+} from "@/components/admin/StaffStatus";
 import { errorMessage } from "@/lib/errors";
 
 export type NotePerson = {
@@ -22,9 +35,10 @@ export type NotePerson = {
   name: string;
   details: string; // e.g. "Chef · Gasthaus"
   note?: string;
+  status: StaffStatus;
 };
 
-/** Read or change the private note about one person, from the Schedule (managers + admins). */
+/** Status and private note of one person, from the Schedule (managers + admins). */
 export function NoteDialog({
   person,
   onClose,
@@ -49,6 +63,8 @@ function NoteForm({
   onDone: () => void;
 }) {
   const setNote = useMutation(api.employees.setNote);
+  const setStatus = useMutation(api.employees.setStatus);
+  const [status, setStatusValue] = useState<StaffStatus>(person.status);
   const [note, setNoteText] = useState(person.note ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -58,8 +74,9 @@ function NoteForm({
     setSaving(true);
     setError(null);
     try {
-      await setNote({ id: person._id, note });
-      toast.success(`Saved the note about ${person.name}`);
+      if (status !== person.status) await setStatus({ id: person._id, status });
+      if (note !== (person.note ?? "")) await setNote({ id: person._id, note });
+      toast.success(`Saved ${person.name}`);
       onDone();
     } catch (err) {
       setError(errorMessage(err));
@@ -73,6 +90,29 @@ function NoteForm({
         <DialogTitle>{person.name}</DialogTitle>
         <DialogDescription>{person.details}</DialogDescription>
       </DialogHeader>
+      <div className="grid gap-2">
+        <Label htmlFor="schedule-status">Status</Label>
+        <Select
+          items={STATUS_LABELS}
+          value={status}
+          onValueChange={(v) =>
+            typeof v === "string" &&
+            STATUS_ORDER.includes(v as StaffStatus) &&
+            setStatusValue(v as StaffStatus)
+          }
+        >
+          <SelectTrigger id="schedule-status" className="h-11 w-full text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STATUS_ORDER.map((st) => (
+              <SelectItem key={st} value={st}>
+                {STATUS_LABELS[st]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <NoteField id="schedule-note" value={note} onChange={setNoteText} />
       {error && (
         <p role="alert" className="text-sm font-medium text-destructive">
@@ -89,7 +129,7 @@ function NoteForm({
           Cancel
         </Button>
         <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
-          {saving ? "Saving…" : "Save note"}
+          {saving ? "Saving…" : "Save"}
         </Button>
       </DialogFooter>
     </form>

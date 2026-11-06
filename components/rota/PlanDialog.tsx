@@ -25,6 +25,10 @@ import {
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
 import {
+  STATUS_LABELS,
+  type StaffStatus,
+} from "@/components/admin/StaffStatus";
+import {
   addDays,
   berlinToUtc,
   formatDateKey,
@@ -38,6 +42,7 @@ export type PlanPerson = {
   name: string;
   jobId?: Id<"jobs">; // their usual job
   note?: string; // private note, shown while planning (e.g. "No late shifts on Fridays")
+  status?: StaffStatus; // on vacation / sick … shown as a warning
 };
 export type PlanJob = { _id: Id<"jobs">; name: string };
 const NO_JOB = "none";
@@ -229,6 +234,17 @@ function PlanForm({
         </Select>
       </div>
 
+      {(() => {
+        const st = people.find((p) => p._id === employeeId)?.status;
+        return st && st !== "working" ? (
+          <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
+            <span className="label-mono text-xs font-bold text-brand">
+              {STATUS_LABELS[st]}
+            </span>{" "}
+            Check before planning this shift.
+          </p>
+        ) : null;
+      })()}
       {people.find((p) => p._id === employeeId)?.note && (
         <p className="-mt-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
           <span className="label-mono text-xs text-foreground">Note:</span>{" "}

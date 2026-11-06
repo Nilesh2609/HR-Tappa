@@ -24,6 +24,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
+import {
+  STATUS_LABELS,
+  STATUS_ORDER,
+  type StaffStatus,
+} from "@/components/admin/StaffStatus";
+import { cn } from "@/lib/utils";
 
 type Role = "admin" | "manager" | "worker";
 
@@ -33,7 +39,8 @@ export type EditableEmployee = {
   email: string;
   role: Role;
   isMe: boolean;
-  homeLocationId?: Id<"locations">;
+  locationIds?: Id<"locations">[];
+  status?: StaffStatus;
   jobId?: Id<"jobs">;
   note?: string;
 };
@@ -101,13 +108,21 @@ function EmployeeForm({
   const [name, setName] = useState(employee?.name ?? "");
   const [email, setEmail] = useState(employee?.email ?? "");
   const [role, setRole] = useState<Role>(employee?.role ?? "worker");
-  // Everyone works at a place (Gasthaus or Hotel); older entries without one must pick one.
-  const [place, setPlace] = useState<string>(
-    (employee ? employee.homeLocationId : defaultPlace) ??
-      (places.length === 1 ? places[0]._id : ""),
+  // Everyone works at one or more places (e.g. Gasthaus, Hotel, Office). The first is the main one.
+  const [chosen, setChosen] = useState<Id<"locations">[]>(
+    employee?.locationIds?.length
+      ? employee.locationIds
+      : defaultPlace
+        ? [defaultPlace]
+        : places.length === 1
+          ? [places[0]._id]
+          : [],
   );
-  const placeItems: Record<string, string> = {};
-  for (const p of places) placeItems[p._id] = p.name;
+  const togglePlace = (id: Id<"locations">) =>
+    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));
+  const [status, setStatus] = useState<StaffStatus>(
+    employee?.status ?? "working",
+  );
   // Their usual job (Chef, Reception…). Separate from the role above, which is about access.
   const jobs = useQuery(api.jobs.list) ?? [];
   const [job, setJob] = useState<string>(employee?.jobId ?? NO_JOB);
@@ -124,12 +139,15 @@ function EmployeeForm({
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (places.length > 0 && !place) {
+    if (places.length > 0 && chosen.length === 0) {
       setError("Choose where they work");
       return;
     }
     setSaving(true);
-    const homeLocationId = place ? (place as Id<"locations">) : undefined;
+    // Keep the places in the order of the list, so the main place is predictable.
+    const locationIds = places
+      .map((p) => p._id)
+      .filter((id) => chosen.includes(id));
     const jobId = job === NO_JOB ? undefined : (job as Id<"jobs">);
     try {
       if (editing) {
@@ -138,13 +156,22 @@ function EmployeeForm({
           name,
           email,
           role,
-          homeLocationId,
+          locationIds,
+          status,
           jobId,
           note,
         });
         toast.success(`Saved ${name.trim()}`);
       } else {
-        await create({ name, email, role, homeLocationId, jobId, note });
+        await create({
+          name,
+          email,
+          role,
+          locationIds,
+          status,
+          jobId,
+          note,
+        });
         toast.success(`Added ${name.trim()}`);
       }
       onDone();
@@ -224,34 +251,58 @@ function EmployeeForm({
       </div>
 
       {places.length > 0 && (
-        <div className="grid gap-2">
-          <Label htmlFor="employee-place">Works at</Label>
-          <Select
-            items={placeItems}
-            value={place || null}
-            onValueChange={(value) =>
-              setPlace(typeof value === "string" ? value : "")
-            }
-          >
-            <SelectTrigger
-              id="employee-place"
-              className="h-11 w-full text-base"
-            >
-              <SelectValue placeholder="Choose a place" />
-            </SelectTrigger>
-            <SelectContent>
-              {places.map((p) => (
-                <SelectItem key={p._id} value={p._id}>
+        <fieldset className="grid gap-2">
+          <legend className="mb-2 text-sm font-medium">Works at</legend>
+          <div className="flex flex-wrap gap-2">
+            {places.map((p) => {
+              const on = chosen.includes(p._id);
+              return (
+                <button
+                  key={p._id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => togglePlace(p._id)}
+                  className={cn(
+                    "inline-flex h-11 items-center gap-2 border border-foreground px-3 text-base hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                    on &&
+                      "bg-foreground font-bold text-background hover:bg-foreground",
+                  )}
+                >
+                  <span aria-hidden>{on ? "✓" : "+"}</span>
                   {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                </button>
+              );
+            })}
+          </div>
           <p className="text-sm text-muted-foreground">
-            Where they usually work. They can still tap in at any place.
+            Tap every place they work at. They can still tap in anywhere.
           </p>
-        </div>
+        </fieldset>
       )}
+
+      <div className="grid gap-2">
+        <Label htmlFor="employee-status">Status</Label>
+        <Select
+          items={STATUS_LABELS}
+          value={status}
+          onValueChange={(v) =>
+            typeof v === "string" &&
+            STATUS_ORDER.includes(v as StaffStatus) &&
+            setStatus(v as StaffStatus)
+          }
+        >
+          <SelectTrigger id="employee-status" className="h-11 w-full text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {STATUS_ORDER.map((st) => (
+              <SelectItem key={st} value={st}>
+                {STATUS_LABELS[st]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
 
       {jobs.length > 0 && (
         <div className="grid gap-2">

@@ -28,6 +28,11 @@ import {
   type EditableEmployee,
 } from "@/components/admin/EmployeeDialog";
 import { Input } from "@/components/ui/input";
+import {
+  PlaceTags,
+  StatusTag,
+  type StaffStatus,
+} from "@/components/admin/StaffStatus";
 import { Label } from "@/components/ui/label";
 import {
   ALL_PLACES,
@@ -50,7 +55,8 @@ function forSearch(text: string): string {
 type Row = EditableEmployee & {
   active: boolean;
   signedIn: boolean;
-  homeLocationName?: string;
+  locationNames: string[];
+  status: StaffStatus;
   jobName?: string;
   note?: string;
 };
@@ -99,7 +105,8 @@ export default function EmployeesPage() {
   const activeCount = employees?.filter((e) => e.active).length ?? 0;
   const term = forSearch(search.trim());
   const atPlace = (e: Row) =>
-    place === ALL_PLACES || e.homeLocationId === place;
+    place === ALL_PLACES ||
+    (e.locationIds ?? []).includes(place as Id<"locations">);
   const shown = (employees ?? []).filter(
     (e) =>
       atPlace(e) &&
@@ -243,22 +250,24 @@ export default function EmployeesPage() {
                             )}
                             {/* Place and status move under the name on small screens. */}
                             <div className="label-mono mt-1 text-xs sm:hidden">
-                              <PlaceLabel name={e.homeLocationName} />
+                              <PlaceTags names={e.locationNames} />
                             </div>
                             <div className="mt-1 sm:hidden">
                               <StatusBadge
                                 active={e.active}
                                 signedIn={e.signedIn}
+                                status={e.status}
                               />
                             </div>
                           </TableCell>
                           <TableCell className="label-mono hidden text-sm sm:table-cell">
-                            <PlaceLabel name={e.homeLocationName} />
+                            <PlaceTags names={e.locationNames} />
                           </TableCell>
                           <TableCell className="hidden whitespace-normal sm:table-cell">
                             <StatusBadge
                               active={e.active}
                               signedIn={e.signedIn}
+                              status={e.status}
                             />
                           </TableCell>
                           <TableCell className="text-right">
@@ -362,27 +371,24 @@ export default function EmployeesPage() {
   );
 }
 
-function PlaceLabel({ name }: { name?: string }) {
-  return name ? (
-    <>{name}</>
-  ) : (
-    <span className="text-muted-foreground">Place not set</span>
-  );
-}
-
 // Text, not just colour, says the status (accessibility).
 function StatusBadge({
   active,
   signedIn,
+  status,
 }: {
   active: boolean;
   signedIn: boolean;
+  status: StaffStatus;
 }) {
+  // Deactivated = can't sign in at all; otherwise show what they're doing these days.
   return (
     <div className="flex flex-col items-start gap-1">
-      <Badge variant={active ? "secondary" : "outline"}>
-        {active ? "Active" : "Deactivated"}
-      </Badge>
+      {active ? (
+        <StatusTag status={status} />
+      ) : (
+        <Badge variant="outline">Deactivated</Badge>
+      )}
       {active && !signedIn && (
         <span className="text-xs text-muted-foreground">Not signed in yet</span>
       )}

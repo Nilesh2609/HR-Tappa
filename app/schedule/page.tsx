@@ -11,6 +11,7 @@ import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { PlaceFilter } from "@/components/admin/PlaceFilter";
 import { PlanDialog, type PlanDialogMode } from "@/components/rota/PlanDialog";
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
+import { StatusTag } from "@/components/admin/StaffStatus";
 import {
   addDays,
   berlinDateKey,
@@ -352,9 +353,10 @@ export default function SchedulePage() {
                                   .filter(Boolean)
                                   .join(" · "),
                                 note: person.note,
+                                status: person.status,
                               })
                             }
-                            aria-label={`${person.name}: ${person.note ? "read or change the note" : "add a note"}`}
+                            aria-label={`${person.name}: status and note`}
                             className="block text-left text-base font-medium underline-offset-4 hover:underline focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                           >
                             {person.name}
@@ -374,6 +376,11 @@ export default function SchedulePage() {
                               .filter(Boolean)
                               .join(" · ")}
                           </span>
+                          {person.status !== "working" && (
+                            <span className="mt-1 block">
+                              <StatusTag status={person.status} />
+                            </span>
+                          )}
                           {person.note && (
                             <span
                               className="mt-1 line-clamp-2 border-l-2 border-foreground pl-2 text-xs text-muted-foreground"
@@ -480,6 +487,7 @@ export default function SchedulePage() {
               : p.name,
           jobId: p.jobId,
           note: people.find((x) => x._id === p._id)?.note,
+          status: p.status,
         }))}
         jobs={jobs.filter((j) => j.active)}
         onClose={() => setDialog(null)}

@@ -7,6 +7,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { getCurrentEmployee, requireAdmin, requirePlanner } from "./lib/auth";
+import { placesOf, staffStatus } from "./lib/staff";
 
 const role = v.union(
   v.literal("admin"),
@@ -74,8 +75,8 @@ export const me = query({
   handler: async (ctx) => {
     const employee = await getCurrentEmployee(ctx);
     if (employee === null) return null;
-    const { name, email, role, active, homeLocationId } = employee;
-    return { name, email, role, active, homeLocationId };
+    const { name, email, role, active } = employee;
+    return { name, email, role, active, homeLocationId: placesOf(employee)[0] };
   },
 });
 
@@ -114,16 +115,21 @@ async function assertEmailFree(
   }
 }
 
-/** The home place must be an active place (or left empty). */
-async function checkHomeLocation(
+/** Every place must be an active place; duplicates are dropped. The first is the main one. */
+async function checkPlaces(
   ctx: MutationCtx,
-  id: Id<"locations"> | undefined,
-): Promise<Id<"locations"> | undefined> {
-  if (id === undefined) return undefined;
-  const place = await ctx.db.get(id);
-  if (place === null || !place.active)
-    throw new ConvexError("That place doesn't exist any more");
-  return place._id;
+  ids: Id<"locations">[] | undefined,
+): Promise<{
+  locationIds: Id<"locations">[];
+  homeLocationId?: Id<"locations">;
+}> {
+  const unique = [...new Set(ids ?? [])];
+  for (const id of unique) {
+    const place = await ctx.db.get(id);
+    if (place === null || !place.active)
+      throw new ConvexError("That place doesn't exist any more");
+  }
+  return { locationIds: unique, homeLocationId: unique[0] };
 }
 
 /** Trimmed note, or undefined when empty. */
@@ -146,6 +152,19 @@ export const setNote = mutation({
     const employee = await ctx.db.get(args.id);
     if (employee === null) throw new ConvexError("Employee not found");
     await ctx.db.patch(employee._id, { note: cleanNote(args.note) });
+    return null;
+  },
+});
+
+/** Change only the status (working, on vacation, sick…). Managers can do this from the Schedule. */
+export const setStatus = mutation({
+  args: { id: v.id("employees"), status: staffStatus },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    const employee = await ctx.db.get(args.id);
+    if (employee === null) throw new ConvexError("Employee not found");
+    await ctx.db.patch(employee._id, { status: args.status });
     return null;
   },
 });
@@ -174,8 +193,11 @@ export const list = query({
       active: v.boolean(),
       signedIn: v.boolean(), // has this person signed in at least once (Clerk account linked)?
       isMe: v.boolean(),
-      homeLocationId: v.optional(v.id("locations")),
+      homeLocationId: v.optional(v.id("locations")), // main place
       homeLocationName: v.optional(v.string()),
+      locationIds: v.array(v.id("locations")), // every place they work at
+      locationNames: v.array(v.string()),
+      status: staffStatus,
       jobId: v.optional(v.id("jobs")),
       jobName: v.optional(v.string()),
       note: v.optional(v.string()),
@@ -195,28 +217,29 @@ export const list = query({
         .map((j) => [j._id, j.name]),
     );
     return all
-      .map((e) => ({
-        _id: e._id,
-        name: e.name,
-        email: e.email,
-        role: e.role,
-        active: e.active,
-        signedIn: e.clerkId !== undefined,
+      .map((e) => {
         // A removed place counts as "not set".
-        homeLocationId:
-          e.homeLocationId !== undefined && places.has(e.homeLocationId)
-            ? e.homeLocationId
-            : undefined,
-        homeLocationName:
-          e.homeLocationId !== undefined
-            ? places.get(e.homeLocationId)
-            : undefined,
-        // An archived job counts as "no job".
-        jobId: e.jobId !== undefined && jobs.has(e.jobId) ? e.jobId : undefined,
-        jobName: e.jobId !== undefined ? jobs.get(e.jobId) : undefined,
-        note: e.note,
-        isMe: e._id === me._id,
-      }))
+        const ids = placesOf(e).filter((id) => places.has(id));
+        return {
+          _id: e._id,
+          name: e.name,
+          email: e.email,
+          role: e.role,
+          active: e.active,
+          signedIn: e.clerkId !== undefined,
+          homeLocationId: ids[0],
+          homeLocationName: ids[0] ? places.get(ids[0]) : undefined,
+          locationIds: ids,
+          locationNames: ids.map((id) => places.get(id)!),
+          status: e.status ?? ("working" as const),
+          // An archived job counts as "no job".
+          jobId:
+            e.jobId !== undefined && jobs.has(e.jobId) ? e.jobId : undefined,
+          jobName: e.jobId !== undefined ? jobs.get(e.jobId) : undefined,
+          note: e.note,
+          isMe: e._id === me._id,
+        };
+      })
       .sort(
         (a, b) =>
           Number(b.active) - Number(a.active) || a.name.localeCompare(b.name),
@@ -230,7 +253,8 @@ export const create = mutation({
     name: v.string(),
     email: v.string(),
     role,
-    homeLocationId: v.optional(v.id("locations")),
+    locationIds: v.optional(v.array(v.id("locations"))),
+    status: v.optional(staffStatus),
     jobId: v.optional(v.id("jobs")),
     note: v.optional(v.string()),
   },
@@ -240,7 +264,7 @@ export const create = mutation({
     const name = cleanName(args.name);
     const email = cleanEmail(args.email);
     await assertEmailFree(ctx, email);
-    const homeLocationId = await checkHomeLocation(ctx, args.homeLocationId);
+    const places = await checkPlaces(ctx, args.locationIds);
     const jobId = await checkJob(ctx, args.jobId);
     const note = cleanNote(args.note);
     return await ctx.db.insert("employees", {
@@ -248,21 +272,23 @@ export const create = mutation({
       email,
       role: args.role,
       active: true,
-      homeLocationId,
+      ...places,
+      status: args.status,
       jobId,
       note,
     });
   },
 });
 
-/** Edit name, email, role or home place (leave homeLocationId out for "not set"). */
+/** Edit name, email, role, places, status, job or note. */
 export const update = mutation({
   args: {
     id: v.id("employees"),
     name: v.string(),
     email: v.string(),
     role,
-    homeLocationId: v.optional(v.id("locations")),
+    locationIds: v.optional(v.array(v.id("locations"))),
+    status: v.optional(staffStatus),
     jobId: v.optional(v.id("jobs")),
     note: v.optional(v.string()),
   },
@@ -278,7 +304,7 @@ export const update = mutation({
     const name = cleanName(args.name);
     const email = cleanEmail(args.email);
     await assertEmailFree(ctx, email, employee._id);
-    const homeLocationId = await checkHomeLocation(ctx, args.homeLocationId);
+    const places = await checkPlaces(ctx, args.locationIds);
     const jobId = await checkJob(ctx, args.jobId);
     const note = cleanNote(args.note);
 
@@ -289,7 +315,8 @@ export const update = mutation({
       name,
       email,
       role: args.role,
-      homeLocationId,
+      ...places,
+      ...(args.status !== undefined ? { status: args.status } : {}),
       jobId,
       note,
       ...(emailChanged ? { clerkId: undefined } : {}),

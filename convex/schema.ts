@@ -1,5 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { staffStatus } from "./lib/staff";
 
 // Data model: see CLAUDE.md §5. All times are UTC milliseconds from the server.
 export default defineSchema({
@@ -16,7 +17,11 @@ export default defineSchema({
     active: v.boolean(),
     // Where they usually work (Gasthaus or Hotel). Used to group and filter staff; the place
     // of each shift comes from the sticker they tapped (shifts.locationId).
-    homeLocationId: v.optional(v.id("locations")),
+    homeLocationId: v.optional(v.id("locations")), // main place = first of locationIds
+    // Every place they work at (e.g. Gasthaus, Hotel, Office). Shown as tags.
+    locationIds: v.optional(v.array(v.id("locations"))),
+    // Working / on vacation / sick / day off / training. Missing = working.
+    status: v.optional(staffStatus),
     // Their usual job (Chef, Service, Reception…). Each planned shift can use another job.
     // Separate from `role`, which only decides what they can open in the app.
     jobId: v.optional(v.id("jobs")),

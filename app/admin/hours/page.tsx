@@ -196,26 +196,29 @@ export default function HoursPage() {
 
       <section
         aria-label="Filters"
-        className="flex flex-col gap-4 border-b border-border pb-6"
+        className="flex flex-col gap-3 border-b border-border pb-6"
       >
-        {places !== undefined && places.length > 1 && (
-          <PlaceFilter
-            label="Worked at"
-            places={places}
-            value={place}
-            onChange={setPlace}
-          />
-        )}
-        {today !== null && effective !== null && (
-          <DateRangeFilter
-            today={today}
-            value={effective}
-            onChange={setRange}
-          />
-        )}
-        <div className="flex flex-wrap items-end gap-4">
+        {/* All filters on one line (they wrap on small screens). */}
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          {places !== undefined && places.length > 1 && (
+            <PlaceFilter
+              label="Worked at"
+              places={places}
+              value={place}
+              onChange={setPlace}
+            />
+          )}
+          {today !== null && effective !== null && (
+            <DateRangeFilter
+              today={today}
+              value={effective}
+              onChange={setRange}
+            />
+          )}
           <div className="grid gap-1">
-            <Label htmlFor="employee-filter">Employee</Label>
+            <Label htmlFor="employee-filter" className="label-mono text-xs">
+              Employee
+            </Label>
             <Select
               items={employeeItems}
               value={employee}
@@ -225,7 +228,7 @@ export default function HoursPage() {
             >
               <SelectTrigger
                 id="employee-filter"
-                className="h-11 w-64 text-base"
+                className="h-11 w-56 text-base"
               >
                 <SelectValue />
               </SelectTrigger>
@@ -246,7 +249,7 @@ export default function HoursPage() {
               checked={showVoided}
               onChange={(e) => setShowVoided(e.target.checked)}
             />
-            Show voided entries{voidedCount > 0 ? ` (${voidedCount})` : ""}
+            Show voided{voidedCount > 0 ? ` (${voidedCount})` : ""}
           </label>
         </div>
         {!rangeOk && effective !== null && (
