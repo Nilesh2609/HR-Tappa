@@ -1,9 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { addDays, monthRange, weekDateKeys } from "@/lib/time";
 
 export type DateRange = { from: string; to: string }; // Berlin date keys "YYYY-MM-DD"
@@ -25,9 +31,13 @@ export function presetRanges(
   ];
 }
 
+const CUSTOM = "custom";
+
 /**
- * Quick-pick buttons, plus From / To dates behind "Custom dates" so the filters don't fill
- * a phone screen. Weeks run Monday–Sunday.
+ * "Period" dropdown (This week, Last week, This month, Last month, Custom dates), like the
+ * Employee picker. With "Custom dates", From / To appear right next to it. Renders its parts
+ * straight into the parent's row (`contents`), so all filters can sit on one line.
+ * Weeks run Monday–Sunday.
  */
 export function DateRangeFilter({
   today,
@@ -40,54 +50,54 @@ export function DateRangeFilter({
 }) {
   const presets = presetRanges(today);
   const [customOpen, setCustomOpen] = useState(false);
-  const isPreset = presets.some(
+  const match = presets.find(
     (p) => p.range.from === value.from && p.range.to === value.to,
   );
   // A range that isn't one of the quick ones always shows its dates, so it's never hidden.
-  const showDates = customOpen || !isPreset;
+  const showDates = customOpen || !match;
+  const selected = showDates ? CUSTOM : match!.label;
+  const items: Record<string, string> = Object.fromEntries([
+    ...presets.map((p) => [p.label, p.label]),
+    [CUSTOM, "Custom dates"],
+  ]);
 
   return (
-    <div className="flex flex-col gap-3">
-      <div
-        className="flex flex-wrap gap-2"
-        role="group"
-        aria-label="Date range"
-      >
-        {presets.map((p) => {
-          const selected =
-            !customOpen &&
-            p.range.from === value.from &&
-            p.range.to === value.to;
-          return (
-            <Button
-              key={p.label}
-              variant={selected ? "default" : "outline"}
-              aria-pressed={selected}
-              className="h-11 px-4 text-base"
-              onClick={() => {
-                setCustomOpen(false);
-                onChange(p.range);
-              }}
-            >
-              {p.label}
-            </Button>
-          );
-        })}
-        <Button
-          variant={showDates ? "default" : "outline"}
-          aria-pressed={showDates}
-          aria-expanded={showDates}
-          aria-controls="custom-dates"
-          className="h-11 px-4 text-base"
-          onClick={() => setCustomOpen(!showDates)}
+    <div className="contents">
+      <div className="grid gap-1">
+        <Label htmlFor="range-period" className="label-mono text-xs">
+          Period
+        </Label>
+        <Select
+          items={items}
+          value={selected}
+          onValueChange={(v) => {
+            if (v === CUSTOM) return setCustomOpen(true);
+            const p = presets.find((x) => x.label === v);
+            if (p) {
+              setCustomOpen(false);
+              onChange(p.range);
+            }
+          }}
         >
-          Custom dates
-        </Button>
+          <SelectTrigger id="range-period" className="h-11 w-44 text-base">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {presets.map((p) => (
+              <SelectItem key={p.label} value={p.label}>
+                {p.label}
+              </SelectItem>
+            ))}
+            <SelectItem value={CUSTOM}>Custom dates</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       {showDates && (
-        <div id="custom-dates" className="flex flex-wrap gap-3">
+        <>
           <div className="grid gap-1">
-            <Label htmlFor="range-from">From</Label>
+            <Label htmlFor="range-from" className="label-mono text-xs">
+              From
+            </Label>
             <Input
               id="range-from"
               type="date"
@@ -100,7 +110,9 @@ export function DateRangeFilter({
             />
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="range-to">To</Label>
+            <Label htmlFor="range-to" className="label-mono text-xs">
+              To
+            </Label>
             <Input
               id="range-to"
               type="date"
@@ -112,7 +124,7 @@ export function DateRangeFilter({
               }
             />
           </div>
-        </div>
+        </>
       )}
     </div>
   );

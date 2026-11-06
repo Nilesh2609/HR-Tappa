@@ -7,6 +7,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { requireAdmin, requirePlanner } from "./lib/auth";
+import { placesOf, staffStatus } from "./lib/staff";
 import {
   addDays,
   berlinDateKey,
@@ -82,6 +83,7 @@ export const week = query({
         fromElsewhere: v.boolean(), // usually works at another place
         jobId: v.optional(v.id("jobs")), // their usual job
         note: v.optional(v.string()), // private note (admins and managers only)
+        status: staffStatus, // working / on vacation / sick / day off / training
       }),
     ),
     // Every job (incl. archived ones still used by a plan this week), for names and grouping.
@@ -102,6 +104,7 @@ export const week = query({
         name: v.string(),
         homeLocationName: v.optional(v.string()),
         jobId: v.optional(v.id("jobs")),
+        status: staffStatus,
       }),
     ),
     elsewhere: v.array(
@@ -126,7 +129,7 @@ export const week = query({
     const people = employees
       .filter(
         (e) =>
-          (e.active && e.homeLocationId === args.locationId) ||
+          (e.active && placesOf(e).includes(args.locationId)) ||
           plannedHere.has(e._id),
       )
       .map((e) => ({
@@ -137,9 +140,10 @@ export const week = query({
           e.homeLocationId !== undefined
             ? places.get(e.homeLocationId)?.name
             : undefined,
-        fromElsewhere: e.homeLocationId !== args.locationId,
+        fromElsewhere: !placesOf(e).includes(args.locationId),
         jobId: e.jobId,
         note: e.note,
+        status: e.status ?? ("working" as const),
       }))
       // Managers first, then workers; people from another place at the end.
       .sort(
@@ -172,6 +176,7 @@ export const week = query({
               ? places.get(e.homeLocationId)?.name
               : undefined,
           jobId: e.jobId,
+          status: e.status ?? ("working" as const),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
       elsewhere: all

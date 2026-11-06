@@ -28,7 +28,7 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAYS_BACK = 20; // three weeks including today
 
-type Place = "Gasthaus" | "Hotel";
+type Place = "Gasthaus" | "Hotel" | "Office";
 type Pattern =
   "office" | "kitchen" | "lunch" | "evening" | "early" | "late" | "night";
 
@@ -76,11 +76,13 @@ const JOBS: { name: Job; place: Place }[] = [
 
 type Person = {
   name: string;
-  role: "manager" | "worker";
+  role: "admin" | "manager" | "worker";
   home: Place;
   job: Job;
   pattern: Pattern;
   active?: false;
+  also?: Place[]; // other places they work at (shown as extra tags)
+  status?: "vacation" | "sick" | "off" | "training"; // missing = working
 };
 
 const NOTES: Record<string, string> = {
@@ -93,18 +95,28 @@ const NOTES: Record<string, string> = {
 };
 
 // Gasthaus: Nilesh's real team list (2026-11-06), with made-up emails. Hotel: example staff.
+// Admins besides Nilesh: Maya and Katharina (Hotel + Office).
 const PEOPLE: Person[] = [
-  // Gasthaus
   {
-    name: "Sabine Krüger",
-    role: "manager",
-    home: "Gasthaus",
-    job: "Service",
+    name: "Maya",
+    role: "admin",
+    home: "Hotel",
+    also: ["Office"],
+    job: "Office",
     pattern: "office",
   },
   {
+    name: "Katharina",
+    role: "admin",
+    home: "Hotel",
+    also: ["Office", "Gasthaus"],
+    job: "Office",
+    pattern: "office",
+  },
+  // Gasthaus
+  {
     name: "Oliver",
-    role: "worker",
+    role: "manager", // Head Chef and the Gasthaus manager (Nilesh, 2026-11-06)
     home: "Gasthaus",
     job: "Head Chef",
     pattern: "kitchen",
@@ -143,6 +155,7 @@ const PEOPLE: Person[] = [
     home: "Gasthaus",
     job: "Dish Washing",
     pattern: "lunch",
+    status: "sick",
   },
   {
     name: "Martin",
@@ -157,6 +170,7 @@ const PEOPLE: Person[] = [
     home: "Gasthaus",
     job: "Service",
     pattern: "lunch",
+    status: "vacation",
   },
   {
     name: "Renn",
@@ -180,6 +194,7 @@ const PEOPLE: Person[] = [
     home: "Hotel",
     job: "Office",
     pattern: "office",
+    also: ["Office"],
   },
   // A manager who also works reception shifts.
   {
@@ -188,6 +203,7 @@ const PEOPLE: Person[] = [
     home: "Hotel",
     job: "Reception",
     pattern: "late",
+    also: ["Gasthaus"],
   },
   {
     name: "Marie Koch",
@@ -216,6 +232,7 @@ const PEOPLE: Person[] = [
     home: "Hotel",
     job: "Housekeeping",
     pattern: "early",
+    status: "training",
   },
   {
     name: "Aylin Öztürk",
@@ -230,6 +247,7 @@ const PEOPLE: Person[] = [
     home: "Hotel",
     job: "Hotel kitchen",
     pattern: "late",
+    also: ["Gasthaus"],
   },
   {
     name: "Noah Schäfer",
@@ -352,6 +370,7 @@ export const refresh = internalMutation({
     const places: Record<Place, Id<"locations">> = {
       Gasthaus: await placeNamed(ctx, "Gasthaus"),
       Hotel: await placeNamed(ctx, "Hotel"),
+      Office: await placeNamed(ctx, "Office"),
     };
     const existingJobs = (await ctx.db.query("jobs").collect()).filter(
       (j) => j.active,
@@ -381,7 +400,12 @@ export const refresh = internalMutation({
       await ctx.db.patch(e._id, {
         ...(e.role === "manager" ? { role: "admin" as const } : {}),
         ...(e.email === "nileshsuvarna4@gmail.com"
-          ? { homeLocationId: places.Gasthaus, jobId: job("Dish Washing") }
+          ? {
+              // Nilesh works everywhere: Gasthaus, Hotel and the office.
+              homeLocationId: places.Gasthaus,
+              locationIds: [places.Gasthaus, places.Hotel, places.Office],
+              jobId: job("Dish Washing"),
+            }
           : {}),
       });
     }
@@ -397,13 +421,15 @@ export const refresh = internalMutation({
           role: p.role,
           active: p.active ?? true,
           homeLocationId: places[p.home],
+          locationIds: [p.home, ...(p.also ?? [])].map((pl) => places[pl]),
+          status: p.status,
           jobId: job(p.job),
           note: NOTES[p.name],
         }),
       );
     }
     const id = (name: string) => ids.get(name)!;
-    const sabine = id("Sabine Krüger");
+    const oliver = id("Oliver"); // Gasthaus manager
     const thomas = id("Thomas Neumann");
 
     // 4. Shifts: each person works 5 days out of 7 (different days off), with a few minutes
@@ -459,7 +485,7 @@ export const refresh = internalMutation({
             originalClockIn: inMs,
             originalClockOut: outMs,
             clockOut: outMs + 45 * MINUTE,
-            editedBy: sabine,
+            editedBy: oliver,
             editedAt: outMs + 10 * HOUR,
             editReason: "Stayed for a private party, tapped out too early",
           });
@@ -472,7 +498,7 @@ export const refresh = internalMutation({
             clockIn: inMs + MINUTE,
             clockOut: inMs + 2 * MINUTE,
             voided: true,
-            editedBy: sabine,
+            editedBy: oliver,
             editedAt: inMs + 3 * HOUR,
             editReason: "Duplicate tap",
             originalClockIn: inMs + MINUTE,
@@ -534,6 +560,9 @@ export const refresh = internalMutation({
       for (const date of rotaDays) {
         const back = daysBetween(date, today); // 0 = today, negative = future
         if (mod(back + i, 7) < 2) continue; // days off
+        // Away (vacation, sick…): nothing planned from today on.
+        if (p.status !== undefined && p.status !== "training" && back <= 0)
+          continue;
         const felixHelps = p.name === "Felix Richter" && mod(back, 4) === 0;
         const hannahHelps = p.name === "Hannah Wolf" && mod(back, 5) === 0;
         await ctx.db.insert("plannedShifts", {
@@ -549,7 +578,7 @@ export const refresh = internalMutation({
             pattern.nextDay ? addDays(date, 1) : date,
             pattern.end,
           )!,
-          updatedBy: p.home === "Gasthaus" ? sabine : thomas,
+          updatedBy: p.home === "Gasthaus" ? oliver : thomas,
           updatedAt: now,
         });
         planned++;

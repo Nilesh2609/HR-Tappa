@@ -14,6 +14,7 @@ import {
   type QueryCtx,
 } from "./_generated/server";
 import { requireEmployee, requireAdmin } from "./lib/auth";
+import { placesOf } from "./lib/staff";
 
 /** Names of all places, for showing where a shift happened (a handful of rows). */
 async function placeNames(
@@ -212,7 +213,8 @@ export const openNow = query({
       clockIn: v.number(),
       locationId: v.optional(v.id("locations")), // where they tapped in
       locationName: v.optional(v.string()),
-      homeLocationName: v.optional(v.string()), // where they usually work
+      homeLocationName: v.optional(v.string()), // their main place
+      worksHere: v.boolean(), // false = helping out at a place they don't usually work at
     }),
   ),
   handler: async (ctx) => {
@@ -243,6 +245,8 @@ export const openNow = query({
             e.homeLocationId !== undefined
               ? places.get(e.homeLocationId)
               : undefined,
+          worksHere:
+            s.locationId === undefined || placesOf(e).includes(s.locationId),
         });
       }
     }

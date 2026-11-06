@@ -110,13 +110,11 @@ export default function AdminDashboard() {
                       <span className="flex flex-col">
                         <span className="text-lg font-medium">{s.name}</span>
                         {/* Helping out at another place than usual. */}
-                        {s.homeLocationName &&
-                          s.locationName &&
-                          s.homeLocationName !== s.locationName && (
-                            <span className="label-mono text-xs text-muted-foreground">
-                              Usually {s.homeLocationName}
-                            </span>
-                          )}
+                        {s.homeLocationName && !s.worksHere && (
+                          <span className="label-mono text-xs text-muted-foreground">
+                            Usually {s.homeLocationName}
+                          </span>
+                        )}
                       </span>
                       <span className="text-base tabular-nums">
                         <span className="label-mono text-xs text-muted-foreground">
