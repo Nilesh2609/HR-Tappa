@@ -35,6 +35,7 @@ export type EditableEmployee = {
   isMe: boolean;
   homeLocationId?: Id<"locations">;
   jobId?: Id<"jobs">;
+  note?: string;
 };
 
 const NO_JOB = "none";
@@ -110,6 +111,7 @@ function EmployeeForm({
   // Their usual job (Chef, Reception…). Separate from the role above, which is about access.
   const jobs = useQuery(api.jobs.list) ?? [];
   const [job, setJob] = useState<string>(employee?.jobId ?? NO_JOB);
+  const [note, setNote] = useState(employee?.note ?? "");
   const jobItems: Record<string, string> = { [NO_JOB]: "No job yet" };
   for (const j of jobs)
     jobItems[j._id] = j.locationName ? `${j.name} · ${j.locationName}` : j.name;
@@ -138,10 +140,11 @@ function EmployeeForm({
           role,
           homeLocationId,
           jobId,
+          note,
         });
         toast.success(`Saved ${name.trim()}`);
       } else {
-        await create({ name, email, role, homeLocationId, jobId });
+        await create({ name, email, role, homeLocationId, jobId, note });
         toast.success(`Added ${name.trim()}`);
       }
       onDone();
@@ -279,6 +282,8 @@ function EmployeeForm({
         </div>
       )}
 
+      <NoteField value={note} onChange={setNote} />
+
       {error && (
         <p role="alert" className="text-sm font-medium text-destructive">
           {error}
@@ -299,5 +304,35 @@ function EmployeeForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/** Private note about a person (admins and managers only). Shared with the Schedule. */
+export function NoteField({
+  value,
+  onChange,
+  id = "employee-note",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  id?: string;
+}) {
+  return (
+    <div className="grid gap-2">
+      <Label htmlFor={id}>Note (optional)</Label>
+      <textarea
+        id={id}
+        rows={3}
+        maxLength={500}
+        className="min-h-24 w-full border border-input bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+        placeholder="e.g. No late shifts on Fridays. Can also work in the Hotel kitchen."
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <p className="text-sm text-muted-foreground">
+        Only admins and managers see this, never the person themselves. Keep it
+        to work facts.
+      </p>
+    </div>
   );
 }

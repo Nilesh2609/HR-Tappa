@@ -52,6 +52,7 @@ type Row = EditableEmployee & {
   signedIn: boolean;
   homeLocationName?: string;
   jobName?: string;
+  note?: string;
 };
 
 const GROUPS = [
@@ -195,20 +196,21 @@ export default function EmployeesPage() {
                       {rows.length}
                     </span>
                   </h2>
-                  <Table>
+                  {/* Fixed column widths, so the Admins, Managers and Workers tables line up. */}
+                  <Table className="table-fixed">
                     <TableHeader>
                       <TableRow>
                         <TableHead>Name</TableHead>
-                        <TableHead className="hidden lg:table-cell">
+                        <TableHead className="hidden w-[30%] lg:table-cell">
                           Email
                         </TableHead>
-                        <TableHead className="hidden sm:table-cell">
+                        <TableHead className="hidden w-36 sm:table-cell">
                           Works at
                         </TableHead>
-                        <TableHead className="hidden sm:table-cell">
+                        <TableHead className="hidden w-44 sm:table-cell">
                           Status
                         </TableHead>
-                        <TableHead className="text-right">
+                        <TableHead className="w-32 text-right sm:w-60">
                           <span className="sr-only">Actions</span>
                         </TableHead>
                       </TableRow>
@@ -232,6 +234,14 @@ export default function EmployeesPage() {
                               <div className="label-mono text-xs">
                                 {e.jobName}
                               </div>
+                            )}
+                            {e.note && (
+                              <p className="mt-1 line-clamp-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
+                                <span className="label-mono text-xs text-foreground">
+                                  Note:
+                                </span>{" "}
+                                {e.note}
+                              </p>
                             )}
                             <div className="text-sm [overflow-wrap:anywhere] text-muted-foreground lg:hidden">
                               {e.email}

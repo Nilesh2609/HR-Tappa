@@ -20,6 +20,9 @@ export default defineSchema({
     // Their usual job (Chef, Service, Reception…). Each planned shift can use another job.
     // Separate from `role`, which only decides what they can open in the app.
     jobId: v.optional(v.id("jobs")),
+    // Private note for admins and managers (e.g. "No late shifts on Fridays"). Workers never
+    // see it: `employees.me` doesn't return it.
+    note: v.optional(v.string()),
   })
     .index("by_email", ["email"])
     .index("by_clerkId", ["clerkId"]),
