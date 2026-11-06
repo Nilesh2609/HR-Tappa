@@ -15,18 +15,18 @@ import { cn } from "@/lib/utils";
 // from 1024px a fixed left sidebar with the menu and the content using the rest of the
 // width. Smaller screens keep the brand bar with boxed tabs on top.
 // The current page is a solid maroon block (fill + bold + aria-current), not just colour.
-// Admins (the owner) see everything; managers only plan the rota for now.
+// Admins (the owner) see everything; managers only plan the schedule for now.
 type NavLink = { href: string; label: string };
 const ADMIN_LINKS: NavLink[] = [
   { href: "/admin", label: "Dashboard" },
-  { href: "/rota", label: "Rota" },
+  { href: "/schedule", label: "Schedule" },
   { href: "/admin/hours", label: "Hours" },
   { href: "/admin/employees", label: "Staff" },
 ];
 const ADMIN_SETUP: NavLink[] = [
   { href: "/admin/sticker", label: "Sticker links" },
 ];
-const MANAGER_LINKS: NavLink[] = [{ href: "/rota", label: "Rota" }];
+const MANAGER_LINKS: NavLink[] = [{ href: "/schedule", label: "Schedule" }];
 
 const ROLE_LABEL = { admin: "Admin", manager: "Manager", worker: "Worker" };
 
@@ -38,10 +38,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // In the demo "Manager" view the admin sees exactly the manager's menu.
   const asManager =
     me?.role === "manager" ||
-    (demo === true && demoView === "manager" && pathname === "/rota");
+    (demo === true && demoView === "manager" && pathname === "/schedule");
   const links = asManager ? MANAGER_LINKS : ADMIN_LINKS;
   const setup = asManager ? [] : ADMIN_SETUP;
-  const home = asManager ? "/rota" : "/admin";
+  const home = asManager ? "/schedule" : "/admin";
   // Using the admin menu means leaving the demo "Manager" view.
   const onNavigate = () => !asManager && setDemoView("admin");
 

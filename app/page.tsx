@@ -22,12 +22,12 @@ export default function Home() {
     linkMe()
       .then((result) => {
         if (result.status === "ok") {
-          // Admin (owner) → dashboard, manager → rota, worker → own hours.
+          // Admin (owner) → dashboard, manager → schedule, worker → own hours.
           router.replace(
             result.role === "admin"
               ? "/admin"
               : result.role === "manager"
-                ? "/rota"
+                ? "/schedule"
                 : "/me",
           );
         } else if (result.status === "deactivated") {

@@ -98,7 +98,7 @@ export const week = query({
     if (!isDateKey(args.weekStart)) throw new ConvexError("Pick a valid week");
     const days = weekDateKeys(args.weekStart);
     if (days[0] !== args.weekStart)
-      throw new ConvexError("A rota week starts on Monday");
+      throw new ConvexError("A schedule week starts on Monday");
 
     const places = new Map(
       (await ctx.db.query("locations").collect()).map((l) => [l._id, l]),
