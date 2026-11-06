@@ -27,7 +27,7 @@ type OpenShift = FunctionReturnType<typeof api.shifts.openNow>[number];
 /** Same rule as the tap and My hours: open longer than this = forgot to clock out (rule 9). */
 const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 
-// Admin dashboard: who's in now, open shifts that need attention and today's rota. Updates live.
+// Admin dashboard: who's in now, open shifts that need attention and today's schedule. Updates live.
 // Desktop-first: stats strip across the top, work on the left, today's plan on the right.
 export default function AdminDashboard() {
   const open = useQuery(api.shifts.openNow);
@@ -158,10 +158,10 @@ export default function AdminDashboard() {
               See hours
             </Link>
             <Link
-              href="/rota"
+              href="/schedule"
               className="inline-flex h-11 items-center bg-primary px-4 text-base font-medium text-primary-foreground hover:bg-primary/80"
             >
-              Plan the rota
+              Plan the schedule
             </Link>
           </>
         }
@@ -245,12 +245,12 @@ export default function AdminDashboard() {
               id="rota-heading"
               className="flex items-baseline justify-between gap-3 border-b border-foreground pb-2 text-xl font-bold"
             >
-              Today&apos;s rota
+              Today&apos;s schedule
               <Link
-                href="/rota"
+                href="/schedule"
                 className="label-mono inline-flex h-11 items-center text-sm font-normal underline underline-offset-4 hover:text-brand"
               >
-                Open rota
+                Open schedule
               </Link>
             </h2>
             {planned === undefined ? null : planned.length === 0 ? (

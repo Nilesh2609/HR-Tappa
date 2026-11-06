@@ -48,8 +48,8 @@ const ROLE_LABELS: Record<Role, string> = {
 // What each role can do, shown under the picker.
 const ROLE_HELP: Record<Role, string> = {
   worker: "Clocks in and out, sees their own hours.",
-  manager: "Plans the rota for both places.",
-  admin: "Sees and changes everything: staff, hours, stickers, rota.",
+  manager: "Plans the schedule for both places.",
+  admin: "Sees and changes everything: staff, hours, stickers, schedule.",
 };
 
 /** Add a new employee (employee = null) or edit an existing one. */

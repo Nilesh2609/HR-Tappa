@@ -25,7 +25,7 @@ export function PlaceFilter({
   value: PlaceChoice;
   onChange: (value: PlaceChoice) => void;
   label?: string;
-  allowAll?: boolean; // false = always one place (the rota): tapping the chosen one keeps it
+  allowAll?: boolean; // false = always one place (the schedule): tapping the chosen one keeps it
 }) {
   const labelId = useId();
   const options = places.map((p) => ({

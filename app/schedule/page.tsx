@@ -35,9 +35,9 @@ const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
 const timeRange = (p: { start: number; end: number }) =>
   `${formatTime(p.start)}–${formatTime(p.end)}`;
 
-// The rota: plan who works when, one week and one place at a time. Laptop: a grid of people
+// The schedule: plan who works when, one week and one place at a time. Laptop: a grid of people
 // × days using the full width (person column pinned when it scrolls). Phone: one list per day.
-export default function RotaPage() {
+export default function SchedulePage() {
   const now = useNow();
   const me = useQuery(api.employees.me);
   const places = useQuery(api.locations.names);
@@ -69,7 +69,7 @@ export default function RotaPage() {
   if (places.length === 0) {
     return (
       <AdminPage>
-        <PageHeader title="Rota" />
+        <PageHeader title="Schedule" />
         <p className="text-lg">
           No places yet. An admin adds them under Setup → Sticker links.
         </p>
@@ -96,7 +96,7 @@ export default function RotaPage() {
   return (
     <AdminPage>
       <PageHeader
-        title="Rota"
+        title="Schedule"
         description={
           <>
             <span className="label-mono text-sm">

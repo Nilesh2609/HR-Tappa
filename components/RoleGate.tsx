@@ -8,7 +8,7 @@ import { api } from "@/convex/_generated/api";
 // Client-side guard for pages meant for one role. This is for a smooth UI only:
 // the real protection is requireEmployee / requirePlanner / requireAdmin in each Convex function.
 //
-// role: "admin" = owner pages, "planner" = rota (managers and admins), "employee" = anyone.
+// role: "admin" = owner pages, "planner" = schedule (managers and admins), "employee" = anyone.
 //
 // If the signed-in person isn't linked to an employee yet (first sign-in that started on
 // a deep link, not on "/"), it links them here, so they stay on the page they asked for.
@@ -62,7 +62,7 @@ export function RoleGate({
       !me.active
         ? "/not-registered?reason=deactivated"
         : me.role === "manager"
-          ? "/rota"
+          ? "/schedule"
           : "/me",
     );
   }, [authLoading, isAuthenticated, me, allowed, linkMe, router]);

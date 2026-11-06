@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 const TABS: { view: DemoView; label: string; href: string }[] = [
   { view: "admin", label: "Admin", href: "/admin" },
-  { view: "manager", label: "Manager", href: "/rota" },
+  { view: "manager", label: "Manager", href: "/schedule" },
   { view: "worker", label: "Workers", href: "/demo/worker" },
 ];
 
@@ -21,7 +21,7 @@ export function DemoBar() {
   const enabled = useQuery(api.demo.enabled);
   const stored = useDemoView();
   const pathname = usePathname();
-  // Admin pages are always the admin view; /rota is shared, so it follows the chosen tab.
+  // Admin pages are always the admin view; /schedule is shared, so it follows the chosen tab.
   const view: DemoView = pathname.startsWith("/demo/worker")
     ? "worker"
     : pathname.startsWith("/admin")
