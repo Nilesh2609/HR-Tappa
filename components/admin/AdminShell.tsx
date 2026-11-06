@@ -123,7 +123,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </SignOutButton>
             </BrandBar>
             <nav aria-label="Main" className="border-b border-foreground">
-              <ul className="flex w-full overflow-x-auto px-4 py-3">
+              <ul className="flex w-full overflow-x-auto px-4 py-3 sm:px-6">
                 {/* Main pages only, so 4 tabs fit a 360px phone; Sticker links is on the dashboard. */}
                 {links.map((l) => {
                   const current = pathname === l.href;
