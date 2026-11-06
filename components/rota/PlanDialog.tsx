@@ -37,6 +37,7 @@ export type PlanPerson = {
   _id: Id<"employees">;
   name: string;
   jobId?: Id<"jobs">; // their usual job
+  note?: string; // private note, shown while planning (e.g. "No late shifts on Fridays")
 };
 export type PlanJob = { _id: Id<"jobs">; name: string };
 const NO_JOB = "none";
@@ -227,6 +228,13 @@ function PlanForm({
           </SelectContent>
         </Select>
       </div>
+
+      {people.find((p) => p._id === employeeId)?.note && (
+        <p className="-mt-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
+          <span className="label-mono text-xs text-foreground">Note:</span>{" "}
+          {people.find((p) => p._id === employeeId)?.note}
+        </p>
+      )}
 
       {jobs.length > 0 && (
         <div className="grid gap-2">

@@ -81,6 +81,7 @@ export const week = query({
         homeLocationName: v.optional(v.string()),
         fromElsewhere: v.boolean(), // usually works at another place
         jobId: v.optional(v.id("jobs")), // their usual job
+        note: v.optional(v.string()), // private note (admins and managers only)
       }),
     ),
     // Every job (incl. archived ones still used by a plan this week), for names and grouping.
@@ -138,6 +139,7 @@ export const week = query({
             : undefined,
         fromElsewhere: e.homeLocationId !== args.locationId,
         jobId: e.jobId,
+        note: e.note,
       }))
       // Managers first, then workers; people from another place at the end.
       .sort(

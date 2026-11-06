@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { PlaceFilter } from "@/components/admin/PlaceFilter";
 import { PlanDialog, type PlanDialogMode } from "@/components/rota/PlanDialog";
+import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import {
   addDays,
   berlinDateKey,
@@ -44,6 +45,7 @@ export default function SchedulePage() {
   const [weekStart, setWeekStart] = useState<string | null>(null); // null = this week
   const [placeChoice, setPlaceChoice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<PlanDialogMode | null>(null);
+  const [notePerson, setNotePerson] = useState<NotePerson | null>(null);
 
   const today = now !== null ? berlinDateKey(now) : null;
   const thisWeek = today !== null ? weekDateKeys(today)[0] : null;
@@ -336,9 +338,27 @@ export default function SchedulePage() {
                           scope="row"
                           className="sticky left-0 z-10 bg-background p-2 text-left font-normal"
                         >
-                          <span className="block text-base font-medium">
+                          {/* Tap the name to read or write the private note about this person. */}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNotePerson({
+                                _id: person._id,
+                                name: person.name,
+                                details: [
+                                  jobName(person.jobId),
+                                  person.homeLocationName,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · "),
+                                note: person.note,
+                              })
+                            }
+                            aria-label={`${person.name}: ${person.note ? "read or change the note" : "add a note"}`}
+                            className="block text-left text-base font-medium underline-offset-4 hover:underline focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                          >
                             {person.name}
-                          </span>
+                          </button>
                           {/* Grouped by job already; show the app role only for managers/admins. */}
                           <span className="label-mono text-xs text-muted-foreground">
                             {[
@@ -354,6 +374,17 @@ export default function SchedulePage() {
                               .filter(Boolean)
                               .join(" · ")}
                           </span>
+                          {person.note && (
+                            <span
+                              className="mt-1 line-clamp-2 border-l-2 border-foreground pl-2 text-xs text-muted-foreground"
+                              title={person.note}
+                            >
+                              <span className="label-mono text-foreground">
+                                Note:
+                              </span>{" "}
+                              {person.note}
+                            </span>
+                          )}
                         </th>
                         {days.map((d) => {
                           const cell = mine.filter((p) => p.date === d);
@@ -448,10 +479,12 @@ export default function SchedulePage() {
               ? `${p.name} (${p.homeLocationName})`
               : p.name,
           jobId: p.jobId,
+          note: people.find((x) => x._id === p._id)?.note,
         }))}
         jobs={jobs.filter((j) => j.active)}
         onClose={() => setDialog(null)}
       />
+      <NoteDialog person={notePerson} onClose={() => setNotePerson(null)} />
     </AdminPage>
   );
 }

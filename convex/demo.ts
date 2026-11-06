@@ -83,6 +83,15 @@ type Person = {
   active?: false;
 };
 
+const NOTES: Record<string, string> = {
+  Oliver: "Orders fish and vegetables on Tuesdays. Plan him in early that day.",
+  Mandala: "Prefers evening shifts. No shifts on Sunday mornings.",
+  Noha: "Learning on the grill. Pair with Oliver or Stefan.",
+  "Felix Richter": "Can also cook in the Gasthaus kitchen.",
+  "Hannah Wolf": "Can help in the Hotel kitchen at breakfast.",
+  "Katrin Vogel": "Covers Reception when someone is ill.",
+};
+
 // Gasthaus: Nilesh's real team list (2026-11-06), with made-up emails. Hotel: example staff.
 const PEOPLE: Person[] = [
   // Gasthaus
@@ -389,6 +398,7 @@ export const refresh = internalMutation({
           active: p.active ?? true,
           homeLocationId: places[p.home],
           jobId: job(p.job),
+          note: NOTES[p.name],
         }),
       );
     }

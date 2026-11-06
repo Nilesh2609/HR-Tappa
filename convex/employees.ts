@@ -6,7 +6,7 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { getCurrentEmployee, requireAdmin } from "./lib/auth";
+import { getCurrentEmployee, requireAdmin, requirePlanner } from "./lib/auth";
 
 const role = v.union(
   v.literal("admin"),
@@ -126,6 +126,30 @@ async function checkHomeLocation(
   return place._id;
 }
 
+/** Trimmed note, or undefined when empty. */
+function cleanNote(note: string | undefined): string | undefined {
+  const trimmed = note?.trim() ?? "";
+  if (trimmed.length > 500)
+    throw new ConvexError("Keep the note under 500 characters");
+  return trimmed === "" ? undefined : trimmed;
+}
+
+/**
+ * Change only the private note. Managers can do this from the Schedule (they don't see the
+ * Staff page); admins also edit it in the Staff dialog.
+ */
+export const setNote = mutation({
+  args: { id: v.id("employees"), note: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    const employee = await ctx.db.get(args.id);
+    if (employee === null) throw new ConvexError("Employee not found");
+    await ctx.db.patch(employee._id, { note: cleanNote(args.note) });
+    return null;
+  },
+});
+
 /** The usual job must be an active job (or left empty). */
 async function checkJob(
   ctx: MutationCtx,
@@ -154,6 +178,7 @@ export const list = query({
       homeLocationName: v.optional(v.string()),
       jobId: v.optional(v.id("jobs")),
       jobName: v.optional(v.string()),
+      note: v.optional(v.string()),
     }),
   ),
   handler: async (ctx) => {
@@ -189,6 +214,7 @@ export const list = query({
         // An archived job counts as "no job".
         jobId: e.jobId !== undefined && jobs.has(e.jobId) ? e.jobId : undefined,
         jobName: e.jobId !== undefined ? jobs.get(e.jobId) : undefined,
+        note: e.note,
         isMe: e._id === me._id,
       }))
       .sort(
@@ -206,6 +232,7 @@ export const create = mutation({
     role,
     homeLocationId: v.optional(v.id("locations")),
     jobId: v.optional(v.id("jobs")),
+    note: v.optional(v.string()),
   },
   returns: v.id("employees"),
   handler: async (ctx, args) => {
@@ -215,6 +242,7 @@ export const create = mutation({
     await assertEmailFree(ctx, email);
     const homeLocationId = await checkHomeLocation(ctx, args.homeLocationId);
     const jobId = await checkJob(ctx, args.jobId);
+    const note = cleanNote(args.note);
     return await ctx.db.insert("employees", {
       name,
       email,
@@ -222,6 +250,7 @@ export const create = mutation({
       active: true,
       homeLocationId,
       jobId,
+      note,
     });
   },
 });
@@ -235,6 +264,7 @@ export const update = mutation({
     role,
     homeLocationId: v.optional(v.id("locations")),
     jobId: v.optional(v.id("jobs")),
+    note: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -250,6 +280,7 @@ export const update = mutation({
     await assertEmailFree(ctx, email, employee._id);
     const homeLocationId = await checkHomeLocation(ctx, args.homeLocationId);
     const jobId = await checkJob(ctx, args.jobId);
+    const note = cleanNote(args.note);
 
     // New email = new identity: unlink the old Clerk account, so the next sign-in
     // must use the new address. Patching a field to undefined removes it.
@@ -260,6 +291,7 @@ export const update = mutation({
       role: args.role,
       homeLocationId,
       jobId,
+      note,
       ...(emailChanged ? { clerkId: undefined } : {}),
     });
     return null;
