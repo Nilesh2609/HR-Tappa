@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { ClerkLoaded, ClerkLoading, SignIn } from "@clerk/nextjs";
 import { BrandBar } from "@/components/BrandBar";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 // Clerk's sign-in form. The [[...sign-in]] folder lets Clerk use sub-steps like /sign-in/factor-one.
 // After sign-in, Clerk sends the user back to ?redirect_url (e.g. the /tap link), otherwise to "/".

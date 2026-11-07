@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { BrandBar } from "@/components/BrandBar";
 import { SignOutLink } from "@/components/SignOutLink";
+
+export const metadata: Metadata = { title: "Not registered" };
 
 // Public page. "/" sends people here when their email isn't on the employee list,
 // or with ?reason=deactivated when their account was switched off.

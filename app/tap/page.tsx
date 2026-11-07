@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { RoleGate } from "@/components/RoleGate";
 import { TapScreen } from "@/components/TapScreen";
+
+export const metadata: Metadata = { title: "Clock in or out" };
 
 // The NFC sticker opens https://<domain>/tap?t=<tagToken> (CLAUDE.md §3).
 // proxy.ts makes signed-out visitors sign in first and returns them here with the same ?t=.
