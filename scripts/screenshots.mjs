@@ -254,7 +254,6 @@ function deployFunctions(backend) {
       "disable",
       "--typecheck",
       "disable",
-      "--yes",
     ],
     { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CONVEX_DEPLOY_KEY: "" } },
   );
@@ -315,7 +314,8 @@ async function startNext(backendUrl) {
       },
     },
   );
-  const url = `http://127.0.0.1:${NEXT_PORT}`;
+  // "localhost", not 127.0.0.1: next dev only serves its dev scripts to localhost by default.
+  const url = `http://localhost:${NEXT_PORT}`;
   await waitFor(`${url}/not-registered`, "next dev", 180_000, (r) => r.status < 500);
   log(`app at ${url}`);
   return url;
