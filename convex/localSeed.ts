@@ -97,12 +97,21 @@ function roundToQuarter(ms: number) {
 }
 
 export const seed = internalMutation({
-  args: {},
+  args: {
+    // Optional extra state for one screenshot: the signed-in worker (Sabrina) already has an
+    // open shift at this place, started this many minutes ago (tap "other place" / double tap).
+    workerOpenAt: v.optional(
+      v.object({
+        place: v.union(v.literal("Gasthaus"), v.literal("Hotel")),
+        minutesAgo: v.number(),
+      }),
+    ),
+  },
   returns: v.object({
     tokens: v.object({ Gasthaus: v.string(), Hotel: v.string() }),
     emails: v.object({ admin: v.string(), manager: v.string(), worker: v.string() }),
   }),
-  handler: async (ctx) => {
+  handler: async (ctx, args) => {
     const url = process.env.CONVEX_CLOUD_URL ?? "";
     const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url);
     if (!isLocal || !process.env.LOCAL_AUTH_JWKS) {
@@ -250,6 +259,13 @@ export const seed = internalMutation({
       await work(key, place, start + jitter(`${key}now`));
     }
 
+    // Heads-up: Stefan has been in at the Gasthaus for 9h 40m (live warning from 9h 30m).
+    {
+      const start = now - (9 * 60 + 40) * MINUTE;
+      await plan("manager", "Gasthaus", roundToQuarter(start), roundToQuarter(start) + 10 * HOUR);
+      await work("manager", "Gasthaus", start);
+    }
+
     // Forgotten clock-out: Dev tapped in ~20 hours ago and never tapped out (> 12h = flagged).
     {
       const start = roundToQuarter(now - 20 * HOUR);
@@ -273,7 +289,14 @@ export const seed = internalMutation({
       await plan("angie", "Hotel", start, start + 7 * HOUR);
     }
 
-    // Later today: Sabrina at reception.
+    // Later today: Sabrina at reception (or, for one screenshot, already clocked in).
+    if (args.workerOpenAt) {
+      await work(
+        "sabrina",
+        args.workerOpenAt.place,
+        now - args.workerOpenAt.minutesAgo * MINUTE,
+      );
+    }
     {
       const start = roundToQuarter(now + 2 * HOUR);
       await plan("sabrina", "Hotel", start, start + 8 * HOUR);

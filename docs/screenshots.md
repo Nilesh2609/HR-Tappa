@@ -20,12 +20,25 @@ few minutes; later runs are faster.
 | `--routes` | `--routes /admin,/schedule` | Only these pages (path without `?…`) |
 | `--viewports` | `--viewports phone` | `phone`, `laptop` or both (default) |
 | `--config` | `--config shots.json` | Your own list: `[{"role":"admin","path":"/admin/hours","name":"hours"}]`. `{token:Hotel}` in a path becomes that sticker's token; `"reseed": true` resets the data first (for pages that change data, like `/tap`) |
+| Config: `seed` | `"seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 95}}` | Resets the data with extra state first (here: Sabrina already clocked in at the Hotel) |
+| Config: `steps` | `[{"click": "button:has-text('Add person')"}, {"waitFor": "role=dialog"}]` | Small Playwright steps before the shot: `click`, `fill` + `value`, `check`, `waitFor`, `scrollTo`, `press`, `wait` (ms) |
+| Config: `fullPage`, `viewports`, `email` | `"fullPage": false` | Only the visible window (for dialogs); only some viewports; sign in with another email. Role `stranger` = signed in with an email that isn't on the staff list |
 | `--keep-running` | | Leave the app running afterwards (http://localhost:3123) to click around; Ctrl+C stops it |
 | `--port`, `--backend-port` | | Change ports (defaults 3123 and 3218/3219) |
 
 The default list: `/admin`, `/admin/hours`, `/admin/employees`, `/admin/sticker`, `/schedule`,
 `/me` (admin); `/schedule`, `/me` (manager); `/me`, `/tap?t=…` (worker; the tap clocks Sabrina
 in at the Hotel); `/sign-in`, `/not-registered` (signed out).
+
+## Dialogs and special states
+
+`scripts/screenshot-states.json` captures the dialogs and states a page visit alone doesn't show
+(Not coming today, export check, Remove, Add person, plan dialog and Who list, status list,
+replace sticker link, tap at the other place, double tap, not registered with an email):
+
+```bash
+npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.json
+```
 
 ## What it does (all on this machine)
 
@@ -49,7 +62,7 @@ Times are relative to the moment you run it, so the dashboard always shows the s
   Quina, Renn, Sabrina (the worker you're signed in as) and Angie (all `@example.com`).
 - Planned shifts from last Monday to the end of next week; worked shifts on every planned day
   before today, one edited ("Forgot to clock out") and one manual ("Phone battery dead").
-- Today: Leon, Quina (Gasthaus) and Renn (Hotel) **in now**; Dev's **forgotten clock-out**
+- Today: Leon, Quina (Gasthaus) and Renn (Hotel) **in now**; Stefan in for 9h 40m (**heads-up**, almost 10 hours); Dev's **forgotten clock-out**
   (open ~20h); Noha **over 10 hours** yesterday (needs check); Mandala **planned but not
   clocked in**; Angie **Sick** and planned; Sabrina planned later today.
 

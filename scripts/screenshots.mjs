@@ -279,12 +279,12 @@ function deployFunctions(backend) {
   );
 }
 
-async function runSeed(backend) {
+async function runSeed(backend, args = {}) {
   const { ConvexHttpClient } = await import("convex/browser");
   const client = new ConvexHttpClient(backend.url);
   client.setAdminAuth(backend.adminKey);
   // Internal mutation: callable here only because we hold the local backend's admin key.
-  return await client.mutation("localSeed:seed", {});
+  return await client.mutation("localSeed:seed", args);
 }
 
 function makeKeys() {
@@ -386,6 +386,28 @@ async function settle(page) {
   await sleep(700);
 }
 
+/**
+ * One small Playwright step from a config entry (to open a dialog, press a button …).
+ * Selectors are Playwright selectors, e.g. "role=button[name='Not coming today']" or "text=Undo".
+ *   {"click": sel, "nth": 0} | {"fill": sel, "value": "…"} | {"check": sel}
+ *   {"waitFor": sel} | {"wait": ms} | {"press": "Escape"} | {"scrollTo": sel}
+ */
+async function runStep(page, step) {
+  const loc = (sel) => {
+    const l = page.locator(sel);
+    return step.nth === undefined ? l.first() : l.nth(step.nth);
+  };
+  if (step.click) await loc(step.click).click({ timeout: 15_000 });
+  else if (step.fill) await loc(step.fill).fill(step.value ?? "", { timeout: 15_000 });
+  else if (step.check) await loc(step.check).check({ timeout: 15_000 });
+  else if (step.waitFor) await loc(step.waitFor).waitFor({ timeout: 20_000 });
+  else if (step.scrollTo) await loc(step.scrollTo).scrollIntoViewIfNeeded({ timeout: 15_000 });
+  else if (step.press) await page.keyboard.press(step.press);
+  else if (step.wait) await sleep(step.wait);
+  else throw new Error(`Unknown step ${JSON.stringify(step)}`);
+  await sleep(step.wait && Object.keys(step).length === 1 ? 0 : 400);
+}
+
 function fileName(shot, viewport) {
   const slug =
     shot.name ??
@@ -413,8 +435,9 @@ async function main() {
 
   for (const shot of shots) {
     for (const vpName of viewports) {
+      if (shot.viewports && !shot.viewports.includes(vpName)) continue;
       const vp = VIEWPORTS[vpName];
-      if (shot.reseed) seed = await runSeed(backend);
+      if (shot.reseed || shot.seed) seed = await runSeed(backend, shot.seed ?? {});
       const context = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
         deviceScaleFactor: 2,
@@ -424,12 +447,18 @@ async function main() {
         timezoneId: "Europe/Berlin",
       });
       if (shot.role !== "public") {
-        const email = seed.emails[shot.role];
+        // role "stranger" = signed in with an email that isn't on the staff list.
+        const email =
+          shot.email ?? (shot.role === "stranger" ? "new.person@example.com" : seed.emails[shot.role]);
         if (!email) throw new Error(`Unknown role ${shot.role}`);
-        const token = keys.tokenFor(email, names[shot.role]);
+        const token = keys.tokenFor(email, names[shot.role] ?? "New Person");
         await context.addInitScript((t) => {
           window.localStorage.setItem("hr-tappa-local-token", t);
         }, token);
+        // Server pages (e.g. /not-registered) read the same token from a cookie.
+        await context.addCookies([
+          { name: "hr-tappa-local-token", value: token, url: appUrl },
+        ]);
       }
       const page = await context.newPage();
       const errors = [];
@@ -437,11 +466,16 @@ async function main() {
       const route = shot.path.replace(/\{token:(\w+)\}/g, (_, place) => seed.tokens[place]);
       await page.goto(appUrl + route, { waitUntil: "load", timeout: 180_000 });
       await settle(page);
+      try {
+        for (const step of shot.steps ?? []) await runStep(page, step);
+      } catch (e) {
+        problems.push(`${shot.role} ${route} ${vpName}: step failed: ${e.message.split("\n")[0]}`);
+      }
       const file = path.join(out, fileName(shot, vpName));
       // Grow the window to the page's full height instead of `fullPage`, so fixed parts
       // (the laptop sidebar) reach the bottom of the picture like on a real screen.
       const fullHeight = await page.evaluate(() => document.documentElement.scrollHeight);
-      if (fullHeight > vp.height) {
+      if (shot.fullPage !== false && fullHeight > vp.height) {
         await page.setViewportSize({ width: vp.width, height: fullHeight });
         await sleep(400);
       }
