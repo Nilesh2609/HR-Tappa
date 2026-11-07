@@ -95,7 +95,6 @@ const NOTES: Record<string, string> = {
   Oliver: "Orders fish and vegetables on Tuesdays. Plan him in early that day.",
   Mandala: "Prefers evening shifts. No shifts on Sunday mornings.",
   Noha: "Learning on the grill. Pair with Oliver or Stefan.",
-  "Hannah Wolf": "Can help in the Hotel kitchen at breakfast.",
   Katharina: "Owner.",
 };
 
@@ -186,14 +185,6 @@ const PEOPLE: Person[] = [
     job: "Service",
     pattern: "evening",
   },
-  {
-    name: "Jana Lange",
-    role: "worker",
-    home: "Gasthaus",
-    job: "Service",
-    pattern: "lunch",
-    active: false,
-  },
   // Hotel
   // Hotel managers who also work in the Office.
   {
@@ -210,66 +201,9 @@ const PEOPLE: Person[] = [
     also: ["Office"],
     pattern: "late",
   },
-  {
-    name: "Marie Koch",
-    role: "worker",
-    home: "Hotel",
-    job: "Reception",
-    pattern: "early",
-  },
-  {
-    name: "Ivan Petrov",
-    role: "worker",
-    home: "Hotel",
-    job: "Reception",
-    pattern: "night",
-  },
-  {
-    name: "Hannah Wolf",
-    role: "worker",
-    home: "Hotel",
-    job: "Housekeeping",
-    pattern: "early",
-  },
-  {
-    name: "Lea Klein",
-    role: "worker",
-    home: "Hotel",
-    job: "Housekeeping",
-    pattern: "early",
-    status: "training",
-  },
-  {
-    name: "Aylin Öztürk",
-    role: "worker",
-    home: "Hotel",
-    job: "Housekeeping",
-    pattern: "early",
-  },
-  {
-    name: "Noah Schäfer",
-    role: "worker",
-    home: "Hotel",
-    job: "Hotel kitchen",
-    pattern: "early",
-  },
-  {
-    name: "Clara Jung",
-    role: "worker",
-    home: "Hotel",
-    job: "Breakfast service",
-    pattern: "early",
-  },
-  {
-    name: "Moritz Weiß",
-    role: "worker",
-    home: "Hotel",
-    job: "Hausmeister",
-    pattern: "office",
-  },
 ];
 
-/** "Moritz Weiß" → "moritz.weiss@example.com" */
+/** "Mandala" → "mandala@example.com"; ß and accents become plain letters. */
 function emailFor(name: string): string {
   const ascii = name
     .toLowerCase()
@@ -542,29 +476,29 @@ export const refresh = internalMutation({
       confirmedAt: now - 2 * 24 * HOUR,
     });
 
-    // Marie's phone was dead 5 days ago: the manager added her shift from the paper sheet.
-    const marieDay = addDays(today, -5);
+    // Noha's phone was dead 5 days ago: the manager added the shift from the paper sheet.
+    const manualDay = addDays(today, -5);
     await insert({
-      employeeId: id("Marie Koch"),
-      locationId: places.Hotel,
-      clockIn: berlinToUtc(marieDay, "06:30")!,
-      clockOut: berlinToUtc(marieDay, "14:30")!,
+      employeeId: id("Noha"),
+      locationId: places.Gasthaus,
+      clockIn: berlinToUtc(manualDay, "10:00")!,
+      clockOut: berlinToUtc(manualDay, "15:30")!,
       source: "manual",
-      editedBy: sabrina,
-      editedAt: berlinToUtc(marieDay, "15:10")!,
+      editedBy: oliver,
+      editedAt: berlinToUtc(manualDay, "16:00")!,
       editReason: "Phone battery dead, added from paper sheet",
     });
     // (Skip her tapped shift that day if the pattern made one: remove the overlap.)
-    const marieTapped = await ctx.db
+    const manualTapped = await ctx.db
       .query("shifts")
       .withIndex("by_employee_clockIn", (q) =>
         q
-          .eq("employeeId", id("Marie Koch"))
-          .gte("clockIn", berlinToUtc(marieDay, "00:00")!)
-          .lt("clockIn", berlinToUtc(addDays(marieDay, 1), "00:00")!),
+          .eq("employeeId", id("Noha"))
+          .gte("clockIn", berlinToUtc(manualDay, "00:00")!)
+          .lt("clockIn", berlinToUtc(addDays(manualDay, 1), "00:00")!),
       )
       .collect();
-    for (const s of marieTapped) {
+    for (const s of manualTapped) {
       if (s.source === "nfc") {
         await ctx.db.delete(s._id);
         count--;
@@ -581,7 +515,7 @@ export const refresh = internalMutation({
     // 5. The rota: this week and the next three weeks, following each person's usual pattern and days
     //    off (so the past days of this week match what they actually worked). Overlaps, as in
     //    real life: Mandala (Dish Washing, Gasthaus) works in the Hotel kitchen every 4th day;
-    //    Hannah (Housekeeping) helps in the Hotel kitchen every 5th day.
+    //    Renn works split days (see SPLIT_DAY).
     // This week and the next three, so the Schedule's Month view and the worker calendar
     // have something to show ahead.
     const rotaDays = [0, 7, 14, 21].flatMap((d) =>
@@ -615,16 +549,14 @@ export const refresh = internalMutation({
           continue;
         }
         const mandalaHelps = p.name === "Mandala" && mod(back, 4) === 0;
-        const hannahHelps = p.name === "Hannah Wolf" && mod(back, 5) === 0;
         await ctx.db.insert("plannedShifts", {
           employeeId: id(p.name),
           locationId: mandalaHelps ? places.Hotel : places[p.home],
-          jobId:
-            mandalaHelps || hannahHelps
-              ? job("Hotel kitchen")
-              : p.job
-                ? job(p.job)
-                : undefined,
+          jobId: mandalaHelps
+            ? job("Hotel kitchen")
+            : p.job
+              ? job(p.job)
+              : undefined,
           start: berlinToUtc(date, pattern.start)!,
           end: berlinToUtc(
             pattern.nextDay ? addDays(date, 1) : date,
