@@ -87,6 +87,15 @@ export default defineSchema({
     jobId: v.optional(v.id("jobs")), // the job for this shift (set from their usual job)
     updatedBy: v.id("employees"),
     updatedAt: v.number(),
+    // "Not coming today" (sick, no-show…), marked by an admin on the dashboard. The plan
+    // stays; it just stops counting as "Not clocked in". Missing = expected to come.
+    absence: v.optional(
+      v.object({
+        reason: v.string(),
+        markedBy: v.id("employees"),
+        markedAt: v.number(),
+      }),
+    ),
   })
     .index("by_start", ["start"])
     .index("by_employee_start", ["employeeId", "start"]),

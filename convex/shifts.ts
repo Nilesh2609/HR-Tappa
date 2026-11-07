@@ -567,6 +567,56 @@ export const longDays = query({
   },
 });
 
+/**
+ * One person's day, for the long-day check opened from the Hours page (any date, so days
+ * older than the dashboard's 31 days can be checked too). Same shape as a `longDays` row.
+ */
+export const dayDetail = query({
+  args: { employeeId: v.id("employees"), date: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      employeeId: v.id("employees"),
+      name: v.string(),
+      date: v.string(),
+      totalMs: v.number(),
+      shifts: v.array(
+        v.object({
+          _id: v.id("shifts"),
+          clockIn: v.number(),
+          clockOut: v.optional(v.number()),
+          locationName: v.optional(v.string()),
+        }),
+      ),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
+    const employee = await ctx.db.get(args.employeeId);
+    if (employee === null) return null;
+    const list = (await shiftsOnDay(ctx, args.employeeId, args.date)).sort(
+      (a, b) => a.clockIn - b.clockIn,
+    );
+    const places = await placeNames(ctx);
+    return {
+      employeeId: args.employeeId,
+      name: employee.name,
+      date: args.date,
+      // Finished time only, as in `longDays`.
+      totalMs: list
+        .filter((s) => s.clockOut !== undefined)
+        .reduce((sum, s) => sum + (s.clockOut! - s.clockIn), 0),
+      shifts: list.map((s) => ({
+        _id: s._id,
+        clockIn: s.clockIn,
+        clockOut: s.clockOut,
+        locationName: s.locationId ? places.get(s.locationId) : undefined,
+      })),
+    };
+  },
+});
+
 /** Confirm a day over 10 hours after checking it: who confirmed, when and why (audit). */
 export const confirmLongDay = mutation({
   args: { employeeId: v.id("employees"), date: v.string(), reason: v.string() },

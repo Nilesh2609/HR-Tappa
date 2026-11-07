@@ -19,6 +19,10 @@ import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/errors";
 import { AdminPage } from "@/components/admin/AdminShell";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { LoadingBlocks } from "@/components/LoadingBlocks";
+
+/** The last characters of a link, to compare with what NFC Tools reads off the sticker. */
+const tail = (token: string) => token.slice(-6);
 
 // Manager page for the NFC stickers: one sticker per place (e.g. Gasthaus and Hotel), so each
 // tap records where it happened. Shows each link to write onto its sticker, can make a new one
@@ -33,9 +37,7 @@ export default function StickerPage() {
         description="Each place has its own sticker and link, so the hours show where people worked."
       />
       {places === undefined ? (
-        <p role="status" className="py-8 text-center text-lg">
-          Loading…
-        </p>
+        <LoadingBlocks />
       ) : (
         <>
           {/* Desktop: places side by side; setting up a new one next to the how-to. */}
@@ -46,9 +48,14 @@ export default function StickerPage() {
               ))}
             </div>
           )}
+          {places.length > 0 && (
+            <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
+              <NotWorking places={places} />
+              <HowTo />
+            </div>
+          )}
           <div className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
             <AddPlaceForm first={places.length === 0} />
-            {places.length > 0 && <HowTo />}
           </div>
         </>
       )}
@@ -129,10 +136,15 @@ function StickerLink({
   // The link uses this site's own address, so it's right for whichever deployment you're on.
   const url = `${window.location.origin}/tap?t=${location.tagToken}`;
 
-  async function copy() {
+  // NFC Tools adds "https://" itself, so the link is pasted there without it.
+  async function copy(withoutHttps = false) {
     try {
-      await navigator.clipboard.writeText(url);
-      toast.success("Link copied");
+      await navigator.clipboard.writeText(
+        withoutHttps ? url.replace(/^https?:\/\//, "") : url,
+      );
+      toast.success(
+        withoutHttps ? "Link copied without https://" : "Link copied",
+      );
     } catch {
       toast.error("Couldn't copy. Select the link and copy it by hand.");
     }
@@ -142,7 +154,9 @@ function StickerLink({
     setRotating(true);
     try {
       await rotate({ id: location._id });
-      toast.success(`New link for ${location.name}. Rewrite that sticker now.`);
+      toast.success(
+        `New link for ${location.name}. The old sticker no longer works: write the new link onto it now.`,
+      );
       setConfirming(false);
     } catch (err) {
       toast.error(errorMessage(err));
@@ -173,35 +187,54 @@ function StickerLink({
         <div className="flex flex-wrap gap-2">
           <Button
             className="h-11 px-5 text-base"
-            onClick={copy}
-            aria-label={`Copy the ${location.name} link`}
+            onClick={() => copy(true)}
+            aria-label={`Copy the ${location.name} link without https:// (for NFC Tools)`}
           >
-            Copy link
+            Copy for NFC Tools
           </Button>
           <Button
             variant="outline"
             className="h-11 px-5 text-base"
-            onClick={() => setConfirming(true)}
-            aria-label={`Make a new link for ${location.name}`}
+            onClick={() => copy()}
+            aria-label={`Copy the full ${location.name} link`}
           >
-            Make a new link
+            Copy full link
           </Button>
         </div>
         <p className="text-sm text-muted-foreground">
-          Keep this link private: anyone who has it can clock in from anywhere.
-          If it was shared or photographed, make a new link and rewrite the
-          sticker.
+          &ldquo;Copy for NFC Tools&rdquo; leaves out https://, because the app
+          adds it by itself. The link ends in{" "}
+          <span className="font-mono text-foreground">
+            …{tail(location.tagToken)}
+          </span>
+          .
         </p>
+        <p className="text-sm text-muted-foreground">
+          Keep this link private: with it, staff could clock in without being
+          at the door. Only if it was shared or photographed:
+        </p>
+        <div>
+          <Button
+            variant="outline"
+            className="h-11 px-5 text-base"
+            onClick={() => setConfirming(true)}
+            aria-label={`Replace the ${location.name} link. The old sticker stops working.`}
+          >
+            Replace link (old sticker stops working)
+          </Button>
+        </div>
       </section>
 
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Make a new link for {location.name}?</DialogTitle>
+            <DialogTitle>Replace the {location.name} link?</DialogTitle>
             <DialogDescription>
-              The current {location.name} link stops working straight away.
-              Nobody can clock in with that sticker until you write the new link
-              onto it. Other places and hours already recorded are not affected.
+              The {location.name} sticker stops working straight away. Nobody
+              can clock in there until you write the new link onto it. If the
+              sticker just isn&apos;t working, this won&apos;t fix it: try the
+              &ldquo;Sticker not working?&rdquo; steps first. Other places and
+              hours already recorded are not affected.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -218,7 +251,7 @@ function StickerLink({
               onClick={makeNew}
               disabled={rotating}
             >
-              {rotating ? "Creating…" : "Make a new link"}
+              {rotating ? "Replacing…" : "Replace link"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -244,10 +277,75 @@ function HowTo() {
           Copy the link of that place above and send it to that phone. Each
           sticker gets its own place’s link.
         </li>
-        <li>In the app: Write → Add a record → URL → paste the link.</li>
+        <li>
+          In the app: Write. <strong>Remove any old records</strong> from the
+          list first, so it holds only one link (a phone opens only the first
+          one).
+        </li>
+        <li>
+          Add a record → URL → paste the link <strong>without https://</strong>{" "}
+          (use &ldquo;Copy for NFC Tools&rdquo;; the app adds https:// by
+          itself).
+        </li>
         <li>Tap Write and hold the phone on the sticker until it confirms.</li>
         <li>
-          Test: tap the sticker with your phone. You should see “Clocked in”.
+          Check with Read: <strong>one</strong> record, and its last characters
+          match the link above.
+        </li>
+        <li>
+          Test while clocked <strong>out</strong>: tap the sticker. You should
+          see &ldquo;Clocked in&rdquo; with the right place. Tap again to clock
+          out.
+        </li>
+      </ol>
+    </section>
+  );
+}
+
+/**
+ * Troubleshooting, in the order that wastes the least: most "broken" stickers are a test
+ * done while clocked in, or a chip written with an extra record. Replacing the link is last,
+ * because it makes the sticker stop working until it's rewritten.
+ */
+function NotWorking({
+  places,
+}: {
+  places: { _id: Id<"locations">; name: string; tagToken: string }[];
+}) {
+  return (
+    <section
+      aria-labelledby="not-working-heading"
+      className="flex flex-col gap-2 border-t border-foreground pt-4"
+    >
+      <h2 id="not-working-heading" className="text-xl font-bold">
+        Sticker not working?
+      </h2>
+      <p className="text-base">Check in this order:</p>
+      <ol className="list-decimal space-y-1 pl-6 text-base">
+        <li>
+          Test while clocked <strong>out</strong>. A tap while clocked in
+          clocks you out, whichever sticker it is. Phone unlocked, NFC on, hold
+          the top of the phone on the sticker for 2 seconds.
+        </li>
+        <li>
+          Read the sticker with NFC Tools (Read). It must hold{" "}
+          <strong>one</strong> record, and the link must end in:{" "}
+          {places.map((p, i) => (
+            <span key={p._id}>
+              {i > 0 && ", "}
+              {p.name}{" "}
+              <span className="font-mono">…{tail(p.tagToken)}</span>
+            </span>
+          ))}
+          . &ldquo;Empty tag&rdquo; means nothing is written yet.
+        </li>
+        <li>
+          Wrong, empty or more than one record? Write it again (see &ldquo;How
+          to write the sticker&rdquo;).
+        </li>
+        <li>
+          Only if the link was shared or photographed: replace the link, then
+          write the new one onto the sticker straight away.
         </li>
       </ol>
     </section>

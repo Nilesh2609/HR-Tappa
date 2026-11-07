@@ -247,12 +247,15 @@ export const month = query({
 
 /** A tap this long before the planned start still counts as clocking in for that plan. */
 const EARLY_TAP_MS = 2 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Admin dashboard: everything planned for today, with whether that person is clocked in now
  * and whether they tapped in for this plan at all (any shift starting from 2h before the
- * planned start until its end). The page flags "Not clocked in" once the start is 15 min
- * past; the time check lives on the page because a query doesn't re-run as time passes.
+ * planned start until its end, or a shift that started earlier today and was still running at
+ * the planned start, e.g. someone who came in 3h early). The page flags "Not clocked in" once the start is 15 min past, unless an
+ * admin marked them "Not coming" (`absence`); the time check lives on the page because a
+ * query doesn't re-run as time passes.
  */
 export const today = query({
   args: {},
@@ -266,6 +269,7 @@ export const today = query({
       tappedIn: v.boolean(),
       active: v.boolean(),
       status: staffStatus,
+      absence: v.optional(v.object({ reason: v.string(), byName: v.string() })),
     }),
   ),
   handler: async (ctx) => {
@@ -288,7 +292,7 @@ export const today = query({
         .withIndex("by_employee_clockIn", (q) =>
           q
             .eq("employeeId", p.employeeId)
-            .gte("clockIn", p.start - EARLY_TAP_MS)
+            .gte("clockIn", p.start - DAY_MS)
             .lt("clockIn", p.end),
         )
         .collect();
@@ -298,12 +302,48 @@ export const today = query({
         locationName: place?.name ?? "Other place",
         jobName: job?.name,
         inNow: open.some((s) => !s.voided),
-        tappedIn: forThisPlan.some((s) => !s.voided),
+        // From 2h before the start, or earlier today if still in at the planned start.
+        tappedIn: forThisPlan.some(
+          (s) =>
+            !s.voided &&
+            (s.clockIn >= p.start - EARLY_TAP_MS ||
+              (berlinDateKey(s.clockIn) === date &&
+                (s.clockOut === undefined || s.clockOut > p.start))),
+        ),
         active: employee?.active ?? false,
         status: employee?.status ?? ("working" as const),
+        absence: p.absence && {
+          reason: p.absence.reason,
+          byName: (await ctx.db.get(p.absence.markedBy))?.name ?? "Unknown",
+        },
       });
     }
     return rows.sort((a, b) => a.start - b.start);
+  },
+});
+
+/**
+ * "Not coming today" on the dashboard (sick, no-show…): marks a planned shift as an absence
+ * with a reason, or clears it again (reason left out = Undo). Plans only, never worked hours.
+ */
+export const setAbsence = mutation({
+  args: { id: v.id("plannedShifts"), reason: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const admin = await requireAdmin(ctx);
+    const plan = await ctx.db.get(args.id);
+    if (plan === null) throw new ConvexError("This planned shift is gone");
+    if (args.reason === undefined) {
+      await ctx.db.patch(plan._id, { absence: undefined });
+      return null;
+    }
+    const reason = args.reason.trim();
+    if (reason.length < 3 || reason.length > 200)
+      throw new ConvexError("Write a short reason (at least 3 characters)");
+    await ctx.db.patch(plan._id, {
+      absence: { reason, markedBy: admin._id, markedAt: Date.now() },
+    });
+    return null;
   },
 });
 

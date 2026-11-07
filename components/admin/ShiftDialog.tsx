@@ -51,6 +51,9 @@ export type ShiftDialogMode =
       places: { _id: Id<"locations">; name: string }[];
       defaultPlace?: Id<"locations">; // e.g. the place filter that's on
       defaultEmployee?: Id<"employees">; // e.g. "Not clocked in" on the dashboard
+      // Planned start (dashboard "Not clocked in"): fills in the clock-in; still working
+      // is ticked while the planned shift hasn't ended.
+      planned?: { start: number; end: number; now: number };
       today: string;
     }
   | { kind: "edit"; shift: EditableShift };
@@ -91,11 +94,15 @@ function ShiftForm({
   const addManual = useMutation(api.shifts.addManual);
 
   const shift = mode.kind === "edit" ? mode.shift : null;
+  const planned = mode.kind === "add" ? mode.planned : undefined;
   const startKey = shift
     ? berlinDateKey(shift.clockIn)
-    : mode.kind === "add"
-      ? mode.today
-      : "";
+    : planned
+      ? berlinDateKey(planned.start)
+      : mode.kind === "add"
+        ? mode.today
+        : "";
+  const noClockOut = shift !== null && shift.clockOut === undefined;
   const [employeeId, setEmployeeId] = useState<string>(
     mode.kind === "add" ? (mode.defaultEmployee ?? "") : "",
   );
@@ -107,14 +114,22 @@ function ShiftForm({
   );
   const [placeTouched, setPlaceTouched] = useState(false);
   const [inDate, setInDate] = useState(startKey);
-  const [inTime, setInTime] = useState(shift ? formatTime(shift.clockIn) : "");
+  const [inTime, setInTime] = useState(
+    shift
+      ? formatTime(shift.clockIn)
+      : planned
+        ? formatTime(planned.start)
+        : "",
+  );
   const [outDate, setOutDate] = useState(
     shift?.clockOut !== undefined ? berlinDateKey(shift.clockOut) : startKey,
   );
   const [outTime, setOutTime] = useState(
     shift?.clockOut !== undefined ? formatTime(shift.clockOut) : "",
   );
-  const [stillWorking, setStillWorking] = useState(false);
+  const [stillWorking, setStillWorking] = useState(
+    planned !== undefined && planned.now < planned.end,
+  );
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -188,18 +203,20 @@ function ShiftForm({
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>
-          {mode.kind === "edit"
-            ? `Edit ${mode.shift.name}'s shift`
-            : "Add a shift"}
+          {mode.kind === "add"
+            ? "Add a shift"
+            : noClockOut
+              ? `Add ${mode.shift.name}'s clock-out time`
+              : `Edit ${mode.shift.name}'s shift`}
         </DialogTitle>
         <DialogDescription>
-          {mode.kind === "edit"
-            ? `Recorded: ${formatDateKey(startKey)} ${formatTime(mode.shift.clockIn)} – ${
-                mode.shift.clockOut !== undefined
-                  ? formatTime(mode.shift.clockOut)
-                  : "not clocked out"
-              }. The original times are kept in the history.`
-            : "For when someone couldn't tap. Times are Berlin time."}
+          {mode.kind === "add"
+            ? planned
+              ? "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started."
+              : "For when someone couldn't tap."
+            : noClockOut
+              ? `Clocked in ${formatDateKey(startKey)} at ${formatTime(mode.shift.clockIn)} with no clock-out time yet. Enter the time they left. The original times are kept in the history.`
+              : `Recorded: ${formatDateKey(startKey)} ${formatTime(mode.shift.clockIn)} – ${formatTime(mode.shift.clockOut!)}. The original times are kept in the history.`}
         </DialogDescription>
       </DialogHeader>
 

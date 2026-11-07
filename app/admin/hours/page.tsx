@@ -2,7 +2,8 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,7 @@ import {
 import {
   berlinDateKey,
   daysBetween,
+  isDateKey,
   formatDateKey,
   formatDuration,
   formatTime,
@@ -43,13 +45,28 @@ import {
   type ShiftDialogMode,
 } from "@/components/admin/ShiftDialog";
 import { VoidDialog } from "@/components/admin/VoidDialog";
-import { HoursCards, OutTime, ShiftNotes } from "@/components/admin/HoursCards";
+import {
+  HoursCards,
+  OutTime,
+  ShiftNotes,
+  STALE_OPEN_MS,
+} from "@/components/admin/HoursCards";
 import {
   ALL_PLACES,
   PlaceFilter,
   type PlaceChoice,
 } from "@/components/admin/PlaceFilter";
-import { downloadHoursXlsx } from "@/lib/export";
+import { downloadHoursXlsx, exportIssues } from "@/lib/export";
+import { LoadingBlocks } from "@/components/LoadingBlocks";
+import { LongDayCheck } from "@/components/admin/LongDayDialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { AdminPage } from "@/components/admin/AdminShell";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { toast } from "sonner";
@@ -60,16 +77,67 @@ const ALL = "all";
 const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
 
 export default function HoursPage() {
+  // useSearchParams needs a Suspense boundary in the App Router.
+  return (
+    <Suspense fallback={<LoadingBlocks />}>
+      <HoursFromLink />
+    </Suspense>
+  );
+}
+
+/**
+ * Links can open Hours on one person and day, e.g. "fix the times on Hours" in the long-day
+ * check: /admin/hours?from=2026-11-06&to=2026-11-06&employee=<id>. The `key` starts the
+ * filters fresh whenever the link changes (also when already on this page).
+ */
+function HoursFromLink() {
+  const params = useSearchParams();
+  const from = params.get("from");
+  const to = params.get("to");
+  const range =
+    from !== null && to !== null && isDateKey(from) && isDateKey(to)
+      ? { from, to }
+      : null;
+  return (
+    <HoursView
+      key={params.toString()}
+      initialRange={range}
+      initialEmployee={params.get("employee") ?? ALL}
+    />
+  );
+}
+
+function HoursView({
+  initialRange,
+  initialEmployee,
+}: {
+  initialRange: DateRange | null;
+  initialEmployee: string;
+}) {
   const now = useNow();
   const employees = useQuery(api.employees.list);
   const places = useQuery(api.locations.list);
   const [place, setPlace] = useState<PlaceChoice>(ALL_PLACES);
-  const [range, setRange] = useState<DateRange | null>(null); // null = this week (default)
-  const [employee, setEmployee] = useState<string>(ALL);
+  // null = this week (default)
+  const [range, setRange] = useState<DateRange | null>(initialRange);
+  const [chosenEmployee, setEmployee] = useState<string>(initialEmployee);
   const [showVoided, setShowVoided] = useState(false);
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
   const [toVoid, setToVoid] = useState<EditableShift | null>(null);
+  const [reviewDay, setReviewDay] = useState<{
+    employeeId: Id<"employees">;
+    date: string;
+  } | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [askExport, setAskExport] = useState(false);
+
+  // A person from a link who isn't in the list (wrong or old link) falls back to everyone.
+  const employee =
+    chosenEmployee === ALL ||
+    employees === undefined ||
+    employees.some((e) => e._id === chosenEmployee)
+      ? chosenEmployee
+      : ALL;
 
   const today = now !== null ? berlinDateKey(now) : null;
   const effective =
@@ -81,7 +149,8 @@ export default function HoursPage() {
 
   const rows = useQuery(
     api.shifts.list,
-    effective !== null && rangeOk
+    // Wait for the staff list when a person is chosen, so a bad link id never reaches the server.
+    effective !== null && rangeOk && (employee === ALL || employees !== undefined)
       ? {
           from: effective.from,
           to: effective.to,
@@ -124,6 +193,36 @@ export default function HoursPage() {
     .map(([id, t]) => ({ id, ...t }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const grandTotal = totalList.reduce((sum, t) => sum + t.ms, 0);
+  // Things that make the Excel file wrong for the accountant; asked about before exporting.
+  const issues = exportIssues(visible);
+  const issueCount = issues.noClockOut.length + issues.uncheckedDays.length;
+
+  async function runExport() {
+    if (effective === null) return;
+    setAskExport(false);
+    setExporting(true);
+    try {
+      // Exports exactly what the table shows (same range, employee and voided setting).
+      await downloadHoursXlsx({
+        from: effective.from,
+        to: effective.to,
+        employeeName:
+          employee === ALL ? null : (employeeItems[employee] ?? null),
+        placeName:
+          place === ALL_PLACES
+            ? null
+            : (places?.find((p) => p._id === place)?.name ?? null),
+        rows: visible,
+      });
+    } catch {
+      toast.error("Couldn't create the Excel file. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
+  const editRow = (r: Row) => setDialog({ kind: "edit", shift: r });
+  const reviewRow = (r: Row) =>
+    setReviewDay({ employeeId: r.employeeId, date: r.date });
 
   return (
     <AdminPage>
@@ -136,32 +235,9 @@ export default function HoursPage() {
               variant="outline"
               className="h-11 px-5 text-base"
               disabled={rows === undefined || visible.length === 0 || exporting}
-              onClick={async () => {
-                if (effective === null) return;
-                setExporting(true);
-                try {
-                  // Exports exactly what the table shows (same range, employee and voided setting).
-                  await downloadHoursXlsx({
-                    from: effective.from,
-                    to: effective.to,
-                    employeeName:
-                      employee === ALL
-                        ? null
-                        : (employeeItems[employee] ?? null),
-                    placeName:
-                      place === ALL_PLACES
-                        ? null
-                        : (places?.find((p) => p._id === place)?.name ?? null),
-                    rows: visible,
-                  });
-                } catch {
-                  toast.error(
-                    "Couldn't create the Excel file. Please try again.",
-                  );
-                } finally {
-                  setExporting(false);
-                }
-              }}
+              onClick={() =>
+                issueCount > 0 ? setAskExport(true) : void runExport()
+              }
             >
               {exporting ? "Preparing…" : "Export to Excel"}
             </Button>
@@ -262,11 +338,7 @@ export default function HoursPage() {
       </section>
 
       {rows === undefined || now === null ? (
-        rangeOk && (
-          <p role="status" className="py-8 text-center text-lg">
-            Loading…
-          </p>
-        )
+        rangeOk && <LoadingBlocks />
       ) : (
         // Very wide screens (≥1536px): table on the left, totals in a panel on the right that
         // stays in view. Otherwise totals sit above the table (names in columns), so the table
@@ -323,9 +395,9 @@ export default function HoursPage() {
             )}
             {openCount > 0 && (
               <p className="mt-2 text-sm text-muted-foreground">
-                {openCount} open{" "}
-                {openCount === 1 ? "shift isn't" : "shifts aren't"} counted
-                until clocked out.
+                {openCount} {openCount === 1 ? "shift has" : "shifts have"} no
+                clock-out time yet, so{" "}
+                {openCount === 1 ? "it isn't" : "they aren't"} counted.
               </p>
             )}
           </section>
@@ -342,8 +414,9 @@ export default function HoursPage() {
                   <HoursCards
                     rows={visible}
                     now={now}
-                    onEdit={(r) => setDialog({ kind: "edit", shift: r })}
+                    onEdit={editRow}
                     onVoid={(r) => setToVoid(r)}
+                    onReviewDay={reviewRow}
                   />
                 </div>
                 <div className="hidden overflow-x-auto border-t border-foreground sm:block">
@@ -369,8 +442,9 @@ export default function HoursPage() {
                           row={r}
                           now={now}
                           firstOfDay={i === 0 || visible[i - 1].date !== r.date}
-                          onEdit={() => setDialog({ kind: "edit", shift: r })}
+                          onEdit={() => editRow(r)}
                           onVoid={() => setToVoid(r)}
+                          onReviewDay={reviewRow}
                         />
                       ))}
                     </TableBody>
@@ -396,6 +470,22 @@ export default function HoursPage() {
       )}
       <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
       <VoidDialog shift={toVoid} onClose={() => setToVoid(null)} />
+      <LongDayCheck target={reviewDay} onClose={() => setReviewDay(null)} />
+      <ExportCheckDialog
+        open={askExport}
+        issues={issues}
+        now={now ?? 0}
+        onFix={() => setAskExport(false)}
+        onAddClockOut={(r) => {
+          setAskExport(false);
+          editRow(r);
+        }}
+        onReviewDay={(r) => {
+          setAskExport(false);
+          reviewRow(r);
+        }}
+        onExportAnyway={() => void runExport()}
+      />
     </AdminPage>
   );
 }
@@ -406,12 +496,14 @@ function ShiftRow({
   firstOfDay,
   onEdit,
   onVoid,
+  onReviewDay,
 }: {
   row: Row;
   now: number;
   firstOfDay: boolean; // first shift of a new day: show the date and a firmer line above
   onEdit: () => void;
   onVoid: () => void;
+  onReviewDay: (row: Row) => void;
 }) {
   const date = `${formatWeekday(r.clockIn)} ${formatDateKey(r.date)}`;
   return (
@@ -438,7 +530,7 @@ function ShiftRow({
           : formatDuration(r.clockOut - r.clockIn)}
       </TableCell>
       <TableCell className="min-w-40 whitespace-normal">
-        <ShiftNotes row={r} now={now} />
+        <ShiftNotes row={r} now={now} onReviewDay={onReviewDay} />
       </TableCell>
       <TableCell className="no-underline">
         {!r.voided && (
@@ -464,5 +556,141 @@ function ShiftRow({
         )}
       </TableCell>
     </TableRow>
+  );
+}
+
+/** At most this many problems are listed by name; the rest are counted. */
+const MAX_LISTED = 6;
+
+/**
+ * Asked before exporting when the file would be wrong for the accountant: shifts without a
+ * clock-out time (no hours in the file) or days over 10 hours nobody has checked. Each item
+ * can be fixed straight from here; "Export anyway" downloads as it is.
+ */
+function ExportCheckDialog({
+  open,
+  issues,
+  now,
+  onFix,
+  onAddClockOut,
+  onReviewDay,
+  onExportAnyway,
+}: {
+  open: boolean;
+  issues: ReturnType<typeof exportIssues<Row>>;
+  now: number;
+  onFix: () => void;
+  onAddClockOut: (row: Row) => void;
+  onReviewDay: (row: Row) => void;
+  onExportAnyway: () => void;
+}) {
+  const { noClockOut, uncheckedDays } = issues;
+  const item = "flex items-center justify-between gap-3 py-1";
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onFix()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Check before you export</DialogTitle>
+          <DialogDescription>
+            The file would be missing hours or have days nobody has checked.
+            Fix them first, or export anyway.
+          </DialogDescription>
+        </DialogHeader>
+
+        {noClockOut.length > 0 && (
+          <section aria-labelledby="export-open" className="grid gap-1">
+            <h3 id="export-open" className="font-bold">
+              {noClockOut.length}{" "}
+              {noClockOut.length === 1
+                ? "shift has no clock-out time, so its hours are"
+                : "shifts have no clock-out time, so their hours are"}{" "}
+              missing from the file (still clocked in, or forgot to clock
+              out).
+            </h3>
+            <ul className="divide-y divide-border border-y border-border">
+              {noClockOut.slice(0, MAX_LISTED).map((r) => (
+                <li key={r._id} className={item}>
+                  <span>
+                    {r.name} ·{" "}
+                    <span className="tabular-nums">
+                      {formatDateKey(r.date)} from {formatTime(r.clockIn)}
+                    </span>
+                  </span>
+                  {/* Still at work: nothing to fix yet. Forgot (over 12h): add the time. */}
+                  {now - r.clockIn > STALE_OPEN_MS ? (
+                    <Button
+                      variant="outline"
+                      className="h-11 px-3 text-sm"
+                      onClick={() => onAddClockOut(r)}
+                      aria-label={`Add the clock-out time for ${r.name} on ${formatDateKey(r.date)}`}
+                    >
+                      Add clock-out time
+                    </Button>
+                  ) : (
+                    <span className="label-mono text-xs text-muted-foreground">
+                      Still clocked in
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {noClockOut.length > MAX_LISTED && (
+              <p className="text-sm text-muted-foreground">
+                and {noClockOut.length - MAX_LISTED} more in the table.
+              </p>
+            )}
+          </section>
+        )}
+
+        {uncheckedDays.length > 0 && (
+          <section aria-labelledby="export-days" className="grid gap-1">
+            <h3 id="export-days" className="font-bold">
+              {uncheckedDays.length}{" "}
+              {uncheckedDays.length === 1 ? "day" : "days"} over 10 hours{" "}
+              {uncheckedDays.length === 1 ? "hasn't" : "haven't"} been checked
+              yet.
+            </h3>
+            <ul className="divide-y divide-border border-y border-border">
+              {uncheckedDays.slice(0, MAX_LISTED).map((d) => (
+                <li key={`${d.row.employeeId}-${d.row.date}`} className={item}>
+                  <span>
+                    {d.row.name} ·{" "}
+                    <span className="tabular-nums">
+                      {formatDateKey(d.row.date)} · {formatDuration(d.totalMs)}
+                    </span>
+                  </span>
+                  <Button
+                    variant="outline"
+                    className="h-11 px-3 text-sm"
+                    onClick={() => onReviewDay(d.row)}
+                    aria-label={`Review ${d.row.name}'s day on ${formatDateKey(d.row.date)}`}
+                  >
+                    Review day
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {uncheckedDays.length > MAX_LISTED && (
+              <p className="text-sm text-muted-foreground">
+                and {uncheckedDays.length - MAX_LISTED} more in the table.
+              </p>
+            )}
+          </section>
+        )}
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            className="h-11 px-5 text-base"
+            onClick={onExportAnyway}
+          >
+            Export anyway
+          </Button>
+          <Button className="h-11 px-5 text-base" onClick={onFix}>
+            Fix first
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
