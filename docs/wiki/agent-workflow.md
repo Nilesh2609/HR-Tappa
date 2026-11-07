@@ -10,7 +10,7 @@ Related: [working-with-nilesh](working-with-nilesh.md), [ux-audit-2026-11-07](ux
 
 ## Screenshots (2026-11-07)
 - 2026-11-07: Local screenshot harness added (`Nilesh2609/HR-Tappa@a46eb36`): `npm run screenshots -- <outDir>` runs a
-  throwaway local Convex backend + `next dev` with a Clerk stand-in (`NEXT_PUBLIC_LOCAL_AUTH=1`, `LOCAL_AUTH_JWKS`) and seeds
+  throwaway local Convex backend + `next dev` with a Clerk stand-in (`NEXT_PUBLIC_LOCAL_AUTH=1`, a local sign-in issuer as the local backend's `CLERK_JWT_ISSUER_DOMAIN`) and seeds
   sample data (`convex/localSeed.ts`, refuses unless local). How-to: `docs/screenshots.md`. Use it to show Nilesh
   before/after pictures instead of a preview site (the test site was scrapped on 2026-11-07 for causing mix-ups).
 - 2026-11-07: eslint ignores `.claude/**` (agent worktrees) since `4dd2c49`, so `npm run check` in the main checkout
@@ -24,4 +24,7 @@ Related: [working-with-nilesh](working-with-nilesh.md), [ux-audit-2026-11-07](ux
 - Lesson: `npm run check` and `next build` don't exercise `convex deploy`. Anything in `convex/auth.config.ts` (or other
   deploy-time config) must work with only the production env vars. Local-only behaviour belongs in the harness, not in
   files Convex evaluates at deploy time.
+- 2026-11-07: Harness sign-in reworked that way: the script serves a tiny OIDC issuer on `http://127.0.0.1:3220` and sets
+  only the throwaway local backend's `CLERK_JWT_ISSUER_DOMAIN` to it (the local backend accepts an http issuer).
+  `convex/auth.config.ts` is identical to the live one.
 - 2026-11-07: Nilesh (a designer) asked Claude to handle all GitHub steps (push, PR, merge) once he says go.
