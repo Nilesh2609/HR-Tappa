@@ -83,19 +83,18 @@ function notes(r: ExportRow): string {
  * hours are missing) and days over 10 hours nobody has checked yet. Voided rows are ignored.
  * The Hours page asks before exporting when there are any.
  */
-export function exportIssues(rows: ExportRow[]): {
-  noClockOut: ExportRow[];
-  uncheckedDays: { name: string; date: string; totalMs: number }[];
+export function exportIssues<R extends ExportRow>(
+  rows: R[],
+): {
+  noClockOut: R[];
+  /** One row per unchecked day (`row` = one of that day's shifts, to open the check). */
+  uncheckedDays: { row: R; totalMs: number }[];
 } {
   const live = rows.filter((r) => !r.voided);
-  const days = new Map<string, { name: string; date: string; totalMs: number }>();
+  const days = new Map<string, { row: R; totalMs: number }>();
   for (const r of live) {
     if ((r.dayTotalMs ?? 0) > DAILY_LIMIT_MS && !r.dayCheck)
-      days.set(`${r.name}|${r.date}`, {
-        name: r.name,
-        date: r.date,
-        totalMs: r.dayTotalMs!,
-      });
+      days.set(`${r.name}|${r.date}`, { row: r, totalMs: r.dayTotalMs! });
   }
   return {
     noClockOut: live.filter((r) => r.clockOut === undefined),

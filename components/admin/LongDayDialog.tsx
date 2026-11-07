@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -39,6 +39,21 @@ export type LongDay = {
 };
 
 const REASONS = ["Busy evening", "Private party", "Staff shortage", "Event"];
+
+/**
+ * The same check opened from the Hours page, where only the person and the date are known:
+ * loads that whole day (all places) first.
+ */
+export function LongDayCheck({
+  target,
+  onClose,
+}: {
+  target: { employeeId: Id<"employees">; date: string } | null;
+  onClose: () => void;
+}) {
+  const day = useQuery(api.shifts.dayDetail, target ?? "skip");
+  return <LongDayDialog day={target ? (day ?? null) : null} onClose={onClose} />;
+}
 
 /**
  * Check a day over the 10-hour limit (ArbZG §3) and confirm it with a reason. The times are
@@ -88,8 +103,8 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
           {day.name}: {formatDuration(day.totalMs)} on {dayLabel}
         </DialogTitle>
         <DialogDescription>
-          Over the 10-hour daily limit. The times stay as they were recorded.
-          Write why it happened to confirm it.
+          Over the 10-hour daily limit. Check the times below. If they are
+          right, write why it happened and confirm. Nothing is cut or changed.
         </DialogDescription>
       </DialogHeader>
 
@@ -101,7 +116,9 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
           >
             <span className="text-base tabular-nums">
               {formatTime(s.clockIn)} –{" "}
-              {s.clockOut !== undefined ? formatTime(s.clockOut) : "open"}
+              {s.clockOut !== undefined
+                ? formatTime(s.clockOut)
+                : "no clock-out time yet"}
               {s.locationName && (
                 <span className="label-mono text-xs text-muted-foreground">
                   {" "}
@@ -126,14 +143,16 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
 
       <ReasonField value={reason} onChange={setReason} suggestions={REASONS} />
       <p className="text-sm text-muted-foreground">
-        A time is wrong (e.g. forgot to tap out)?{" "}
+        A time is wrong (e.g. forgot to clock out)? Don&apos;t confirm:{" "}
         <Link
-          href="/admin/hours"
+          // Opens Hours on exactly this person and day, so the shift is right there to edit.
+          href={`/admin/hours?from=${day.date}&to=${day.date}&employee=${day.employeeId}`}
+          onClick={onDone}
           className="underline underline-offset-4 hover:text-brand"
         >
-          Fix it on Hours
+          fix the times on Hours
         </Link>{" "}
-        instead.
+        first.
       </p>
 
       {error && (
@@ -152,7 +171,7 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
           Cancel
         </Button>
         <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
-          {saving ? "Saving…" : "Confirm"}
+          {saving ? "Saving…" : "Times are right, confirm"}
         </Button>
       </DialogFooter>
     </form>
