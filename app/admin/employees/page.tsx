@@ -235,11 +235,6 @@ export default function EmployeesPage() {
                                 </span>
                               )}
                             </div>
-                            {e.jobName && (
-                              <div className="label-mono text-xs">
-                                {e.jobName}
-                              </div>
-                            )}
                             {e.note && (
                               <p className="mt-1 line-clamp-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
                                 <span className="label-mono text-xs text-foreground">
