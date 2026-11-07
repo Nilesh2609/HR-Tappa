@@ -54,7 +54,8 @@ function decimalHours(ms: number): number {
 function notes(r: ExportRow): string {
   const parts: string[] = [];
   if (r.voided) parts.push("VOIDED, not counted");
-  if (r.clockOut === undefined && !r.voided) parts.push("Open, not counted");
+  if (r.clockOut === undefined && !r.voided)
+    parts.push("NO CLOCK-OUT TIME, not counted");
   if (!r.voided && (r.dayTotalMs ?? 0) > DAILY_LIMIT_MS)
     parts.push(
       `OVER 10H (day ${formatDuration(r.dayTotalMs!)}) ${
@@ -75,6 +76,31 @@ function notes(r: ExportRow): string {
     parts.push(`was ${was}`);
   }
   return parts.join(" · ");
+}
+
+/**
+ * What would make the file wrong for the accountant: shifts without a clock-out time (their
+ * hours are missing) and days over 10 hours nobody has checked yet. Voided rows are ignored.
+ * The Hours page asks before exporting when there are any.
+ */
+export function exportIssues(rows: ExportRow[]): {
+  noClockOut: ExportRow[];
+  uncheckedDays: { name: string; date: string; totalMs: number }[];
+} {
+  const live = rows.filter((r) => !r.voided);
+  const days = new Map<string, { name: string; date: string; totalMs: number }>();
+  for (const r of live) {
+    if ((r.dayTotalMs ?? 0) > DAILY_LIMIT_MS && !r.dayCheck)
+      days.set(`${r.name}|${r.date}`, {
+        name: r.name,
+        date: r.date,
+        totalMs: r.dayTotalMs!,
+      });
+  }
+  return {
+    noClockOut: live.filter((r) => r.clockOut === undefined),
+    uncheckedDays: [...days.values()],
+  };
 }
 
 function slug(text: string): string {
@@ -166,18 +192,23 @@ export async function buildHoursWorkbook(
   }
 
   // ---- Totals ----
-  const totals = new Map<string, { ms: number; shifts: number }>();
+  // Everyone with a shift is listed, also someone whose only shift has no clock-out yet
+  // (0 hours + a note), so nobody silently drops out of the file.
+  const totals = new Map<string, { ms: number; shifts: number; open: number }>();
   for (const r of input.rows) {
-    if (r.voided || r.clockOut === undefined) continue;
-    const t = totals.get(r.name) ?? { ms: 0, shifts: 0 };
-    t.ms += r.clockOut - r.clockIn;
-    t.shifts += 1;
+    if (r.voided) continue;
+    const t = totals.get(r.name) ?? { ms: 0, shifts: 0, open: 0 };
+    if (r.clockOut === undefined) t.open += 1;
+    else {
+      t.ms += r.clockOut - r.clockIn;
+      t.shifts += 1;
+    }
     totals.set(r.name, t);
   }
   const sheet = wb.addWorksheet("Totals");
   sheet.addRow([`Totals · ${range} · ${who}`]).font = { bold: true };
   sheet.addRow([
-    "Counts finished shifts only. Voided and open shifts are not counted.",
+    "Counts finished shifts only. Voided shifts and shifts without a clock-out time are not counted.",
   ]);
   sheet.addRow([]);
   sheet.columns = [
@@ -185,8 +216,9 @@ export async function buildHoursWorkbook(
     { key: "shifts", width: 8 },
     { key: "hours", width: 9 },
     { key: "duration", width: 11 },
+    { key: "missing", width: 34 },
   ];
-  sheet.addRow(["Employee", "Shifts", "Hours", "Duration"]).font = {
+  sheet.addRow(["Employee", "Shifts", "Hours", "Duration", "Not counted"]).font = {
     bold: true,
   };
   let allMs = 0;
@@ -195,7 +227,15 @@ export async function buildHoursWorkbook(
     a[0].localeCompare(b[0]),
   )) {
     sheet
-      .addRow([name, t.shifts, decimalHours(t.ms), formatDuration(t.ms)])
+      .addRow([
+        name,
+        t.shifts,
+        decimalHours(t.ms),
+        formatDuration(t.ms),
+        t.open > 0
+          ? `${t.open} ${t.open === 1 ? "shift" : "shifts"} without clock-out time`
+          : "",
+      ])
       .getCell(3).numFmt = "0.00";
     allMs += t.ms;
     allShifts += t.shifts;
