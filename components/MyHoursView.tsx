@@ -6,6 +6,7 @@ import type { api } from "@/convex/_generated/api";
 import type { ReactNode } from "react";
 import { BrandBar } from "@/components/BrandBar";
 import { WorkerCalendar } from "@/components/WorkerCalendar";
+import { DAILY_LIMIT_MS, DAILY_WARN_MS } from "@/lib/worktime";
 import type { Id } from "@/convex/_generated/dataModel";
 import { SignOutButton } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
@@ -62,6 +63,10 @@ export function MyHoursView({
         : 0;
 
   const todayKey = berlinDateKey(now);
+  // Everything worked today (split days count together), for the 10-hour limit.
+  const todayMs = shifts
+    .filter((s) => berlinDateKey(s.clockIn) === todayKey)
+    .reduce((sum, s) => sum + worked(s), 0);
   const week = weekDateKeys(todayKey);
   const thisMonth = monthKey(todayKey);
   const inWeek = shifts.filter((s) => week.includes(berlinDateKey(s.clockIn)));
@@ -153,6 +158,24 @@ export function MyHoursView({
                 </div>
               </CardContent>
             </Card>
+
+            {todayMs >= DAILY_WARN_MS && (
+              <p
+                role="note"
+                className="flex flex-col gap-1 border-l-4 border-brand bg-card p-4 text-base"
+              >
+                <span className="label-mono text-xs font-bold text-brand">
+                  {todayMs > DAILY_LIMIT_MS
+                    ? "Over 10 hours"
+                    : "Almost 10 hours"}
+                </span>
+                <span>
+                  {todayMs > DAILY_LIMIT_MS
+                    ? `Today: ${formatDuration(todayMs)}, over the 10-hour limit. Your manager will check it.`
+                    : `Today: ${formatDuration(todayMs)}. The limit is 10 hours a day: ${formatDuration(DAILY_LIMIT_MS - todayMs)} left.`}
+                </span>
+              </p>
+            )}
 
             {forgotten.map((s) => (
               <p

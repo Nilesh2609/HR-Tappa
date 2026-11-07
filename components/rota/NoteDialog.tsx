@@ -48,7 +48,7 @@ export function NoteDialog({
 }) {
   return (
     <Dialog open={person !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent>
         {person && <NoteForm person={person} onDone={onClose} />}
       </DialogContent>
     </Dialog>

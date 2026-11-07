@@ -8,6 +8,7 @@ import {
   formatTime,
   formatWeekday,
 } from "@/lib/time";
+import { DAILY_LIMIT_MS } from "@/lib/worktime";
 
 export type ExportRow = {
   name: string;
@@ -22,6 +23,8 @@ export type ExportRow = {
   originalClockIn?: number;
   originalClockOut?: number;
   voided: boolean;
+  dayTotalMs?: number; // the whole day of this person, for the 10-hour flag
+  dayCheck?: { reason: string; byName: string };
 };
 
 export type ExportInput = {
@@ -52,6 +55,14 @@ function notes(r: ExportRow): string {
   const parts: string[] = [];
   if (r.voided) parts.push("VOIDED, not counted");
   if (r.clockOut === undefined && !r.voided) parts.push("Open, not counted");
+  if (!r.voided && (r.dayTotalMs ?? 0) > DAILY_LIMIT_MS)
+    parts.push(
+      `OVER 10H (day ${formatDuration(r.dayTotalMs!)}) ${
+        r.dayCheck
+          ? `confirmed: ${r.dayCheck.reason} (${r.dayCheck.byName})`
+          : "not checked yet"
+      }`,
+    );
   if (r.editReason) parts.push(`Reason: ${r.editReason}`);
   if (r.editedByName) parts.push(`by ${r.editedByName}`);
   if (

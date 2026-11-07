@@ -15,6 +15,7 @@ import { api } from "@/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { Button } from "@/components/ui/button";
 import { formatDate, formatDuration, formatTime } from "@/lib/time";
+import { DAILY_LIMIT_MS } from "@/lib/worktime";
 
 type TapResult = FunctionReturnType<typeof api.shifts.tap>;
 type State =
@@ -113,6 +114,17 @@ export function TapScreen({ token }: { token: string | null }) {
               {formatDate(r.forgotClockOutSince)}). Your manager will fix it.
             </p>
           )}
+          {/* Second shift the same day (split day): how much is left before the 10h limit. */}
+          {r.earlierTodayMs > 0 && (
+            <p
+              role="note"
+              className="border-l-4 border-current pl-4 text-left text-lg"
+            >
+              {r.earlierTodayMs >= DAILY_LIMIT_MS
+                ? `You've already worked ${formatDuration(r.earlierTodayMs)} today, over the 10-hour limit. Please tell your manager.`
+                : `Today so far: ${formatDuration(r.earlierTodayMs)}. Max. ${formatDuration(DAILY_LIMIT_MS - r.earlierTodayMs)} more today (10-hour limit).`}
+            </p>
+          )}
         </Screen>
       );
     case "clocked_out":
@@ -130,6 +142,25 @@ export function TapScreen({ token }: { token: string | null }) {
           <p className="text-lg opacity-80">
             Since {formatTime(r.clockIn)} · {r.locationName}
           </p>
+          {/* Over the daily limit: never cut, but flagged for the manager. */}
+          {r.dayTotalMs > DAILY_LIMIT_MS ? (
+            <p
+              role="note"
+              className="border-l-4 border-current pl-4 text-left text-lg"
+            >
+              <span className="label-mono block text-sm font-bold">
+                Over 10 hours
+              </span>
+              You worked {formatDuration(r.dayTotalMs)} today, over the 10-hour
+              limit. Your manager will check it.
+            </p>
+          ) : (
+            r.dayTotalMs > r.at - r.clockIn + 60_000 && (
+              <p className="text-lg opacity-80">
+                Today in total: {formatDuration(r.dayTotalMs)}
+              </p>
+            )
+          )}
         </Screen>
       );
     case "confirm": {

@@ -71,7 +71,7 @@ export function ShiftDialog({
 }) {
   return (
     <Dialog open={mode !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent>
         {/* The popup unmounts when closed, so the form starts fresh on every open. */}
         {mode !== null && <ShiftForm mode={mode} onDone={onClose} />}
       </DialogContent>

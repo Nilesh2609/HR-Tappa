@@ -1,11 +1,13 @@
 import { ConvexError, v } from "convex/values";
 import {
+  addDays,
   berlinDateKey,
   berlinToUtc,
   daysBetween,
   isDateKey,
   utcWindowForDates,
 } from "../lib/time";
+import { DAILY_LIMIT_MS, dayTotalMs } from "../lib/worktime";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   mutation,
@@ -28,6 +30,22 @@ const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
+/** One person's non-voided shifts that started on this Berlin date (rule 3). */
+async function shiftsOnDay(
+  ctx: QueryCtx,
+  employeeId: Id<"employees">,
+  date: string,
+) {
+  const { start, end } = utcWindowForDates(date, date);
+  const rows = await ctx.db
+    .query("shifts")
+    .withIndex("by_employee_clockIn", (q) =>
+      q.eq("employeeId", employeeId).gte("clockIn", start).lt("clockIn", end),
+    )
+    .collect();
+  return rows.filter((s) => !s.voided && berlinDateKey(s.clockIn) === date);
+}
+
 /** Taps closer together than this ask "are you sure?" instead of toggling (rule 8). */
 const DOUBLE_TAP_WINDOW = 2 * MINUTE;
 /** An open shift older than this is treated as a forgotten clock-out (rule 9). */
@@ -49,12 +67,14 @@ export const tap = mutation({
       at: v.number(),
       locationName: v.string(),
       forgotClockOutSince: v.optional(v.number()),
+      earlierTodayMs: v.number(), // already worked today (split days), for "max. 3h more"
     }),
     v.object({
       status: v.literal("clocked_out"),
       at: v.number(),
       clockIn: v.number(),
       locationName: v.string(),
+      dayTotalMs: v.number(), // all of that day's shifts, to flag days over 10 hours
     }),
     v.object({
       status: v.literal("confirm"),
@@ -113,13 +133,20 @@ export const tap = mutation({
 
     if (currentShift !== null) {
       await ctx.db.patch(currentShift._id, { clockOut: now });
+      const day = await shiftsOnDay(
+        ctx,
+        employee._id,
+        berlinDateKey(currentShift.clockIn),
+      );
       return {
         status: "clocked_out" as const,
         at: now,
         clockIn: currentShift.clockIn,
         locationName: location.name,
+        dayTotalMs: dayTotalMs(day, now),
       };
     }
+    const earlier = await shiftsOnDay(ctx, employee._id, berlinDateKey(now));
 
     await ctx.db.insert("shifts", {
       employeeId: employee._id,
@@ -133,6 +160,7 @@ export const tap = mutation({
       locationName: location.name,
       // Set when an old open shift was left for the manager to fix.
       ...(open !== null ? { forgotClockOutSince: open.clockIn } : {}),
+      earlierTodayMs: dayTotalMs(earlier, now),
     };
   },
 });
@@ -215,6 +243,7 @@ export const openNow = query({
       locationName: v.optional(v.string()),
       homeLocationName: v.optional(v.string()), // their main place
       worksHere: v.boolean(), // false = helping out at a place they don't usually work at
+      dayDoneMs: v.number(), // their other, finished shifts of the same day (split days)
     }),
   ),
   handler: async (ctx) => {
@@ -232,6 +261,10 @@ export const openNow = query({
         .collect();
       for (const s of open) {
         if (s.voided) continue;
+        const sameDay = await shiftsOnDay(ctx, e._id, berlinDateKey(s.clockIn));
+        const dayDoneMs = sameDay
+          .filter((x) => x._id !== s._id && x.clockOut !== undefined)
+          .reduce((sum, x) => sum + (x.clockOut! - x.clockIn), 0);
         rows.push({
           shiftId: s._id,
           employeeId: e._id,
@@ -247,6 +280,7 @@ export const openNow = query({
               : undefined,
           worksHere:
             s.locationId === undefined || placesOf(e).includes(s.locationId),
+          dayDoneMs,
         });
       }
     }
@@ -287,6 +321,11 @@ export const list = query({
       originalClockIn: v.optional(v.number()),
       originalClockOut: v.optional(v.number()),
       voided: v.boolean(),
+      // The whole day of this person (all places), for the 10-hour flag.
+      dayTotalMs: v.number(),
+      dayCheck: v.optional(
+        v.object({ reason: v.string(), byName: v.string() }),
+      ),
     }),
   ),
   handler: async (ctx, args) => {
@@ -327,12 +366,37 @@ export const list = query({
     };
 
     const places = await placeNames(ctx);
+    // Day totals per person (all places, before the place filter), for the 10-hour flag.
+    const now = Date.now(); // only to count a running shift so far; nothing is stored
+    const byDay = new Map<string, Doc<"shifts">[]>();
+    for (const s of candidates) {
+      if (s.voided) continue;
+      const key = `${s.employeeId}|${berlinDateKey(s.clockIn)}`;
+      byDay.set(key, [...(byDay.get(key) ?? []), s]);
+    }
+    const checks = new Map<string, { reason: string; byName: string }>();
+    for (const [key, list] of byDay) {
+      if (dayTotalMs(list, now) <= DAILY_LIMIT_MS) continue;
+      const [employeeId, date] = key.split("|") as [Id<"employees">, string];
+      const check = await ctx.db
+        .query("dayChecks")
+        .withIndex("by_employee_date", (q) =>
+          q.eq("employeeId", employeeId).eq("date", date),
+        )
+        .first();
+      if (check)
+        checks.set(key, {
+          reason: check.reason,
+          byName: await nameOf(check.confirmedBy),
+        });
+    }
     const rows = [];
     for (const s of candidates) {
       const date = berlinDateKey(s.clockIn);
       if (date < args.from || date > args.to) continue; // outside the Berlin dates asked for
       if (args.locationId !== undefined && s.locationId !== args.locationId)
         continue;
+      const dayKey = `${s.employeeId}|${date}`;
       rows.push({
         _id: s._id,
         employeeId: s.employeeId,
@@ -351,9 +415,114 @@ export const list = query({
         originalClockIn: s.originalClockIn,
         originalClockOut: s.originalClockOut,
         voided: s.voided === true,
+        dayTotalMs: dayTotalMs(byDay.get(dayKey) ?? [], now),
+        dayCheck: checks.get(dayKey),
       });
     }
     return rows.sort((a, b) => a.clockIn - b.clockIn);
+  },
+});
+
+// ---------- Days over the 10-hour limit (ArbZG §3) ----------
+// Never cut: the real times stay. An admin checks such a day and confirms it with a reason.
+
+/** Finished days over 10 hours in the last 31 days that nobody has confirmed yet. */
+export const longDays = query({
+  args: {},
+  returns: v.array(
+    v.object({
+      employeeId: v.id("employees"),
+      name: v.string(),
+      date: v.string(),
+      totalMs: v.number(),
+      shifts: v.array(
+        v.object({
+          _id: v.id("shifts"),
+          clockIn: v.number(),
+          clockOut: v.optional(v.number()),
+          locationName: v.optional(v.string()),
+        }),
+      ),
+    }),
+  ),
+  handler: async (ctx) => {
+    await requireAdmin(ctx);
+    const today = berlinDateKey(Date.now()); // only picks the window
+    const { start, end } = utcWindowForDates(addDays(today, -30), today);
+    const all = await ctx.db
+      .query("shifts")
+      .withIndex("by_clockIn", (q) =>
+        q.gte("clockIn", start).lt("clockIn", end),
+      )
+      .collect();
+    const places = await placeNames(ctx);
+    const byDay = new Map<string, Doc<"shifts">[]>();
+    for (const s of all) {
+      if (s.voided) continue;
+      const key = `${s.employeeId}|${berlinDateKey(s.clockIn)}`;
+      byDay.set(key, [...(byDay.get(key) ?? []), s]);
+    }
+    const rows = [];
+    for (const [key, list] of byDay) {
+      // Only finished time counts here; a day still running shows live on the dashboard.
+      const total = list
+        .filter((s) => s.clockOut !== undefined)
+        .reduce((sum, s) => sum + (s.clockOut! - s.clockIn), 0);
+      if (total <= DAILY_LIMIT_MS) continue;
+      const [employeeId, date] = key.split("|") as [Id<"employees">, string];
+      const checked = await ctx.db
+        .query("dayChecks")
+        .withIndex("by_employee_date", (q) =>
+          q.eq("employeeId", employeeId).eq("date", date),
+        )
+        .first();
+      if (checked) continue;
+      rows.push({
+        employeeId,
+        name: (await ctx.db.get(employeeId))?.name ?? "Unknown",
+        date,
+        totalMs: total,
+        shifts: list
+          .sort((a, b) => a.clockIn - b.clockIn)
+          .map((s) => ({
+            _id: s._id,
+            clockIn: s.clockIn,
+            clockOut: s.clockOut,
+            locationName: s.locationId ? places.get(s.locationId) : undefined,
+          })),
+      });
+    }
+    return rows.sort((a, b) => b.date.localeCompare(a.date));
+  },
+});
+
+/** Confirm a day over 10 hours after checking it: who confirmed, when and why (audit). */
+export const confirmLongDay = mutation({
+  args: { employeeId: v.id("employees"), date: v.string(), reason: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const admin = await requireAdmin(ctx);
+    if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
+    const reason = cleanReason(args.reason);
+    const existing = await ctx.db
+      .query("dayChecks")
+      .withIndex("by_employee_date", (q) =>
+        q.eq("employeeId", args.employeeId).eq("date", args.date),
+      )
+      .first();
+    const fields = {
+      reason,
+      confirmedBy: admin._id,
+      confirmedAt: Date.now(),
+    };
+    if (existing) await ctx.db.patch(existing._id, fields);
+    else
+      await ctx.db.insert("dayChecks", {
+        employeeId: args.employeeId,
+        date: args.date,
+        ...fields,
+      });
+    return null;
   },
 });
 

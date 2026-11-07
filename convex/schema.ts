@@ -66,6 +66,16 @@ export default defineSchema({
     // Convex indexes missing fields as undefined, so clockOut === undefined finds open shifts fast.
     .index("by_employee_open", ["employeeId", "clockOut"]),
 
+  // Days over the 10-hour limit that an admin has checked and confirmed, with the reason
+  // (e.g. "Private party"). The shifts themselves are never cut or changed by this.
+  dayChecks: defineTable({
+    employeeId: v.id("employees"),
+    date: v.string(), // Berlin date "YYYY-MM-DD" (the day the shifts started, rule 3)
+    reason: v.string(),
+    confirmedBy: v.id("employees"),
+    confirmedAt: v.number(),
+  }).index("by_employee_date", ["employeeId", "date"]),
+
   // The rota: shifts a manager plans ahead. Separate from `shifts` (what was actually worked),
   // so a plan can never change recorded hours. Times are UTC ms (rule 2); a planned shift
   // belongs to the Berlin date it starts (rule 3).

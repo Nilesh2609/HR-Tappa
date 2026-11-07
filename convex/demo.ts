@@ -357,6 +357,11 @@ export const refresh = internalMutation({
         .withIndex("by_employee_start", (q) => q.eq("employeeId", e._id))
         .collect();
       for (const pl of plans) await ctx.db.delete(pl._id);
+      const checks = await ctx.db
+        .query("dayChecks")
+        .withIndex("by_employee_date", (q) => q.eq("employeeId", e._id))
+        .collect();
+      for (const c of checks) await ctx.db.delete(c._id);
       await ctx.db.delete(e._id);
     }
     // The whole test schedule is rebuilt below.
@@ -460,9 +465,13 @@ export const refresh = internalMutation({
         const inMs =
           berlinToUtc(date, pattern.start)! +
           (jitter(i, back, 15) - 7) * MINUTE;
-        const outMs =
+        let outMs =
           berlinToUtc(pattern.nextDay ? addDays(date, 1) : date, pattern.end)! +
           (jitter(back, i, 25) - 5) * MINUTE;
+        // Over the 10-hour limit (ArbZG §3): Oliver stayed late twice. 2 days ago still needs
+        // a check on the dashboard; 3 days ago was confirmed by Katharina.
+        if (p.name === "Oliver" && (back === 2 || back === 3))
+          outMs = berlinToUtc(date, back === 2 ? "21:10" : "20:40")!;
         if (inMs > now) continue; // hasn't started yet
         // Renn works a split day every third day: breakfast in the Hotel 08:00–13:00, then
         // service in the Gasthaus 18:00–22:00. Two taps in, two taps out, at two stickers.
@@ -523,6 +532,15 @@ export const refresh = internalMutation({
         }
       }
     }
+
+    // Oliver's long day 3 days ago was checked and confirmed (the one 2 days ago wasn't yet).
+    await ctx.db.insert("dayChecks", {
+      employeeId: oliver,
+      date: addDays(today, -3),
+      reason: "Private party",
+      confirmedBy: id("Katharina"),
+      confirmedAt: now - 2 * 24 * HOUR,
+    });
 
     // Marie's phone was dead 5 days ago: the manager added her shift from the paper sheet.
     const marieDay = addDays(today, -5);
