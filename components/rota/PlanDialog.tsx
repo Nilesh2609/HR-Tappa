@@ -94,7 +94,7 @@ export function PlanDialog({
 }) {
   return (
     <Dialog open={mode !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent>
         {/* The popup unmounts when closed, so the form starts fresh on every open. */}
         {mode !== null && (
           <PlanForm

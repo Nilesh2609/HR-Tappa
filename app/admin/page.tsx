@@ -16,11 +16,14 @@ import {
 } from "@/components/admin/ShiftDialog";
 import {
   formatDate,
+  formatDateKey,
   formatDuration,
   formatTime,
   formatWeekday,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
+import { DAILY_LIMIT_MS, DAILY_WARN_MS } from "@/lib/worktime";
+import { LongDayDialog, type LongDay } from "@/components/admin/LongDayDialog";
 
 type OpenShift = FunctionReturnType<typeof api.shifts.openNow>[number];
 
@@ -33,6 +36,8 @@ export default function AdminDashboard() {
   const open = useQuery(api.shifts.openNow);
   const places = useQuery(api.locations.list);
   const planned = useQuery(api.rota.today);
+  const longDays = useQuery(api.shifts.longDays);
+  const [checkDay, setCheckDay] = useState<LongDay | null>(null);
   const now = useNow();
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
 
@@ -46,6 +51,13 @@ export default function AdminDashboard() {
   const inNow = open
     .filter((s) => !needsAttention(s))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // 10-hour limit (ArbZG §3), live: today's total = their other shifts today + this one so far.
+  const dayTotal = (s: OpenShift) => s.dayDoneMs + (now - s.clockIn);
+  const nearLimit = inNow
+    .filter((s) => dayTotal(s) >= DAILY_WARN_MS)
+    .sort((a, b) => dayTotal(b) - dayTotal(a));
+  const attentionCount =
+    attention.length + nearLimit.length + (longDays?.length ?? 0);
 
   // "In now", one block per place (where they tapped in). Shifts with no place (old manual
   // entries) go in a last "Place not set" block, shown only if there are any.
@@ -169,8 +181,8 @@ export default function AdminDashboard() {
         <Stat label="In now" value={inNow.length} />
         <Stat
           label="Needs attention"
-          value={attention.length}
-          urgent={attention.length > 0}
+          value={attentionCount}
+          urgent={attentionCount > 0}
         />
         <Stat label="Planned today" value={planned?.length ?? 0} />
       </dl>
@@ -178,7 +190,7 @@ export default function AdminDashboard() {
       {/* Desktop: the work (attention + who's in) on the left, today's plan on the right. */}
       <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
         <div className="flex min-w-0 flex-col gap-8">
-          {attention.length > 0 && (
+          {attentionCount > 0 && (
             <section aria-labelledby="attention-heading">
               <h2
                 id="attention-heading"
@@ -188,11 +200,63 @@ export default function AdminDashboard() {
                 <Badge variant="brand">Urgent</Badge>
               </h2>
               <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-                Open for more than 12 hours (they probably forgot to clock out),
-                or still clocked in after being deactivated. These are never
-                closed automatically: use Fix to enter the real clock-out time.
+                Forgotten clock-outs (open over 12 hours), people still clocked
+                in after being deactivated, and the 10-hour daily limit. Nothing
+                is closed or cut automatically: use Fix or Check.
               </p>
               <ul className="mt-2 flex flex-col divide-y divide-border">
+                {nearLimit.map((s) => {
+                  const total = dayTotal(s);
+                  const over = total > DAILY_LIMIT_MS;
+                  const at = s.clockIn + (DAILY_LIMIT_MS - s.dayDoneMs);
+                  return (
+                    <li key={`limit-${s.shiftId}`} className="py-4">
+                      <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
+                        <span className="label-mono text-xs text-muted-foreground">
+                          {over ? "Over 10 hours" : "Almost 10 hours"}
+                          {s.locationName && ` / ${s.locationName}`}
+                        </span>
+                        <span className="text-lg font-bold">{s.name}</span>
+                        <span className="text-base">
+                          <span className="font-bold whitespace-nowrap tabular-nums">
+                            {formatDuration(total)}
+                          </span>{" "}
+                          today ·{" "}
+                          {over
+                            ? `over the limit since ${formatTime(at)}`
+                            : `reaches 10h at ${formatTime(at)}`}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+                {(longDays ?? []).map((d) => (
+                  <li
+                    key={`day-${d.employeeId}-${d.date}`}
+                    className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
+                      <span className="label-mono text-xs text-muted-foreground">
+                        Over 10 hours / needs check
+                      </span>
+                      <span className="text-lg font-bold">{d.name}</span>
+                      <span className="text-base">
+                        <span className="font-bold whitespace-nowrap tabular-nums">
+                          {formatDuration(d.totalMs)}
+                        </span>{" "}
+                        on {formatDateKey(d.date)}
+                        {d.shifts.length > 1 && ` (${d.shifts.length} shifts)`}
+                      </span>
+                    </div>
+                    <Button
+                      className="self-start sm:self-center"
+                      aria-label={`Check ${d.name}'s long day on ${formatDateKey(d.date)}`}
+                      onClick={() => setCheckDay(d)}
+                    >
+                      Check
+                    </Button>
+                  </li>
+                ))}
                 {attention.map((s) => (
                   <li
                     key={s.shiftId}
@@ -336,6 +400,7 @@ export default function AdminDashboard() {
         </aside>
       </div>
       <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
+      <LongDayDialog day={checkDay} onClose={() => setCheckDay(null)} />
     </AdminPage>
   );
 }

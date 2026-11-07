@@ -70,6 +70,7 @@ The phone's OS opens the URL on tap → the `/tap` page calls a Convex mutation 
 8. **Double-tap guard:** if the worker's last clock event was < 2 minutes ago, return a `confirm` status instead of toggling.
 9. **Open shift > 12h = flagged** for the manager. Never auto-close.
 10. **Validation for manual edits:** reason required (≥ 3 chars), `clockOut > clockIn`, max 16h, no overlap with another non-voided shift of the same employee, max one open shift per employee.
+11. **10-hour daily limit (ArbZG §3):** a person's day (all shifts that started that Berlin date, both places) over 10h is **flagged, never cut**. Live warning from 9h30 (dashboard + worker); a finished long day shows "needs check" until an admin confirms it with a reason (`dayChecks`). Breaks aren't recorded, so tapped time counts as working time.
 
 ---
 
@@ -118,6 +119,15 @@ shifts: {
   voided?: boolean
 }
 // indexes: by_employee_clockIn [employeeId, clockIn], by_clockIn [clockIn], by_employee_open [employeeId, clockOut]
+
+dayChecks: {                   // days over 10h that an admin checked and confirmed
+  employeeId: Id<"employees">
+  date: string                 // Berlin date "YYYY-MM-DD"
+  reason: string
+  confirmedBy: Id<"employees">
+  confirmedAt: number
+}
+// index: by_employee_date [employeeId, date]
 
 plannedShifts: {               // the rota (planned, not worked; never changes `shifts`)
   employeeId: Id<"employees">
@@ -313,4 +323,6 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-07: **Worker calendar** (Nilesh: workers should see future shifts; a calendar shows future and past best; what a manager schedules must show in the worker's calendar). `components/WorkerCalendar.tsx` in "My hours" (`MyHoursView`, so the demo Workers view shows it too): "Next shift" in words, a month grid (Mon–Sun, ‹ › for other months), planned shifts as tinted bars in the place's colour (start time from 768px), worked days as a black square, tap a day for details in words (Planned 16:00–23:15 · Gasthaus · Service; Worked 16:02–23:20 · 7h 18m). Data: `rota.myCalendar({from,to})` (`requireEmployee`, own data only, max 6 weeks) and admin-only `rota.calendarOf` for the demo. Convex queries are live, so a shift planned, changed or removed on the Schedule appears in the worker's calendar within a second, without reloading (tested with two tabs). Workers see their own plans' place and job, never notes.
 - 2026-11-07: **Schedule: Week | Month view and jump to a date** (Nilesh: see weeks beyond the current one, "a detailed calendar view"). The header says where you are ("This week", "Next week", "In 2 weeks", "Last week", "3 weeks ago" + dates); ← / This week / Next → step by week (or by month in Month view); "Go to date" jumps to the week/month containing any date. **Month view** (`components/rota/MonthView.tsx`, `rota.month`, `requirePlanner`, max 6 weeks): a Mon–Sun grid for the chosen place, each day lists start time + name (up to 5, then "+N more") and a count; phones show only the count. Clicking a day opens its week, where shifts are planned and changed (the month is an overview, not an editor). Demo data now plans 4 weeks ahead.
 - 2026-11-07: **Split days** (Nilesh: some people work in both places on one day, e.g. 08:00–13:00 Hotel and 18:00–22:00 Gasthaus). Taps, worked hours, Hours, Excel and the dashboard already handled several shifts a day. Schedule: click a planned shift → **"Plan another shift this day"** opens a new plan for the same person and day (the server only refuses overlapping times); the + stays for empty days. (An inline "+" next to each shift was tried and dropped: there's no room beside the times in narrow day columns.) The week table's minimum width went from 56rem to 66rem so times never spill out of their boxes; below that it scrolls sideways with names pinned. Worker calendar day details are now in time order (planned 08:00, worked 08:04, planned 18:00, worked 18:04). Demo: Renn works a split day every third day (Hotel Breakfast service + Gasthaus Service), planned and worked.
+- 2026-11-07: **10-hour daily limit** (Nilesh: German law, end times vary with the workload; flag it, don't stop it, and someone fills it in by hand). Legal facts checked: ArbZG §3 = 8h, up to 10h a working day (12h only via collective agreement/emergencies); breaks §4; 11h rest §5 (hotels/restaurants 10h with compensation). Built (`lib/worktime.ts`, `dayChecks`, `shifts.longDays`, `shifts.confirmLongDay`, `components/admin/LongDayDialog.tsx`): day total = all non-voided shifts that started that Berlin date at any place, a running one up to now. **Never cut** (core rule 11). Dashboard "Needs attention": live "Almost 10 hours … reaches 10h at 20:05" from 9h30 and "Over 10 hours … since …", plus finished days over 10h in the last 31 days as "needs check" with **Check** → shifts + total + required reason (Busy evening / Private party / Staff shortage / Event) → Confirm (who/when/why stored; fix wrong times on Hours instead). Hours: OVER 10H tag on every shift of that day (maroon until confirmed) with "needs check" or "confirmed: reason · name"; Excel notes say the same. Worker: tap-out screen "You worked 10h 40m today, over the 10-hour limit. Your manager will check it."; tap-in on a second shift "Today so far: 7h. Max. 3h more today"; My hours note from 9h30. No check when planning (Nilesh's choice); rest-time (11h) and breaks not built yet.
+- 2026-11-07: **One rule for every dialog** (Nilesh: modals must not spill out, make them wider, same rule everywhere): in `components/ui/dialog.tsx` the popup is at most the screen height minus 2rem and scrolls inside, is 576px wide from 640px (full width minus 1rem each side on phones), and the footer (Save/Cancel) is sticky at the bottom with a solid background. Per-dialog width/height overrides removed. Checked: Staff edit/add, Hours add/edit/void, Plan a shift, person status/note and the long-day check at 1366×768 and 390×700.
 

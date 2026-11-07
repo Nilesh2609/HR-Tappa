@@ -11,6 +11,7 @@ import {
   formatTime,
   formatWeekday,
 } from "@/lib/time";
+import { DAILY_LIMIT_MS } from "@/lib/worktime";
 
 export type HoursRow = FunctionReturnType<typeof api.shifts.list>[number];
 
@@ -41,7 +42,9 @@ export function ShiftNotes({ row: r, now }: { row: HoursRow; now: number }) {
   const wasChanged =
     r.originalClockIn !== undefined &&
     (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut);
+  const overLimit = !r.voided && r.dayTotalMs > DAILY_LIMIT_MS;
   const hasAny =
+    overLimit ||
     r.voided ||
     open ||
     r.source === "manual" ||
@@ -53,6 +56,18 @@ export function ShiftNotes({ row: r, now }: { row: HoursRow; now: number }) {
   return (
     <div className="flex flex-wrap items-center gap-1.5 no-underline">
       {r.voided && <Badge variant="outline">Voided</Badge>}
+      {/* 10-hour daily limit (all of that person's shifts that day). Never cut, only flagged. */}
+      {overLimit && (
+        <>
+          <Badge variant={r.dayCheck ? "outline" : "brand"}>Over 10h</Badge>
+          <span className="text-xs text-muted-foreground">
+            Day {formatDuration(r.dayTotalMs)} ·{" "}
+            {r.dayCheck
+              ? `confirmed: “${r.dayCheck.reason}” · ${r.dayCheck.byName}`
+              : "needs check (Dashboard)"}
+          </span>
+        </>
+      )}
       {open && !stale && !r.voided && <Badge>In now</Badge>}
       {stale && !r.voided && (
         <Badge variant="destructive">Forgot to clock out</Badge>
