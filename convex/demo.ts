@@ -189,8 +189,21 @@ const PEOPLE: Person[] = [
     active: false,
   },
   // Hotel
-  { name: "Sabrina", role: "manager", home: "Hotel", pattern: "office" },
-  { name: "Angie", role: "manager", home: "Hotel", pattern: "late" },
+  // Hotel managers who also work in the Office.
+  {
+    name: "Sabrina",
+    role: "manager",
+    home: "Hotel",
+    also: ["Office"],
+    pattern: "office",
+  },
+  {
+    name: "Angie",
+    role: "manager",
+    home: "Hotel",
+    also: ["Office"],
+    pattern: "late",
+  },
   {
     name: "Marie Koch",
     role: "worker",
