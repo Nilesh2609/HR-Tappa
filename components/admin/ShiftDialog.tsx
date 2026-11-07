@@ -170,7 +170,7 @@ function ShiftForm({
       return setError("Choose where they worked");
     if (!inTime) return setError("Enter the clock-in time");
     if (!stillWorking && !outTime)
-      return setError("Enter the clock-out time, or tick “Still working”");
+      return setError("Enter the clock-out time, or tick “Still clocked in”");
     setSaving(true);
     const clockIn = { date: inDate, time: inTime };
     const clockOut = stillWorking
@@ -204,7 +204,7 @@ function ShiftForm({
       <DialogHeader>
         <DialogTitle>
           {mode.kind === "add"
-            ? "Add a shift"
+            ? "Add a worked shift"
             : noClockOut
               ? `Add ${mode.shift.name}'s clock-out time`
               : `Edit ${mode.shift.name}'s shift`}
@@ -213,7 +213,7 @@ function ShiftForm({
           {mode.kind === "add"
             ? planned
               ? "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started."
-              : "For when someone couldn't tap."
+              : "For when someone worked but couldn't tap. It shows as “Added by hand”."
             : noClockOut
               ? `Clocked in ${formatDateKey(startKey)} at ${formatTime(mode.shift.clockIn)} with no clock-out time yet. Enter the time they left. The original times are kept in the history.`
               : `Recorded: ${formatDateKey(startKey)} ${formatTime(mode.shift.clockIn)} – ${formatTime(mode.shift.clockOut!)}. The original times are kept in the history.`}
@@ -222,7 +222,7 @@ function ShiftForm({
 
       {mode.kind === "add" && (
         <div className="grid gap-2">
-          <Label htmlFor="shift-employee">Employee</Label>
+          <Label htmlFor="shift-employee">Person</Label>
           <Select
             items={employeeItems}
             value={employeeId || null}
@@ -342,7 +342,7 @@ function ShiftForm({
           checked={stillWorking}
           onChange={(e) => setStillWorking(e.target.checked)}
         />
-        Still working (no clock-out yet)
+        Still clocked in (no clock-out time yet)
       </label>
 
       {preview && (
@@ -373,7 +373,7 @@ function ShiftForm({
             ? "Saving…"
             : mode.kind === "edit"
               ? "Save changes"
-              : "Add shift"}
+              : "Add worked shift"}
         </Button>
       </DialogFooter>
     </form>

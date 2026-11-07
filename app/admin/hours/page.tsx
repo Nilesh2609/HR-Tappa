@@ -165,7 +165,7 @@ function HoursView({
   );
 
   // Labels for the employee picker (Base UI's Select shows these for the chosen value).
-  const employeeItems: Record<string, string> = { [ALL]: "All employees" };
+  const employeeItems: Record<string, string> = { [ALL]: "Everyone" };
   for (const e of employees ?? [])
     employeeItems[e._id] = e.active ? e.name : `${e.name} (deactivated)`;
 
@@ -228,7 +228,7 @@ function HoursView({
     <AdminPage>
       <PageHeader
         title="Hours"
-        description="Worked hours, one row per shift. Pick a date range, an employee or a place; Excel gets exactly what the table shows."
+        description="Worked hours, one row per worked shift. Pick dates, a person or a place; Excel gets exactly what the table shows."
         actions={
           <>
             <Button
@@ -264,7 +264,7 @@ function HoursView({
                 })
               }
             >
-              Add shift
+              Add worked shift
             </Button>
           </>
         }
@@ -293,7 +293,7 @@ function HoursView({
           )}
           <div className="grid gap-1">
             <Label htmlFor="employee-filter" className="label-mono text-xs">
-              Employee
+              Person
             </Label>
             <Select
               items={employeeItems}
@@ -309,7 +309,7 @@ function HoursView({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL}>All employees</SelectItem>
+                <SelectItem value={ALL}>Everyone</SelectItem>
                 {(employees ?? []).map((e) => (
                   <SelectItem key={e._id} value={e._id}>
                     {employeeItems[e._id]}
@@ -325,7 +325,7 @@ function HoursView({
               checked={showVoided}
               onChange={(e) => setShowVoided(e.target.checked)}
             />
-            Show voided{voidedCount > 0 ? ` (${voidedCount})` : ""}
+            Show removed shifts{voidedCount > 0 ? ` (${voidedCount})` : ""}
           </label>
         </div>
         {!rangeOk && effective !== null && (
@@ -405,7 +405,7 @@ function HoursView({
           <div className="min-w-0 2xl:order-1">
             {visible.length === 0 ? (
               <p className="py-6 text-center text-lg text-muted-foreground">
-                No shifts in this range.
+                No worked shifts in this range.
               </p>
             ) : (
               <>
@@ -424,7 +424,7 @@ function HoursView({
                     <TableHeader>
                       <TableRow>
                         <TableHead>Date</TableHead>
-                        <TableHead>Employee</TableHead>
+                        <TableHead>Person</TableHead>
                         <TableHead>Place</TableHead>
                         <TableHead>In</TableHead>
                         <TableHead>Out</TableHead>
@@ -548,9 +548,9 @@ function ShiftRow({
               variant="ghost"
               className="h-11 px-3 text-muted-foreground hover:text-brand"
               onClick={onVoid}
-              aria-label={`Void ${r.name}'s shift on ${formatDateKey(r.date)}`}
+              aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
             >
-              Void
+              Remove
             </Button>
           </div>
         )}

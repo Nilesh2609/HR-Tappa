@@ -66,7 +66,7 @@ export function ShiftNotes({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 no-underline">
-      {r.voided && <Badge variant="outline">Voided</Badge>}
+      {r.voided && <Badge variant="outline">Removed</Badge>}
       {/* 10-hour daily limit (all of that person's shifts that day). Never cut, only flagged. */}
       {overLimit && (
         <>
@@ -89,11 +89,11 @@ export function ShiftNotes({
           )}
         </>
       )}
-      {open && !stale && !r.voided && <Badge>In now</Badge>}
+      {open && !stale && !r.voided && <Badge>Still clocked in</Badge>}
       {stale && !r.voided && (
         <Badge variant="destructive">Forgot to clock out</Badge>
       )}
-      {r.source === "manual" && <Badge variant="outline">Added manually</Badge>}
+      {r.source === "manual" && <Badge variant="outline">Added by hand</Badge>}
       {r.source === "nfc" && r.edited && !r.voided && (
         <Badge variant="outline">Edited</Badge>
       )}
@@ -118,7 +118,7 @@ export function ShiftNotes({
 
 /**
  * Phone layout of the Hours list: one card per day (the Berlin date each shift started,
- * rule 3), one block per shift with Edit / Void. The laptop table shows the same data.
+ * rule 3), one block per shift with Edit / Remove. The laptop table shows the same data.
  */
 export function HoursCards({
   rows,
@@ -178,7 +178,7 @@ export function HoursCards({
                   {r.clockOut !== undefined ? (
                     <OutTime row={r} />
                   ) : now - r.clockIn > STALE_OPEN_MS ? (
-                    "not clocked out"
+                    "no clock-out time"
                   ) : (
                     "now"
                   )}
@@ -204,9 +204,9 @@ export function HoursCards({
                       variant="ghost"
                       className="h-11 flex-1"
                       onClick={() => onVoid(r)}
-                      aria-label={`Void ${r.name}'s shift on ${formatDateKey(r.date)}`}
+                      aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
                     >
-                      Void
+                      Remove
                     </Button>
                   </div>
                 )}

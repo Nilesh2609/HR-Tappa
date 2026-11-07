@@ -144,10 +144,10 @@ export default function AdminDashboard() {
       actions={
         <>
           <Button
-            aria-label={`Add a shift for ${r.name}`}
+            aria-label={`Add a worked shift for ${r.name}`}
             onClick={() => addShiftFor(r)}
           >
-            Add shift
+            Add worked shift
           </Button>
           <Button
             variant="outline"

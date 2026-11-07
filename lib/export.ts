@@ -53,7 +53,7 @@ function decimalHours(ms: number): number {
 
 function notes(r: ExportRow): string {
   const parts: string[] = [];
-  if (r.voided) parts.push("VOIDED, not counted");
+  if (r.voided) parts.push("REMOVED, not counted");
   if (r.clockOut === undefined && !r.voided)
     parts.push("NO CLOCK-OUT TIME, not counted");
   if (!r.voided && (r.dayTotalMs ?? 0) > DAILY_LIMIT_MS)
@@ -71,7 +71,7 @@ function notes(r: ExportRow): string {
     (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut)
   ) {
     const was = `${formatTime(r.originalClockIn)}–${
-      r.originalClockOut !== undefined ? formatTime(r.originalClockOut) : "open"
+      r.originalClockOut !== undefined ? formatTime(r.originalClockOut) : "no clock-out"
     }`;
     parts.push(`was ${was}`);
   }
@@ -128,7 +128,7 @@ export async function buildHoursWorkbook(
   wb.created = new Date();
 
   const range = `${formatDateKey(input.from)} – ${formatDateKey(input.to)}`;
-  const who = [input.placeName, input.employeeName ?? "All employees"]
+  const who = [input.placeName, input.employeeName ?? "Everyone"]
     .filter(Boolean)
     .join(" · ");
 
@@ -151,19 +151,19 @@ export async function buildHoursWorkbook(
     { key: "out", width: 10 },
     { key: "hours", width: 9 },
     { key: "duration", width: 10 },
-    { key: "source", width: 9 },
+    { key: "source", width: 13 },
     { key: "notes", width: 60 },
   ];
   const header = shifts.addRow([
     "Date",
     "Day",
-    "Employee",
+    "Person",
     "Place",
     "In",
     "Out",
     "Hours",
     "Duration",
-    "Source",
+    "How",
     "Notes",
   ]);
   header.font = { bold: true };
@@ -182,7 +182,7 @@ export async function buildHoursWorkbook(
       // Voided and open shifts get no hours, so a SUM over this column matches the totals.
       hours: counted ? decimalHours(r.clockOut! - r.clockIn) : null,
       duration: counted ? formatDuration(r.clockOut! - r.clockIn) : "",
-      source: r.source === "manual" ? "Manual" : "Tap",
+      source: r.source === "manual" ? "Added by hand" : "Tapped",
       notes: notes(r),
     });
     row.getCell("date").numFmt = "dd.mm.yyyy";
@@ -207,7 +207,7 @@ export async function buildHoursWorkbook(
   const sheet = wb.addWorksheet("Totals");
   sheet.addRow([`Totals · ${range} · ${who}`]).font = { bold: true };
   sheet.addRow([
-    "Counts finished shifts only. Voided shifts and shifts without a clock-out time are not counted.",
+    "Counts finished worked shifts only. Removed shifts and shifts without a clock-out time are not counted.",
   ]);
   sheet.addRow([]);
   sheet.columns = [
@@ -217,7 +217,7 @@ export async function buildHoursWorkbook(
     { key: "duration", width: 11 },
     { key: "missing", width: 34 },
   ];
-  sheet.addRow(["Employee", "Shifts", "Hours", "Duration", "Not counted"]).font = {
+  sheet.addRow(["Person", "Shifts", "Hours", "Duration", "Not counted"]).font = {
     bold: true,
   };
   let allMs = 0;

@@ -22,7 +22,7 @@ import { berlinDateKey, formatDateKey, formatTime } from "@/lib/time";
 
 const REASONS = ["Duplicate tap", "Tapped by mistake", "Not a real shift"];
 
-/** Void a shift: it stays in the history but no longer counts (never deleted, rule 6). */
+/** Remove (void) a shift: it stays in the history but no longer counts (never deleted, rule 6). */
 export function VoidDialog({
   shift,
   onClose,
@@ -57,7 +57,7 @@ function VoidForm({
     setError(null);
     try {
       await voidShift({ shiftId: shift._id, reason });
-      toast.success(`Voided ${shift.name}'s shift`);
+      toast.success(`Removed ${shift.name}'s shift`);
       onDone();
     } catch (err) {
       setError(errorMessage(err));
@@ -69,15 +69,15 @@ function VoidForm({
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>Void this shift?</DialogTitle>
+        <DialogTitle>Remove this shift?</DialogTitle>
         <DialogDescription>
           {shift.name}, {formatDateKey(berlinDateKey(shift.clockIn))}{" "}
           {formatTime(shift.clockIn)} –{" "}
           {shift.clockOut !== undefined
             ? formatTime(shift.clockOut)
-            : "not clocked out"}
-          . It won&apos;t count in any totals, but stays in the history (tick
-          “Show voided entries”).
+            : "no clock-out time"}
+          . It stays in the records, crossed out, and no longer counts. See it
+          again with “Show removed shifts”.
         </DialogDescription>
       </DialogHeader>
       <ReasonField value={reason} onChange={setReason} suggestions={REASONS} />
@@ -101,7 +101,7 @@ function VoidForm({
           className="h-11 px-5 text-base"
           disabled={saving}
         >
-          {saving ? "Voiding…" : "Void shift"}
+          {saving ? "Removing…" : "Remove shift"}
         </Button>
       </DialogFooter>
     </form>
