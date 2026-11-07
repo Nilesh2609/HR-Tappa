@@ -133,9 +133,14 @@ export function MyHoursView({
       {/* Phone first: one column (status → totals → recent shifts). From tablet width two
           columns: what's happening now on the left, the shift history on the right. */}
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-4 md:max-w-5xl md:p-6">
-        <h1 className="text-3xl font-bold tracking-tight">
-          Hi {name?.split(" ")[0]}
-        </h1>
+        <div>
+          {name && (
+            <p className="label-mono text-sm text-muted-foreground">
+              Hi {name.split(" ")[0]}
+            </p>
+          )}
+          <h1 className="text-3xl font-bold tracking-tight">My hours</h1>
+        </div>
         <div className="grid gap-x-10 gap-y-4 md:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4">
             {/* Status: icon + words, not just colour. */}
@@ -207,7 +212,7 @@ export function MyHoursView({
                 className="flex flex-col gap-1 border-l-4 border-brand bg-card p-4 text-base"
               >
                 <span className="label-mono text-xs font-bold text-brand">
-                  Not clocked out
+                  Forgot to clock out
                 </span>
                 <span>
                   You didn&apos;t clock out on {formatWeekday(s.clockIn)}{" "}
@@ -250,11 +255,11 @@ export function MyHoursView({
               className="flex min-w-0 flex-col gap-3"
             >
               <h2 id="recent-heading" className="text-xl font-bold">
-                Recent shifts
+                Worked shifts (last 6 weeks)
               </h2>
               {groups.size === 0 && (
                 <p className="text-base text-muted-foreground">
-                  No shifts in the last 6 weeks.
+                  No worked shifts in the last 6 weeks.
                 </p>
               )}
               {[...groups.entries()].map(([key, dayShifts]) => (
@@ -332,7 +337,7 @@ function ShiftRow({
       ? formatTime(shift.clockOut)
       : isCurrent
         ? "now"
-        : "not clocked out";
+        : "no clock-out time";
   return (
     <li className="flex flex-col gap-1 border-b border-border px-1 py-3 last:border-b-0">
       <div className="flex items-baseline justify-between gap-3">
@@ -353,7 +358,7 @@ function ShiftRow({
       </div>
       {(isCurrent || shift.source === "manual" || shift.changedByManager) && (
         <div className="flex flex-wrap items-center gap-2">
-          {isCurrent && <Badge>In progress</Badge>}
+          {isCurrent && <Badge>Clocked in</Badge>}
           {shift.source === "manual" ? (
             <Badge variant="outline">Added by manager</Badge>
           ) : (

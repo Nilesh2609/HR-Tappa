@@ -251,7 +251,7 @@ function PlanForm({
     try {
       if (mode.kind === "edit") {
         await update({ id: mode.plan._id, ...args });
-        toast.success(`Saved ${who}'s shift`);
+        toast.success(`Saved ${who}'s planned shift`);
       } else {
         await add({ ...args, locationId: mode.placeId });
         toast.success(`Planned ${who} · ${start}–${end}`);
@@ -277,7 +277,7 @@ function PlanForm({
     setSaving(true);
     try {
       await remove({ id: mode.plan._id });
-      toast.success(`Removed ${who}'s shift`);
+      toast.success(`Removed ${who}'s planned shift`);
       onDone();
     } catch (err) {
       setError(errorMessage(err));

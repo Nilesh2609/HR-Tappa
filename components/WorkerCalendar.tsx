@@ -122,7 +122,7 @@ export function WorkerCalendar({ now }: { now: number }) {
       className="flex min-w-0 flex-col gap-3"
     >
       <h2 id="calendar-heading" className="text-xl font-bold">
-        My shifts
+        Calendar
       </h2>
 
       {/* Month navigation */}
