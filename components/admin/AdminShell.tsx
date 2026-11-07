@@ -28,6 +28,9 @@ const ADMIN_SETUP: NavLink[] = [
   { href: "/admin/sticker", label: "Sticker links" },
 ];
 const MANAGER_LINKS: NavLink[] = [{ href: "/schedule", label: "Schedule" }];
+// Admins and managers often work shifts too (tap in/out like everyone): their own hours and
+// calendar are on the worker page /me.
+const MY_HOURS: NavLink = { href: "/me", label: "My hours" };
 
 const ROLE_LABEL = { admin: "Admin", manager: "Manager", worker: "Worker" };
 
@@ -76,6 +79,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
               pathname={pathname}
               onNavigate={onNavigate}
             />
+            <div className="flex flex-col gap-1">
+              <span className="label-mono px-3 text-xs text-muted-foreground">
+                You
+              </span>
+              <SideLinks
+                links={[MY_HOURS]}
+                pathname={pathname}
+                onNavigate={onNavigate}
+              />
+            </div>
             {/* Setup sits at the bottom of the menu, just above the name. */}
             {setup.length > 0 && (
               <div className="mt-auto flex flex-col gap-1">
@@ -123,12 +136,22 @@ export function AdminShell({ children }: { children: ReactNode }) {
           {/* Phones and tablets: brand bar + boxed tabs. */}
           <header className="lg:hidden">
             <BrandBar href={home} wide>
+              {/* Not a 5th tab: 4 tabs is what fits a 360px phone. */}
+              <Link
+                href={MY_HOURS.href}
+                onClick={onNavigate}
+                className="label-mono inline-flex h-11 items-center px-2 text-sm whitespace-nowrap underline underline-offset-4 hover:text-brand"
+              >
+                {MY_HOURS.label}
+              </Link>
               <SignOutButton>
                 <button
                   type="button"
-                  className="label-mono inline-flex h-11 items-center px-2 text-sm underline underline-offset-4 hover:text-brand"
+                  aria-label="Sign out"
+                  title="Sign out"
+                  className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
-                  Sign out
+                  <LogOut aria-hidden className="size-5" />
                 </button>
               </SignOutButton>
             </BrandBar>
