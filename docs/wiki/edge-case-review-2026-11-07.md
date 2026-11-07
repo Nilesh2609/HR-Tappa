@@ -16,3 +16,9 @@
   prefer passing the day/time window from the page.
 
 Related: [ux-audit-2026-11-07](ux-audit-2026-11-07.md), [agent-workflow](agent-workflow.md)
+
+## Decisions (2026-11-07, Nilesh)
+- Fix all High + Medium findings now; Lows later (except trivial ones in the same lines).
+- Open shift 12–16h old + tap → ask the worker ("Clock out now?" / "I forgot – start a new shift"); over 16h → new shift as before.
+- Remove `setup:resetForPilot` now.
+- Add dev-only test tools `vitest` + `convex-test` for regression tests of the core rules (first new dependencies since exceljs).
