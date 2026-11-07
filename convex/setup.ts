@@ -51,7 +51,7 @@ export const makeAdmin = internalMutation({
       throw new ConvexError("An admin already exists");
     const email = args.email.trim().toLowerCase();
     const person = employees.find((e) => e.email === email);
-    if (!person) throw new ConvexError("No employee with that email");
+    if (!person) throw new ConvexError("No person with that email");
     await ctx.db.patch(person._id, { role: "admin", active: true });
     return `${person.name} is now admin`;
   },
