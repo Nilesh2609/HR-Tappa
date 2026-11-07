@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { SignOutButton } from "@clerk/nextjs";
+import { LogOut } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { BrandBar } from "@/components/BrandBar";
 import { DemoBar } from "@/components/DemoBar";
@@ -47,7 +48,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col">
-      <DemoBar />
       <div className="flex flex-1">
         {/* Desktop: sidebar. */}
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-foreground bg-card lg:flex">
@@ -89,27 +89,36 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </div>
             )}
           </nav>
-          <div className="flex flex-col gap-1 border-t border-foreground p-4">
-            {me && (
-              <>
-                <span className="truncate text-base font-bold">{me.name}</span>
-                <span className="label-mono text-xs text-muted-foreground">
-                  {ROLE_LABEL[me.role]}
-                </span>
-              </>
-            )}
+          {/* Name and role, with a sign-out icon on the same line (always visible). */}
+          <div className="flex items-center gap-2 border-t border-foreground py-3 pr-2 pl-4">
+            <div className="flex min-w-0 flex-1 flex-col">
+              {me && (
+                <>
+                  <span className="truncate text-base font-bold">
+                    {me.name}
+                  </span>
+                  <span className="label-mono text-xs text-muted-foreground">
+                    {ROLE_LABEL[me.role]}
+                  </span>
+                </>
+              )}
+            </div>
             <SignOutButton>
               <button
                 type="button"
-                className="label-mono inline-flex h-11 items-center self-start text-sm underline underline-offset-4 hover:text-brand"
+                aria-label="Sign out"
+                title="Sign out"
+                className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
-                Sign out
+                <LogOut aria-hidden className="size-5" />
               </button>
             </SignOutButton>
           </div>
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
+          {/* Test site only. Above the page, not the sidebar, so the sidebar always fits the screen. */}
+          <DemoBar />
           {/* Phones and tablets: brand bar + boxed tabs. */}
           <header className="lg:hidden">
             <BrandBar href={home} wide>
