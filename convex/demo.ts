@@ -59,7 +59,7 @@ type Job =
   | "Office"
   | "Hausmeister";
 
-/** The Hotel Rennschuh jobs (same list as `jobs.addStandard`), with the place they belong to. */
+/** The Hotel Rennschuh jobs (same list as `jobs.seedStandard`), with the place they belong to. */
 const JOBS: { name: Job; place: Place }[] = [
   { name: "Head Chef", place: "Gasthaus" },
   { name: "Chef", place: "Gasthaus" },

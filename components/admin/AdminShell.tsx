@@ -25,7 +25,6 @@ const ADMIN_LINKS: NavLink[] = [
 ];
 const ADMIN_SETUP: NavLink[] = [
   { href: "/admin/sticker", label: "Sticker links" },
-  { href: "/admin/jobs", label: "Jobs" },
 ];
 const MANAGER_LINKS: NavLink[] = [{ href: "/schedule", label: "Schedule" }];
 
