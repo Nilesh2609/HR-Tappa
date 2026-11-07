@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check": "next typegen && tsc --noEmit && eslint ."
+    "check": "next typegen && tsc --noEmit && eslint .",
+    "screenshots": "node scripts/screenshots.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",

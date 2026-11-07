@@ -5,6 +5,7 @@
 // "Signed in" = a test token in localStorage, signed by the screenshot script's own key and
 // trusted only by the local Convex backend (convex/auth.config.ts, LOCAL_AUTH_JWKS).
 
+import { useRouter } from "next/navigation";
 import {
   cloneElement,
   isValidElement,
@@ -74,13 +75,15 @@ export function SignIn() {
 type Clickable = ReactElement<{ onClick?: (e: MouseEvent) => void }>;
 
 export function SignOutButton({ children }: { children?: ReactNode }) {
+  const router = useRouter();
   const signOut = () => {
     try {
       window.localStorage.removeItem(LOCAL_TOKEN_KEY);
     } catch {
       // Ignore: storage blocked means we weren't signed in anyway.
     }
-    window.location.href = "/sign-in";
+    window.dispatchEvent(new Event("storage")); // tell useAuth the token is gone
+    router.push("/sign-in");
   };
   if (isValidElement(children)) {
     return cloneElement(children as Clickable, { onClick: signOut });
