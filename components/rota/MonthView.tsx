@@ -14,6 +14,7 @@ import {
   weekDateKeys,
 } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { shiftFlag } from "@/components/admin/StaffStatus";
 
 const DAY_HEADS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHOWN_PER_DAY = 5; // more than this → "+3 more"
@@ -66,13 +67,21 @@ export function MonthView({
         {days.map((d) => {
           const inMonth = d >= month.from && d <= month.to;
           const dayPlans = plans.filter((p) => p.date === d);
+          // Everyone: how many people (a split day is one person). One person: their shifts.
+          const count = employeeId
+            ? dayPlans.length
+            : new Set(dayPlans.map((p) => p.employeeId)).size;
+          // Status has no dates, so only today and later are flagged (sick, deactivated…).
+          const flagOf = (p: (typeof dayPlans)[number]) =>
+            d >= today ? shiftFlag(p.status, p.active) : null;
+          const flagged = dayPlans.filter((p) => flagOf(p) !== null).length;
           const isToday = d === today;
           return (
             <button
               key={d}
               type="button"
               onClick={() => onOpenWeek(d)}
-              aria-label={`${dayName(d)} ${formatDateKey(d)}${isToday ? ", today" : ""}: ${dayPlans.length} ${employeeId ? (dayPlans.length === 1 ? "shift" : "shifts") : "planned"}. Open this week`}
+              aria-label={`${dayName(d)} ${formatDateKey(d)}${isToday ? ", today" : ""}: ${count} ${employeeId ? (count === 1 ? "shift" : "shifts") : count === 1 ? "person planned" : "people planned"}${flagged > 0 ? `, ${flagged} not available` : ""}. Open this week`}
               className={cn(
                 "flex min-h-16 min-w-0 flex-col items-stretch gap-0.5 border-r border-b border-border p-1 text-left hover:bg-muted focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-32",
                 !inMonth && "bg-muted/40 text-muted-foreground",
@@ -91,27 +100,41 @@ export function MonthView({
                     </span>
                   )}
                 </span>
-                {dayPlans.length > 0 && (
+                {count > 0 && (
                   <span className="label-mono text-xs text-muted-foreground">
-                    {dayPlans.length}
+                    {count}
                   </span>
                 )}
               </span>
               {/* Names + start times from tablets on. */}
               <span className="hidden flex-col gap-px md:flex">
-                {dayPlans.slice(0, SHOWN_PER_DAY).map((p) => (
-                  <span
-                    key={p._id}
-                    className="truncate text-xs leading-4"
-                    title={`${p.name} ${formatTime(p.start)}–${formatTime(p.end)}${p.jobName ? ` · ${p.jobName}` : ""}`}
-                  >
-                    <span className="tabular-nums text-muted-foreground">
-                      {formatTime(p.start)}
-                      {employeeId && `–${formatTime(p.end)}`}
-                    </span>{" "}
-                    {employeeId ? p.jobName : p.name}
-                  </span>
-                ))}
+                {dayPlans.slice(0, SHOWN_PER_DAY).map((p) => {
+                  const flag = flagOf(p);
+                  return (
+                    <span
+                      key={p._id}
+                      className={cn(
+                        "truncate text-xs leading-4",
+                        flag && "text-brand",
+                      )}
+                      title={`${p.name} ${formatTime(p.start)}–${formatTime(p.end)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${flag}` : ""}`}
+                    >
+                      <span
+                        className={cn(
+                          "tabular-nums",
+                          !flag && "text-muted-foreground",
+                        )}
+                      >
+                        {formatTime(p.start)}
+                        {employeeId && `–${formatTime(p.end)}`}
+                      </span>{" "}
+                      {employeeId ? p.jobName : p.name}
+                      {flag && (
+                        <span className="label-mono font-bold"> · {flag}</span>
+                      )}
+                    </span>
+                  );
+                })}
                 {dayPlans.length > SHOWN_PER_DAY && (
                   <span className="label-mono text-xs text-muted-foreground">
                     +{dayPlans.length - SHOWN_PER_DAY} more
@@ -125,7 +148,9 @@ export function MonthView({
       <p className="text-sm text-muted-foreground">
         {employeeId
           ? "The number is how many shifts they have that day. Click a day to open its week and plan or change shifts."
-          : "The number is how many people are planned that day. Click a day to open its week and plan or change shifts."}
+          : "The number is how many people are planned that day. Click a day to open its week and plan or change shifts."}{" "}
+        Shifts of people who are sick, on vacation or otherwise not working
+        right now are marked with their status.
       </p>
     </div>
   );

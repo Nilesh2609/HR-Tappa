@@ -36,6 +36,7 @@ export type NotePerson = {
   details: string; // e.g. "Chef · Gasthaus"
   note?: string;
   status: StaffStatus;
+  active?: boolean; // false = deactivated (still has plans left)
 };
 
 /** Status and private note of one person, from the Schedule (managers + admins). */
@@ -62,8 +63,8 @@ function NoteForm({
   person: NotePerson;
   onDone: () => void;
 }) {
-  const setNote = useMutation(api.employees.setNote);
-  const setStatus = useMutation(api.employees.setStatus);
+  // Status and note are saved together in one step, so it's never half saved.
+  const save = useMutation(api.rota.setStatusAndNote);
   const [status, setStatusValue] = useState<StaffStatus>(person.status);
   const [note, setNoteText] = useState(person.note ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -74,9 +75,8 @@ function NoteForm({
     setSaving(true);
     setError(null);
     try {
-      if (status !== person.status) await setStatus({ id: person._id, status });
-      if (note !== (person.note ?? "")) await setNote({ id: person._id, note });
-      toast.success(`Saved ${person.name}`);
+      await save({ id: person._id, status, note });
+      toast.success(`Saved ${person.name}'s status and note`);
       onDone();
     } catch (err) {
       setError(errorMessage(err));
@@ -87,9 +87,17 @@ function NoteForm({
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>{person.name}</DialogTitle>
+        <DialogTitle>{person.name}: status and note</DialogTitle>
         <DialogDescription>{person.details}</DialogDescription>
       </DialogHeader>
+      {person.active === false && (
+        <p role="note" className="border-l-4 border-brand pl-2 text-sm">
+          <span className="label-mono text-xs font-bold text-brand">
+            Deactivated
+          </span>{" "}
+          {person.name} can&apos;t sign in or be planned any more.
+        </p>
+      )}
       <div className="grid gap-2">
         <Label htmlFor="schedule-status">Status</Label>
         <Select
@@ -101,7 +109,11 @@ function NoteForm({
             setStatusValue(v as StaffStatus)
           }
         >
-          <SelectTrigger id="schedule-status" className="h-11 w-full text-base">
+          <SelectTrigger
+            id="schedule-status"
+            aria-describedby="schedule-status-help"
+            className="h-11 w-full text-base"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -112,6 +124,10 @@ function NoteForm({
             ))}
           </SelectContent>
         </Select>
+        <p id="schedule-status-help" className="text-sm text-muted-foreground">
+          Applies from now until you change it. There is no end date, so set it
+          back to Working when they return.
+        </p>
       </div>
       <NoteField id="schedule-note" value={note} onChange={setNoteText} />
       {error && (
