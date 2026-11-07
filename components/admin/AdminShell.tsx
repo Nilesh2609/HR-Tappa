@@ -76,8 +76,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
               pathname={pathname}
               onNavigate={onNavigate}
             />
+            {/* Setup sits at the bottom of the menu, just above the name. */}
             {setup.length > 0 && (
-              <div className="flex flex-col gap-1">
+              <div className="mt-auto flex flex-col gap-1">
                 <span className="label-mono px-3 text-xs text-muted-foreground">
                   Setup
                 </span>

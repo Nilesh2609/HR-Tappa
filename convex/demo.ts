@@ -95,7 +95,8 @@ const NOTES: Record<string, string> = {
 };
 
 // Gasthaus: Nilesh's real team list (2026-11-06), with made-up emails. Hotel: example staff.
-// Admins besides Nilesh: Maya and Katharina (Hotel + Office).
+// Admins besides Nilesh: Maya and Katharina (Hotel + Office) and Oliver (Gasthaus).
+// Gasthaus managers: Stefan and Martin.
 const PEOPLE: Person[] = [
   {
     name: "Maya",
@@ -116,14 +117,14 @@ const PEOPLE: Person[] = [
   // Gasthaus
   {
     name: "Oliver",
-    role: "manager", // Head Chef and the Gasthaus manager (Nilesh, 2026-11-06)
+    role: "admin", // Head Chef and admin of the Gasthaus (Nilesh, 2026-11-07)
     home: "Gasthaus",
     job: "Head Chef",
     pattern: "kitchen",
   },
   {
     name: "Stefan",
-    role: "worker",
+    role: "manager", // Gasthaus manager (Nilesh, 2026-11-07)
     home: "Gasthaus",
     job: "Chef",
     pattern: "evening",
@@ -159,7 +160,7 @@ const PEOPLE: Person[] = [
   },
   {
     name: "Martin",
-    role: "worker",
+    role: "manager", // Gasthaus manager (Nilesh, 2026-11-07)
     home: "Gasthaus",
     job: "Service",
     pattern: "evening",
@@ -429,7 +430,7 @@ export const refresh = internalMutation({
       );
     }
     const id = (name: string) => ids.get(name)!;
-    const oliver = id("Oliver"); // Gasthaus manager
+    const oliver = id("Oliver"); // Gasthaus admin
     const thomas = id("Thomas Neumann");
 
     // 4. Shifts: each person works 5 days out of 7 (different days off), with a few minutes
