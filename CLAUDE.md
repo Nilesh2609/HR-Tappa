@@ -144,7 +144,7 @@ Manager adds employee (name + email) → worker signs in with Clerk using that e
 | `/sign-in` | public | Clerk sign-in |
 | `/not-registered` | public | "Ask your manager to add you" / deactivated |
 | `/tap?t=…` | worker | Clock in/out + full-screen confirmation |
-| `/me` | worker | Status, this week, this month, shift list |
+| `/me` | worker | Status, this week, this month, **calendar of planned + worked shifts**, shift list |
 | `/admin` | admin | In now + needs attention + today's schedule |
 | `/schedule` | manager, admin | Weekly schedule per place: plan, change, remove shifts (`/rota` redirects here) |
 | `/admin/hours` | admin | Filters, totals, edit/add/void, export |
@@ -310,4 +310,5 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-07: **Demo team per Nilesh's description**: admins Katharina (owner) and Maya work only in the **Office**; Nilesh (Gasthaus + Hotel) and Oliver (Gasthaus) are admins too. Gasthaus managers Stefan and Martin; Hotel managers **Sabrina and Angie** (no usual job yet). Receptionists (Marie Koch, Ivan Petrov) are **workers** with the job "Reception". Mandala and Renn work at Gasthaus + Hotel (Mandala taps in / is planned in the Hotel kitchen every 4th day). Removed: Sabine Krüger, Katrin Vogel, Felix Richter, Thomas Neumann.
 - 2026-11-07: Staff list shows **no job line under names** any more (Nilesh: remove "Office", "Dish Washing", "Head Chef" under every person); the usual job is still in the Edit dialog and drives the Schedule grouping. Demo: Sabrina and Angie work at Hotel + Office.
 - 2026-11-07: **Colour-coded tags** (Nilesh: "guesthouse has one color, hotel has one color"; and the status column too). See section 8. Used on Staff (Works at, Status) and the Schedule (status tag). Soft tints with dark text, square, word always shown.
+- 2026-11-07: **Worker calendar** (Nilesh: workers should see future shifts; a calendar shows future and past best; what a manager schedules must show in the worker's calendar). `components/WorkerCalendar.tsx` in "My hours" (`MyHoursView`, so the demo Workers view shows it too): "Next shift" in words, a month grid (Mon–Sun, ‹ › for other months), planned shifts as tinted bars in the place's colour (start time from 768px), worked days as a black square, tap a day for details in words (Planned 16:00–23:15 · Gasthaus · Service; Worked 16:02–23:20 · 7h 18m). Data: `rota.myCalendar({from,to})` (`requireEmployee`, own data only, max 6 weeks) and admin-only `rota.calendarOf` for the demo. Convex queries are live, so a shift planned, changed or removed on the Schedule appears in the worker's calendar within a second, without reloading (tested with two tabs). Workers see their own plans' place and job, never notes.
 

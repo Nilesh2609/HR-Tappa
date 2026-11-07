@@ -95,6 +95,7 @@ function DemoWorker() {
       before={<DemoBar />}
       intro={picker}
       showSignOut={false}
+      employeeId={who._id as Id<"employees">}
     />
   );
 }
