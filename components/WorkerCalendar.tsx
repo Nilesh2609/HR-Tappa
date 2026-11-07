@@ -245,51 +245,72 @@ export function WorkerCalendar({
           </p>
         ) : (
           <ul className="divide-y divide-border">
-            {dayPlans.map((p) => (
-              <li key={p._id} className="flex flex-col py-2">
-                <span className="label-mono text-xs text-muted-foreground">
-                  Planned
-                </span>
-                <span className="text-lg font-semibold tabular-nums">
-                  {range(p.start, p.end)}
-                </span>
-                {(p.locationName || p.jobName) && (
-                  <span className="text-base text-muted-foreground">
-                    {[p.locationName, p.jobName].filter(Boolean).join(" · ")}
-                  </span>
-                )}
-              </li>
-            ))}
-            {dayWorked.map((w) => {
-              const open = w.clockOut === undefined;
-              const stale = open && now - w.clockIn > STALE_OPEN_MS;
-              return (
-                <li key={w._id} className="flex flex-col py-2">
-                  <span className="label-mono text-xs text-muted-foreground">
-                    Worked
-                  </span>
-                  <span className="text-lg font-semibold tabular-nums">
-                    {formatTime(w.clockIn)} –{" "}
-                    {open
-                      ? stale
-                        ? "not clocked out"
-                        : "now"
-                      : formatTime(w.clockOut!)}
-                    {!open && (
-                      <span className="font-normal text-muted-foreground">
-                        {" "}
-                        · {formatDuration(w.clockOut! - w.clockIn)}
+            {/* In time order, so a split day reads naturally: planned 08:00, worked 08:04,
+                planned 18:00, worked 18:04. */}
+            {[
+              ...dayPlans.map((p) => ({
+                kind: "plan" as const,
+                at: p.start,
+                p,
+              })),
+              ...dayWorked.map((w) => ({
+                kind: "work" as const,
+                at: w.clockIn,
+                w,
+              })),
+            ]
+              .sort((a, b) => a.at - b.at || (a.kind === "plan" ? -1 : 1))
+              .map((item) => {
+                if (item.kind === "plan") {
+                  const p = item.p;
+                  return (
+                    <li key={p._id} className="flex flex-col py-2">
+                      <span className="label-mono text-xs text-muted-foreground">
+                        Planned
+                      </span>
+                      <span className="text-lg font-semibold tabular-nums">
+                        {range(p.start, p.end)}
+                      </span>
+                      {(p.locationName || p.jobName) && (
+                        <span className="text-base text-muted-foreground">
+                          {[p.locationName, p.jobName]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
+                    </li>
+                  );
+                }
+                const w = item.w;
+                const open = w.clockOut === undefined;
+                const stale = open && now - w.clockIn > STALE_OPEN_MS;
+                return (
+                  <li key={w._id} className="flex flex-col py-2">
+                    <span className="label-mono text-xs text-muted-foreground">
+                      Worked
+                    </span>
+                    <span className="text-lg font-semibold tabular-nums">
+                      {formatTime(w.clockIn)} –{" "}
+                      {open
+                        ? stale
+                          ? "not clocked out"
+                          : "now"
+                        : formatTime(w.clockOut!)}
+                      {!open && (
+                        <span className="font-normal text-muted-foreground">
+                          {" "}
+                          · {formatDuration(w.clockOut! - w.clockIn)}
+                        </span>
+                      )}
+                    </span>
+                    {w.locationName && (
+                      <span className="text-base text-muted-foreground">
+                        {w.locationName}
                       </span>
                     )}
-                  </span>
-                  {w.locationName && (
-                    <span className="text-base text-muted-foreground">
-                      {w.locationName}
-                    </span>
-                  )}
-                </li>
-              );
-            })}
+                  </li>
+                );
+              })}
           </ul>
         )}
       </div>

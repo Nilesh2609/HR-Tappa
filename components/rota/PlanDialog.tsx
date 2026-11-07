@@ -83,18 +83,29 @@ export function PlanDialog({
   people,
   jobs,
   onClose,
+  onPlanAnother,
 }: {
   mode: PlanDialogMode | null; // null = closed
   people: PlanPerson[];
   jobs: PlanJob[];
   onClose: () => void;
+  // From a planned shift: plan a second one for the same person and day (split days).
+  onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
 }) {
   return (
     <Dialog open={mode !== null} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         {/* The popup unmounts when closed, so the form starts fresh on every open. */}
         {mode !== null && (
-          <PlanForm mode={mode} people={people} jobs={jobs} onDone={onClose} />
+          <PlanForm
+            // A new key when switching from "change" to "plan another", so the form starts fresh.
+            key={mode.kind === "edit" ? mode.plan._id : `add-${mode.date}`}
+            mode={mode}
+            people={people}
+            jobs={jobs}
+            onDone={onClose}
+            onPlanAnother={onPlanAnother}
+          />
         )}
       </DialogContent>
     </Dialog>
@@ -106,11 +117,13 @@ function PlanForm({
   people,
   jobs,
   onDone,
+  onPlanAnother,
 }: {
   mode: PlanDialogMode;
   people: PlanPerson[];
   jobs: PlanJob[];
   onDone: () => void;
+  onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
 }) {
   const add = useMutation(api.rota.add);
   const update = useMutation(api.rota.update);
@@ -390,14 +403,28 @@ function PlanForm({
       ) : (
         <DialogFooter className="sm:justify-between">
           {mode.kind === "edit" ? (
-            <Button
-              type="button"
-              variant="ghost"
-              className="h-11 px-4 text-base hover:text-brand"
-              onClick={() => setConfirmRemove(true)}
-            >
-              Remove shift
-            </Button>
+            <div className="flex flex-wrap gap-1">
+              {onPlanAnother && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 px-4 text-base"
+                  onClick={() =>
+                    onPlanAnother(mode.plan.employeeId, mode.plan.date)
+                  }
+                >
+                  Plan another shift this day
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 px-4 text-base hover:text-brand"
+                onClick={() => setConfirmRemove(true)}
+              >
+                Remove shift
+              </Button>
+            </div>
           ) : (
             <span />
           )}

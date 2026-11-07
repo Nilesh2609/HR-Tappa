@@ -184,7 +184,7 @@ export default function SchedulePage() {
             </span>
             <br />
             {view === "week"
-              ? "Who works when, one place at a time. Click a shift to change it, or + to plan one."
+              ? "Who works when, one place at a time. Click a shift to change it (or to plan a second one that day), or + to plan one."
               : "Who is planned each day this month. Click a day to open its week."}
           </>
         }
@@ -361,7 +361,7 @@ export default function SchedulePage() {
 
           {/* Laptops and tablets: people × days. */}
           <div className="hidden overflow-x-auto border-t border-foreground md:block">
-            <table className="w-full min-w-[56rem] table-fixed border-collapse text-sm">
+            <table className="w-full min-w-[66rem] table-fixed border-collapse text-sm">
               <thead>
                 <tr className="border-b border-foreground">
                   <th
@@ -595,6 +595,7 @@ export default function SchedulePage() {
         }))}
         jobs={jobs.filter((j) => j.active)}
         onClose={() => setDialog(null)}
+        onPlanAnother={(employeeId, date) => openAdd(date, employeeId)}
       />
       <NoteDialog person={notePerson} onClose={() => setNotePerson(null)} />
     </AdminPage>

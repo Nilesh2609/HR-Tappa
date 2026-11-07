@@ -85,6 +85,12 @@ type Person = {
   status?: "vacation" | "sick" | "off" | "training"; // missing = working
 };
 
+/** A split day: morning in the Hotel, evening in the Gasthaus (Nilesh, 2026-11-07). */
+const SPLIT_DAY: { place: Place; job: Job; start: string; end: string }[] = [
+  { place: "Hotel", job: "Breakfast service", start: "08:00", end: "13:00" },
+  { place: "Gasthaus", job: "Service", start: "18:00", end: "22:00" },
+];
+
 const NOTES: Record<string, string> = {
   Oliver: "Orders fish and vegetables on Tuesdays. Plan him in early that day.",
   Mandala: "Prefers evening shifts. No shifts on Sunday mornings.",
@@ -458,6 +464,25 @@ export const refresh = internalMutation({
           berlinToUtc(pattern.nextDay ? addDays(date, 1) : date, pattern.end)! +
           (jitter(back, i, 25) - 5) * MINUTE;
         if (inMs > now) continue; // hasn't started yet
+        // Renn works a split day every third day: breakfast in the Hotel 08:00–13:00, then
+        // service in the Gasthaus 18:00–22:00. Two taps in, two taps out, at two stickers.
+        if (p.name === "Renn" && back % 3 === 1) {
+          for (const part of SPLIT_DAY) {
+            const a =
+              berlinToUtc(date, part.start)! +
+              (jitter(i, back, 9) - 4) * MINUTE;
+            const b =
+              berlinToUtc(date, part.end)! + (jitter(back, i, 11) - 3) * MINUTE;
+            if (a > now) continue;
+            await insert({
+              employeeId: id(p.name),
+              locationId: places[part.place],
+              clockIn: a,
+              clockOut: b <= now ? b : undefined,
+            });
+          }
+          continue;
+        }
         // Mandala (Gasthaus) also works in the Hotel kitchen: she taps the Hotel sticker.
         const at =
           p.name === "Mandala" && back % 4 === 0
@@ -555,6 +580,22 @@ export const refresh = internalMutation({
         // Away (vacation, sick…): nothing planned from today on.
         if (p.status !== undefined && p.status !== "training" && back <= 0)
           continue;
+        // Renn's split day (see above): two planned shifts at two places, two jobs.
+        if (p.name === "Renn" && mod(back, 3) === 1) {
+          for (const part of SPLIT_DAY) {
+            await ctx.db.insert("plannedShifts", {
+              employeeId: id(p.name),
+              locationId: places[part.place],
+              jobId: job(part.job),
+              start: berlinToUtc(date, part.start)!,
+              end: berlinToUtc(date, part.end)!,
+              updatedBy: oliver,
+              updatedAt: now,
+            });
+            planned++;
+          }
+          continue;
+        }
         const mandalaHelps = p.name === "Mandala" && mod(back, 4) === 0;
         const hannahHelps = p.name === "Hannah Wolf" && mod(back, 5) === 0;
         await ctx.db.insert("plannedShifts", {
