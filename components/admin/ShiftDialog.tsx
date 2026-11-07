@@ -215,7 +215,7 @@ function ShiftForm({
               ? "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started."
               : "For when someone couldn't tap."
             : noClockOut
-              ? `Clocked in ${formatDateKey(startKey)} at ${formatTime(mode.shift.clockIn)} and never clocked out. Enter the time they left. The original times are kept in the history.`
+              ? `Clocked in ${formatDateKey(startKey)} at ${formatTime(mode.shift.clockIn)} with no clock-out time yet. Enter the time they left. The original times are kept in the history.`
               : `Recorded: ${formatDateKey(startKey)} ${formatTime(mode.shift.clockIn)} – ${formatTime(mode.shift.clockOut!)}. The original times are kept in the history.`}
         </DialogDescription>
       </DialogHeader>
