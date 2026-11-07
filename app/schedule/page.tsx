@@ -481,7 +481,7 @@ export default function SchedulePage() {
                 {people.length > 0 && (
                   <a
                     href="#schedule-people"
-                    className="underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
+                    className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
                   >
                     Status and notes
                   </a>
