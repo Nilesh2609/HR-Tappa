@@ -11,15 +11,21 @@ import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { PlaceFilter } from "@/components/admin/PlaceFilter";
 import { PlanDialog, type PlanDialogMode } from "@/components/rota/PlanDialog";
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
+import { MonthView } from "@/components/rota/MonthView";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { StatusTag } from "@/components/admin/StaffStatus";
 import {
   addDays,
   berlinDateKey,
   berlinToUtc,
+  daysBetween,
   formatDateKey,
   formatDuration,
+  formatMonth,
   formatTime,
   formatWeekday,
+  monthRange,
   weekDateKeys,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
@@ -44,6 +50,9 @@ export default function SchedulePage() {
   const me = useQuery(api.employees.me);
   const places = useQuery(api.locations.names);
   const [weekStart, setWeekStart] = useState<string | null>(null); // null = this week
+  // Week = plan and change shifts; Month = overview of who's planned each day.
+  const [view, setView] = useState<"week" | "month">("week");
+  const [monthStart, setMonthStart] = useState<string | null>(null); // null = this month
   const [placeChoice, setPlaceChoice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<PlanDialogMode | null>(null);
   const [notePerson, setNotePerson] = useState<NotePerson | null>(null);
@@ -61,12 +70,20 @@ export default function SchedulePage() {
 
   const week = useQuery(
     api.rota.week,
-    shownWeek !== null && placeId !== null
+    view === "week" && shownWeek !== null && placeId !== null
       ? { weekStart: shownWeek, locationId: placeId as Id<"locations"> }
       : "skip",
   );
+  const thisMonth = today !== null ? monthRange(today).from : null;
+  const shownMonth = monthStart ?? thisMonth;
 
-  if (places === undefined || today === null || shownWeek === null) {
+  if (
+    places === undefined ||
+    today === null ||
+    shownWeek === null ||
+    thisWeek === null ||
+    shownMonth === null
+  ) {
     return <LoadingBlocks />;
   }
   if (places.length === 0) {
@@ -108,6 +125,40 @@ export default function SchedulePage() {
       });
   }
 
+  // "This week", "Next week", "In 2 weeks", "Last week", "3 weeks ago".
+  const weeksAway = Math.round(daysBetween(thisWeek, shownWeek) / 7);
+  const weekLabel =
+    weeksAway === 0
+      ? "This week"
+      : weeksAway === 1
+        ? "Next week"
+        : weeksAway === -1
+          ? "Last week"
+          : weeksAway > 1
+            ? `In ${weeksAway} weeks`
+            : `${-weeksAway} weeks ago`;
+  const monthDays = monthRange(shownMonth);
+  const step = (dir: -1 | 1) =>
+    view === "week"
+      ? setWeekStart(addDays(shownWeek, 7 * dir))
+      : setMonthStart(
+          monthRange(
+            dir === -1 ? addDays(monthDays.from, -1) : addDays(monthDays.to, 1),
+          ).from,
+        );
+  const atNow =
+    view === "week" ? shownWeek === thisWeek : shownMonth === thisMonth;
+  // Jump to any date: shows the week (or month) that contains it.
+  const jumpTo = (date: string) => {
+    if (!date) return;
+    setWeekStart(weekDateKeys(date)[0]);
+    setMonthStart(monthRange(date).from);
+  };
+  const openWeekOf = (date: string) => {
+    setWeekStart(weekDateKeys(date)[0]);
+    setView("week");
+  };
+
   const openAdd = (date: string, employeeId?: Id<"employees">) =>
     place &&
     setDialog({
@@ -127,12 +178,14 @@ export default function SchedulePage() {
         description={
           <>
             <span className="label-mono text-sm">
-              {shownWeek === thisWeek ? "This week" : "Week"} ·{" "}
-              {formatDateKey(days[0])} – {formatDateKey(days[6])}
+              {view === "week"
+                ? `${weekLabel} · ${formatDateKey(days[0])} – ${formatDateKey(days[6])}`
+                : formatMonth(shownMonth)}
             </span>
             <br />
-            Who works when, one place at a time. Click a shift to change it, or
-            + to plan one.
+            {view === "week"
+              ? "Who works when, one place at a time. Click a shift to change it, or + to plan one."
+              : "Who is planned each day this month. Click a day to open its week."}
           </>
         }
         actions={
@@ -146,13 +199,40 @@ export default function SchedulePage() {
                 onChange={setPlaceChoice}
               />
             )}
-            <div role="group" aria-label="Week" className="flex">
+            <div role="group" aria-label="View" className="grid gap-1">
+              <span className="label-mono text-xs">View</span>
+              <div className="flex">
+                {(["week", "month"] as const).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={view === v}
+                    onClick={() => setView(v)}
+                    className={cn(
+                      "relative -ml-px inline-flex h-11 items-center border border-foreground px-3 text-base first:ml-0 hover:bg-muted focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                      view === v &&
+                        "bg-foreground font-bold text-background hover:bg-foreground",
+                    )}
+                  >
+                    {v === "week" ? "Week" : "Month"}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div
+              role="group"
+              aria-label={view === "week" ? "Week" : "Month"}
+              className="flex"
+            >
               <Button
                 variant="outline"
                 className="h-11 px-3 text-base"
-                onClick={() => setWeekStart(addDays(shownWeek, -7))}
+                onClick={() => step(-1)}
               >
-                ← <span className="sr-only">Previous week</span>
+                ←{" "}
+                <span className="sr-only">
+                  Previous {view === "week" ? "week" : "month"}
+                </span>
                 <span aria-hidden className="hidden sm:inline">
                   &nbsp;Previous
                 </span>
@@ -160,27 +240,51 @@ export default function SchedulePage() {
               <Button
                 variant="outline"
                 className="-ml-px h-11 px-3 text-base"
-                disabled={shownWeek === thisWeek}
-                onClick={() => setWeekStart(null)}
+                disabled={atNow}
+                onClick={() =>
+                  view === "week" ? setWeekStart(null) : setMonthStart(null)
+                }
               >
-                This week
+                {view === "week" ? "This week" : "This month"}
               </Button>
               <Button
                 variant="outline"
                 className="-ml-px h-11 px-3 text-base"
-                onClick={() => setWeekStart(addDays(shownWeek, 7))}
+                onClick={() => step(1)}
               >
                 <span aria-hidden className="hidden sm:inline">
                   Next&nbsp;
                 </span>
-                <span className="sr-only">Next week</span> →
+                <span className="sr-only">
+                  Next {view === "week" ? "week" : "month"}
+                </span>{" "}
+                →
               </Button>
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="schedule-jump" className="label-mono text-xs">
+                Go to date
+              </Label>
+              <Input
+                id="schedule-jump"
+                type="date"
+                className="h-11 w-44 text-base"
+                value={view === "week" ? shownWeek : shownMonth}
+                onChange={(e) => jumpTo(e.target.value)}
+              />
             </div>
           </div>
         }
       />
 
-      {week === undefined ? (
+      {view === "month" && placeId !== null ? (
+        <MonthView
+          monthStart={shownMonth}
+          locationId={placeId as Id<"locations">}
+          today={today}
+          onOpenWeek={openWeekOf}
+        />
+      ) : week === undefined ? (
         <LoadingBlocks />
       ) : (
         <>

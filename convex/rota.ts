@@ -192,6 +192,59 @@ export const week = query({
   },
 });
 
+/**
+ * Month view of the schedule for one place: every planned shift between two Berlin dates
+ * (at most 6 weeks, i.e. the weeks a month grid shows), with the person's name and the job.
+ */
+export const month = query({
+  args: { from: v.string(), to: v.string(), locationId: v.id("locations") },
+  returns: v.array(
+    v.object({
+      _id: v.id("plannedShifts"),
+      employeeId: v.id("employees"),
+      date: v.string(),
+      start: v.number(),
+      end: v.number(),
+      name: v.string(),
+      jobName: v.optional(v.string()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    if (!isDateKey(args.from) || !isDateKey(args.to))
+      throw new ConvexError("Pick valid dates");
+    const span = daysBetween(args.from, args.to);
+    if (span < 0 || span > 42) throw new ConvexError("Pick at most 6 weeks");
+    const plans = (await plansBetween(ctx, args.from, args.to)).filter(
+      (p) => p.locationId === args.locationId,
+    );
+    const names = new Map<Id<"employees">, string>();
+    const jobs = new Map(
+      (await ctx.db.query("jobs").collect()).map((j) => [j._id, j.name]),
+    );
+    const rows = [];
+    for (const p of plans) {
+      if (!names.has(p.employeeId))
+        names.set(
+          p.employeeId,
+          (await ctx.db.get(p.employeeId))?.name ?? "Unknown",
+        );
+      rows.push({
+        _id: p._id,
+        employeeId: p.employeeId,
+        date: berlinDateKey(p.start),
+        start: p.start,
+        end: p.end,
+        name: names.get(p.employeeId)!,
+        jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+      });
+    }
+    return rows.sort(
+      (a, b) => a.start - b.start || a.name.localeCompare(b.name),
+    );
+  },
+});
+
 /** Admin dashboard: everything planned for today, with whether that person is clocked in now. */
 export const today = query({
   args: {},
