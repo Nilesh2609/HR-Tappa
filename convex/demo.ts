@@ -78,7 +78,7 @@ type Person = {
   name: string;
   role: "admin" | "manager" | "worker";
   home: Place;
-  job: Job;
+  job?: Job; // missing = no usual job yet
   pattern: Pattern;
   active?: false;
   also?: Place[]; // other places they work at (shown as extra tags)
@@ -89,28 +89,26 @@ const NOTES: Record<string, string> = {
   Oliver: "Orders fish and vegetables on Tuesdays. Plan him in early that day.",
   Mandala: "Prefers evening shifts. No shifts on Sunday mornings.",
   Noha: "Learning on the grill. Pair with Oliver or Stefan.",
-  "Felix Richter": "Can also cook in the Gasthaus kitchen.",
   "Hannah Wolf": "Can help in the Hotel kitchen at breakfast.",
-  "Katrin Vogel": "Covers Reception when someone is ill.",
+  Katharina: "Owner.",
 };
 
 // Gasthaus: Nilesh's real team list (2026-11-06), with made-up emails. Hotel: example staff.
-// Admins besides Nilesh: Maya and Katharina (Hotel + Office) and Oliver (Gasthaus).
-// Gasthaus managers: Stefan and Martin.
+// Admins besides Nilesh: Katharina (owner) and Maya, who only work in the Office, and Oliver
+// (Gasthaus). Gasthaus managers: Stefan and Martin. Hotel managers: Sabrina and Angie.
+// Receptionists are workers (job "Reception"). Nilesh, Mandala and Renn work at both places.
 const PEOPLE: Person[] = [
   {
     name: "Maya",
     role: "admin",
-    home: "Hotel",
-    also: ["Office"],
+    home: "Office",
     job: "Office",
     pattern: "office",
   },
   {
     name: "Katharina",
     role: "admin",
-    home: "Hotel",
-    also: ["Office", "Gasthaus"],
+    home: "Office",
     job: "Office",
     pattern: "office",
   },
@@ -147,6 +145,7 @@ const PEOPLE: Person[] = [
     name: "Mandala",
     role: "worker",
     home: "Gasthaus",
+    also: ["Hotel"],
     job: "Dish Washing",
     pattern: "evening",
   },
@@ -177,6 +176,7 @@ const PEOPLE: Person[] = [
     name: "Renn",
     role: "worker",
     home: "Gasthaus",
+    also: ["Hotel"],
     job: "Service",
     pattern: "evening",
   },
@@ -189,23 +189,8 @@ const PEOPLE: Person[] = [
     active: false,
   },
   // Hotel
-  {
-    name: "Thomas Neumann",
-    role: "manager",
-    home: "Hotel",
-    job: "Office",
-    pattern: "office",
-    also: ["Office"],
-  },
-  // A manager who also works reception shifts.
-  {
-    name: "Katrin Vogel",
-    role: "manager",
-    home: "Hotel",
-    job: "Reception",
-    pattern: "late",
-    also: ["Gasthaus"],
-  },
+  { name: "Sabrina", role: "manager", home: "Hotel", pattern: "office" },
+  { name: "Angie", role: "manager", home: "Hotel", pattern: "late" },
   {
     name: "Marie Koch",
     role: "worker",
@@ -241,14 +226,6 @@ const PEOPLE: Person[] = [
     home: "Hotel",
     job: "Housekeeping",
     pattern: "early",
-  },
-  {
-    name: "Felix Richter",
-    role: "worker",
-    home: "Hotel",
-    job: "Hotel kitchen",
-    pattern: "late",
-    also: ["Gasthaus"],
   },
   {
     name: "Noah Schäfer",
@@ -402,9 +379,9 @@ export const refresh = internalMutation({
         ...(e.role === "manager" ? { role: "admin" as const } : {}),
         ...(e.email === "nileshsuvarna4@gmail.com"
           ? {
-              // Nilesh works everywhere: Gasthaus, Hotel and the office.
+              // Nilesh works in the Gasthaus and the Hotel.
               homeLocationId: places.Gasthaus,
-              locationIds: [places.Gasthaus, places.Hotel, places.Office],
+              locationIds: [places.Gasthaus, places.Hotel],
               jobId: job("Dish Washing"),
             }
           : {}),
@@ -424,14 +401,14 @@ export const refresh = internalMutation({
           homeLocationId: places[p.home],
           locationIds: [p.home, ...(p.also ?? [])].map((pl) => places[pl]),
           status: p.status,
-          jobId: job(p.job),
+          jobId: p.job ? job(p.job) : undefined,
           note: NOTES[p.name],
         }),
       );
     }
     const id = (name: string) => ids.get(name)!;
     const oliver = id("Oliver"); // Gasthaus admin
-    const thomas = id("Thomas Neumann");
+    const sabrina = id("Sabrina"); // Hotel manager
 
     // 4. Shifts: each person works 5 days out of 7 (different days off), with a few minutes
     //    of natural variation. Nothing in the future; a shift running right now stays open.
@@ -468,10 +445,10 @@ export const refresh = internalMutation({
           berlinToUtc(pattern.nextDay ? addDays(date, 1) : date, pattern.end)! +
           (jitter(back, i, 25) - 5) * MINUTE;
         if (inMs > now) continue; // hasn't started yet
-        // Felix (Hotel) sometimes helps out in the Gasthaus: he taps the Gasthaus sticker.
+        // Mandala (Gasthaus) also works in the Hotel kitchen: she taps the Hotel sticker.
         const at =
-          p.name === "Felix Richter" && back % 4 === 0
-            ? places.Gasthaus
+          p.name === "Mandala" && back % 4 === 0
+            ? places.Hotel
             : places[p.home];
         const shiftId = await insert({
           employeeId: id(p.name),
@@ -517,7 +494,7 @@ export const refresh = internalMutation({
       clockIn: berlinToUtc(marieDay, "06:30")!,
       clockOut: berlinToUtc(marieDay, "14:30")!,
       source: "manual",
-      editedBy: thomas,
+      editedBy: sabrina,
       editedAt: berlinToUtc(marieDay, "15:10")!,
       editReason: "Phone battery dead, added from paper sheet",
     });
@@ -547,8 +524,8 @@ export const refresh = internalMutation({
 
     // 5. The rota: this week and next week, following each person's usual pattern and days
     //    off (so the past days of this week match what they actually worked). Overlaps, as in
-    //    real life: Felix (Hotel kitchen) cooks as Chef in the Gasthaus every 4th day; Hannah
-    //    (Housekeeping) helps in the Hotel kitchen every 5th day; Katrin (manager) does Reception.
+    //    real life: Mandala (Dish Washing, Gasthaus) works in the Hotel kitchen every 4th day;
+    //    Hannah (Housekeeping) helps in the Hotel kitchen every 5th day.
     const rotaDays = [
       ...weekDateKeys(today),
       ...weekDateKeys(addDays(today, 7)),
@@ -564,22 +541,23 @@ export const refresh = internalMutation({
         // Away (vacation, sick…): nothing planned from today on.
         if (p.status !== undefined && p.status !== "training" && back <= 0)
           continue;
-        const felixHelps = p.name === "Felix Richter" && mod(back, 4) === 0;
+        const mandalaHelps = p.name === "Mandala" && mod(back, 4) === 0;
         const hannahHelps = p.name === "Hannah Wolf" && mod(back, 5) === 0;
         await ctx.db.insert("plannedShifts", {
           employeeId: id(p.name),
-          locationId: felixHelps ? places.Gasthaus : places[p.home],
-          jobId: felixHelps
-            ? job("Chef")
-            : hannahHelps
+          locationId: mandalaHelps ? places.Hotel : places[p.home],
+          jobId:
+            mandalaHelps || hannahHelps
               ? job("Hotel kitchen")
-              : job(p.job),
+              : p.job
+                ? job(p.job)
+                : undefined,
           start: berlinToUtc(date, pattern.start)!,
           end: berlinToUtc(
             pattern.nextDay ? addDays(date, 1) : date,
             pattern.end,
           )!,
-          updatedBy: p.home === "Gasthaus" ? oliver : thomas,
+          updatedBy: p.home === "Gasthaus" ? oliver : sabrina,
           updatedAt: now,
         });
         planned++;
