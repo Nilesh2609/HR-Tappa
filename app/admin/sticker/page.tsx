@@ -33,7 +33,7 @@ export default function StickerPage() {
   return (
     <AdminPage>
       <PageHeader
-        title="Sticker links"
+        title="Places & stickers"
         description="Each place has its own sticker and link, so the hours show where people worked."
       />
       {places === undefined ? (

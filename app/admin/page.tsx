@@ -138,8 +138,8 @@ export default function AdminDashboard() {
       }
       todo={
         urgent
-          ? "Came in but didn't tap? Add the shift. Not coming today? Mark it."
-          : `Marked ${STATUS_LABELS[r.status]}, so probably not coming. Mark it, or add the shift if they came.`
+          ? "Came in but didn't tap? Add the worked shift. Not coming today? Mark it."
+          : `Marked ${STATUS_LABELS[r.status]}, so probably not coming. Mark it, or add the worked shift if they came.`
       }
       actions={
         <>
@@ -517,7 +517,7 @@ export default function AdminDashboard() {
                 href="/admin/sticker"
                 className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
               >
-                Sticker links
+                Places &amp; stickers
               </Link>
             </div>
           </section>

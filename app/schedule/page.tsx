@@ -182,7 +182,7 @@ export default function SchedulePage() {
       <AdminPage>
         <PageHeader title="Schedule" />
         <p className="text-lg">
-          No places yet. An admin adds them under Setup → Sticker links.
+          No places yet. An admin adds them under Setup → Places &amp; stickers.
         </p>
       </AdminPage>
     );
