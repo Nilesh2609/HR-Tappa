@@ -159,22 +159,6 @@ export default function AdminDashboard() {
           </span>
         }
         description={`${formatWeekday(now)} ${formatDate(now)}. Updates by itself when someone taps in or out.`}
-        actions={
-          <>
-            <Link
-              href="/admin/hours"
-              className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
-            >
-              See hours
-            </Link>
-            <Link
-              href="/schedule"
-              className="inline-flex h-11 items-center bg-primary px-4 text-base font-medium text-primary-foreground hover:bg-primary/80"
-            >
-              Plan the schedule
-            </Link>
-          </>
-        }
       />
 
       <dl className="grid grid-cols-3 border-y border-foreground">
