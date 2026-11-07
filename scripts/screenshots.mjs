@@ -95,7 +95,27 @@ const children = [];
 const log = (...a) => console.log("[shots]", ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// `next dev` rewrites tsconfig.json (adds the .next-local type folders) and AGENTS.md on start.
+// Those are shared project files, so we put them back exactly as they were.
+const touchedByNext = ["tsconfig.json", "AGENTS.md"].map((f) => path.join(ROOT, f));
+const originals = new Map();
+function snapshotProjectFiles() {
+  for (const f of touchedByNext) {
+    if (fs.existsSync(f)) originals.set(f, fs.readFileSync(f));
+  }
+}
+function restoreProjectFiles() {
+  for (const [f, content] of originals) {
+    try {
+      if (!fs.readFileSync(f).equals(content)) fs.writeFileSync(f, content);
+    } catch {
+      // file removed meanwhile: leave it
+    }
+  }
+}
+
 function cleanup() {
+  restoreProjectFiles();
   for (const child of children) {
     try {
       process.kill(-child.pid, "SIGTERM"); // whole process group (next dev spawns workers)
@@ -298,6 +318,7 @@ function makeKeys() {
 
 async function startNext(backendUrl) {
   log("starting next dev (first page compile can take a minute) …");
+  snapshotProjectFiles();
   start(
     path.join(ROOT, "node_modules", ".bin", "next"),
     ["dev", "--port", String(NEXT_PORT)],
@@ -317,6 +338,7 @@ async function startNext(backendUrl) {
   // "localhost", not 127.0.0.1: next dev only serves its dev scripts to localhost by default.
   const url = `http://localhost:${NEXT_PORT}`;
   await waitFor(`${url}/not-registered`, "next dev", 180_000, (r) => r.status < 500);
+  restoreProjectFiles();
   log(`app at ${url}`);
   return url;
 }
@@ -416,7 +438,14 @@ async function main() {
       await page.goto(appUrl + route, { waitUntil: "load", timeout: 180_000 });
       await settle(page);
       const file = path.join(out, fileName(shot, vpName));
-      await page.screenshot({ path: file, fullPage: true });
+      // Grow the window to the page's full height instead of `fullPage`, so fixed parts
+      // (the laptop sidebar) reach the bottom of the picture like on a real screen.
+      const fullHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+      if (fullHeight > vp.height) {
+        await page.setViewportSize({ width: vp.width, height: fullHeight });
+        await sleep(400);
+      }
+      await page.screenshot({ path: file });
       const landed = new URL(page.url()).pathname;
       const note = landed !== route.split("?")[0] ? ` (landed on ${landed})` : "";
       log(`${path.relative(process.cwd(), file)}${note}`);
