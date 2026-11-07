@@ -14,6 +14,13 @@ import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import { MonthView } from "@/components/rota/MonthView";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { StatusTag } from "@/components/admin/StaffStatus";
 import {
   addDays,
@@ -42,6 +49,7 @@ const dayName = (key: string) => formatWeekday(berlinToUtc(key, "12:00") ?? 0);
 const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
 const timeRange = (p: { start: number; end: number }) =>
   `${formatTime(p.start)}–${formatTime(p.end)}`;
+const EVERYONE = "everyone";
 
 // The schedule: plan who works when, one week and one place at a time. Laptop: a grid of people
 // × days using the full width (person column pinned when it scrolls). Phone: one list per day.
@@ -56,6 +64,8 @@ export default function SchedulePage() {
   const [placeChoice, setPlaceChoice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<PlanDialogMode | null>(null);
   const [notePerson, setNotePerson] = useState<NotePerson | null>(null);
+  // Person picker: everyone, or one person's schedule (to see and plan just their shifts).
+  const [personChoice, setPersonChoice] = useState<string>(EVERYONE);
 
   const today = now !== null ? berlinDateKey(now) : null;
   const thisWeek = today !== null ? weekDateKeys(today)[0] : null;
@@ -68,9 +78,10 @@ export default function SchedulePage() {
     null;
   const place = places?.find((p) => p._id === placeId);
 
+  // Loaded in Month view too: it supplies the people for the Person picker.
   const week = useQuery(
     api.rota.week,
-    view === "week" && shownWeek !== null && placeId !== null
+    shownWeek !== null && placeId !== null
       ? { weekStart: shownWeek, locationId: placeId as Id<"locations"> }
       : "skip",
   );
@@ -100,6 +111,21 @@ export default function SchedulePage() {
   const days = weekDateKeys(shownWeek);
   const people = week?.people ?? [];
   const planned = (week?.plans ?? []).length;
+  // The chosen person, if they're on this place's list; otherwise (e.g. after switching
+  // place) everyone is shown.
+  const chosen = people.find((p) => p._id === personChoice) ?? null;
+  const shownPeople = chosen ? [chosen] : people;
+  const personPlans = chosen
+    ? (week?.plans ?? []).filter((p) => p.employeeId === chosen._id)
+    : [];
+  const personTotal = personPlans.reduce(
+    (sum, p) => sum + (p.end - p.start),
+    0,
+  );
+  // Labels for the Person picker (Base UI's Select shows these for the chosen value).
+  const peopleByName = [...people].sort((a, b) => a.name.localeCompare(b.name));
+  const personItems: Record<string, string> = { [EVERYONE]: "Everyone" };
+  for (const p of peopleByName) personItems[p._id] = p.name;
 
   // Jobs: names, and the rota grouped by each person's usual job (this place's jobs first).
   const jobs = week?.jobs ?? [];
@@ -111,7 +137,7 @@ export default function SchedulePage() {
     return (j.locationId === placeId ? 0 : 1_000) + j.order;
   };
   const groups: { key: string; title: string; people: typeof people }[] = [];
-  for (const person of [...people].sort(
+  for (const person of [...shownPeople].sort(
     (a, b) => jobOrder(a.jobId) - jobOrder(b.jobId),
   )) {
     const key = person.jobId ?? "none";
@@ -183,9 +209,13 @@ export default function SchedulePage() {
                 : formatMonth(shownMonth)}
             </span>
             <br />
-            {view === "week"
-              ? "Who works when, one place at a time. Click a shift to change it (or to plan a second one that day), or + to plan one."
-              : "Who is planned each day this month. Click a day to open its week."}
+            {chosen
+              ? view === "week"
+                ? `${chosen.name}'s shifts. Click a shift to change it (or to plan a second one that day), or + to plan one.`
+                : `${chosen.name}'s shifts this month. Click a day to open its week.`
+              : view === "week"
+                ? "Who works when, one place at a time. Click a shift to change it (or to plan a second one that day), or + to plan one."
+                : "Who is planned each day this month. Click a day to open its week."}
           </>
         }
         actions={
@@ -199,6 +229,33 @@ export default function SchedulePage() {
                 onChange={setPlaceChoice}
               />
             )}
+            <div className="grid gap-1">
+              <Label htmlFor="schedule-person" className="label-mono text-xs">
+                Person
+              </Label>
+              <Select
+                items={personItems}
+                value={chosen?._id ?? EVERYONE}
+                onValueChange={(value) =>
+                  setPersonChoice(typeof value === "string" ? value : EVERYONE)
+                }
+              >
+                <SelectTrigger
+                  id="schedule-person"
+                  className="h-11 w-56 text-base"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={EVERYONE}>Everyone</SelectItem>
+                  {peopleByName.map((p) => (
+                    <SelectItem key={p._id} value={p._id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <div role="group" aria-label="View" className="grid gap-1">
               <span className="label-mono text-xs">View</span>
               <div className="flex">
@@ -281,6 +338,7 @@ export default function SchedulePage() {
         <MonthView
           monthStart={shownMonth}
           locationId={placeId as Id<"locations">}
+          employeeId={chosen?._id}
           today={today}
           onOpenWeek={openWeekOf}
         />
@@ -289,15 +347,41 @@ export default function SchedulePage() {
       ) : (
         <>
           <p className="text-base text-muted-foreground">
-            {place?.name}: {planned} {planned === 1 ? "shift" : "shifts"}{" "}
-            planned for {people.length}{" "}
-            {people.length === 1 ? "person" : "people"}.
+            {chosen ? (
+              <>
+                {chosen.name}: {personPlans.length}{" "}
+                {personPlans.length === 1 ? "shift" : "shifts"} planned at{" "}
+                {place?.name} this week
+                {personTotal > 0 && ` (${formatDuration(personTotal)})`}.{" "}
+                <button
+                  type="button"
+                  onClick={() => setPersonChoice(EVERYONE)}
+                  className="underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  Show everyone
+                </button>
+              </>
+            ) : (
+              <>
+                {place?.name}: {planned} {planned === 1 ? "shift" : "shifts"}{" "}
+                planned for {people.length}{" "}
+                {people.length === 1 ? "person" : "people"}.
+              </>
+            )}
           </p>
 
           {/* Phones: one list per day. */}
           <div className="flex flex-col gap-4 md:hidden">
             {days.map((d) => {
-              const dayPlans = week.plans.filter((p) => p.date === d);
+              const dayPlans = week.plans.filter(
+                (p) => p.date === d && (!chosen || p.employeeId === chosen._id),
+              );
+              // One person: also show their shifts at other places that day.
+              const dayElsewhere = chosen
+                ? week.elsewhere.filter(
+                    (p) => p.date === d && p.employeeId === chosen._id,
+                  )
+                : [];
               return (
                 <section
                   key={d}
@@ -342,16 +426,25 @@ export default function SchedulePage() {
                         </button>
                       </li>
                     ))}
+                    {dayElsewhere.map((p) => (
+                      <li
+                        key={p._id}
+                        className="label-mono flex min-h-12 items-center justify-between gap-3 border border-dashed border-border px-1 py-2 text-xs text-muted-foreground"
+                      >
+                        <span>{p.locationName}</span>
+                        <span className="tabular-nums">{timeRange(p)}</span>
+                      </li>
+                    ))}
                   </ul>
                   <Button
                     variant="outline"
                     className="mt-1 h-11 w-full text-base"
-                    onClick={() => openAdd(d)}
+                    onClick={() => openAdd(d, chosen?._id)}
                   >
                     <Plus aria-hidden className="size-4" /> Plan a shift
                     <span className="sr-only">
-                      {" "}
-                      on {dayName(d)} {formatDateKey(d)}
+                      {chosen ? ` for ${chosen.name}` : ""} on {dayName(d)}{" "}
+                      {formatDateKey(d)}
                     </span>
                   </Button>
                 </section>
@@ -553,7 +646,8 @@ export default function SchedulePage() {
                   }),
                 ])}
               </tbody>
-              <tfoot>
+              {/* People per day only makes sense for everyone. */}
+              <tfoot className={cn(chosen && "hidden")}>
                 <tr className="border-t border-foreground">
                   <th
                     scope="row"
