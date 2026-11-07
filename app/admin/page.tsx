@@ -321,8 +321,7 @@ export default function AdminDashboard() {
                 Setup
               </h2>
               <p className="text-sm text-muted-foreground">
-                Sticker links (one NFC sticker per place) and the jobs people
-                do.
+                Sticker links: one NFC sticker per place.
               </p>
             </div>
             <div className="flex flex-wrap">
@@ -331,12 +330,6 @@ export default function AdminDashboard() {
                 className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
               >
                 Sticker links
-              </Link>
-              <Link
-                href="/admin/jobs"
-                className="-ml-px inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
-              >
-                Jobs
               </Link>
             </div>
           </section>
