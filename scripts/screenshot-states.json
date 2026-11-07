@@ -1,0 +1,16 @@
+[
+  {"role": "admin", "path": "/admin", "name": "dash-not-coming-dialog", "viewports": ["laptop"], "fullPage": false, "steps": [{"click": "button:has-text('Not coming today')"}, {"waitFor": "role=dialog"}]},
+  {"role": "admin", "path": "/admin", "name": "dash-not-coming-done", "viewports": ["laptop"], "reseed": true, "steps": [{"click": "button:has-text('Not coming today')"}, {"click": "role=dialog >> button:has-text('Sick')"}, {"click": "button:has-text('Mark as not coming')"}, {"wait": 1500}]},
+  {"role": "admin", "path": "/admin", "name": "dash-add-clock-out-dialog", "viewports": ["laptop"], "fullPage": false, "steps": [{"click": "button:has-text('Add clock-out time')"}, {"waitFor": "role=dialog"}]},
+  {"role": "admin", "path": "/admin/hours", "name": "hours-export-check", "viewports": ["laptop"], "fullPage": false, "steps": [{"click": "button:has-text('Export to Excel')"}, {"waitFor": "button:has-text('Fix first')"}]},
+  {"role": "admin", "path": "/admin/hours", "name": "hours-remove-dialog", "viewports": ["laptop"], "fullPage": false, "steps": [{"click": "button:has-text('Remove') >> visible=true"}, {"waitFor": "role=dialog"}]},
+  {"role": "admin", "path": "/admin/employees", "name": "staff-add-person", "viewports": ["laptop"], "fullPage": false, "steps": [{"click": "button:has-text('Add person')"}, {"waitFor": "role=dialog"}]},
+  {"role": "admin", "path": "/schedule", "name": "schedule-plan-dialog", "viewports": ["laptop"], "fullPage": false, "steps": [{"click": "button[aria-label^='Plan Noha Haddad on Sat']"}, {"waitFor": "role=dialog"}]},
+  {"role": "admin", "path": "/schedule", "name": "schedule-plan-who-list", "viewports": ["laptop"], "fullPage": false, "steps": [{"click": "button[aria-label^='Plan Noha Haddad on Sat']"}, {"waitFor": "role=dialog"}, {"click": "role=dialog >> role=combobox"}, {"waitFor": "role=listbox"}]},
+  {"role": "admin", "path": "/schedule", "name": "schedule-plan-dialog", "viewports": ["phone"], "fullPage": false, "steps": [{"click": "section[aria-current='date'] button:has-text('Plan a shift') >> visible=true"}, {"waitFor": "role=dialog"}]},
+  {"role": "manager", "path": "/schedule", "name": "schedule-status-list", "viewports": ["phone"], "fullPage": false, "steps": [{"scrollTo": "#schedule-people"}]},
+  {"role": "admin", "path": "/admin/sticker", "name": "sticker-replace-dialog", "viewports": ["laptop"], "fullPage": false, "steps": [{"click": "button:has-text('Replace link')"}, {"waitFor": "role=dialog"}]},
+  {"role": "worker", "path": "/tap?t={token:Gasthaus}", "name": "tap-other-place", "viewports": ["phone"], "seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 95}}},
+  {"role": "worker", "path": "/tap?t={token:Hotel}", "name": "tap-double-tap", "viewports": ["phone"], "seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 1}}},
+  {"role": "stranger", "path": "/not-registered?next=%2Ftap%3Ft%3D{token:Hotel}", "name": "not-registered-email", "viewports": ["phone"]}
+]

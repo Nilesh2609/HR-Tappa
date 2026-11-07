@@ -9,9 +9,11 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".next-local/**", // local screenshot builds (scripts/screenshots.mjs)
     "out/**",
     "build/**",
     "next-env.d.ts",
+    ".claude/**", // agent worktrees (each is checked on its own)
   ]),
 ]);
 

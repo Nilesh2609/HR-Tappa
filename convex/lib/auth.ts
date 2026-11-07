@@ -23,15 +23,15 @@ export async function requireEmployee(
 ): Promise<Doc<"employees">> {
   const employee = await getCurrentEmployee(ctx);
   // ConvexError messages reach the browser as-is; plain Error messages are hidden in production.
-  if (employee === null) throw new ConvexError("Not registered");
-  if (!employee.active) throw new ConvexError("Deactivated");
+  if (employee === null) throw new ConvexError("You're not registered yet. Ask your manager to add you.");
+  if (!employee.active) throw new ConvexError("Your account was deactivated. Ask the owner.");
   return employee;
 }
 
 /** Like requireEmployee, but only for admins (the owner): staff, hours, stickers, dashboard. */
 export async function requireAdmin(ctx: QueryCtx): Promise<Doc<"employees">> {
   const employee = await requireEmployee(ctx);
-  if (employee.role !== "admin") throw new ConvexError("Admins only");
+  if (employee.role !== "admin") throw new ConvexError("Only admins can do this. Ask the owner.");
   return employee;
 }
 
@@ -39,6 +39,6 @@ export async function requireAdmin(ctx: QueryCtx): Promise<Doc<"employees">> {
 export async function requirePlanner(ctx: QueryCtx): Promise<Doc<"employees">> {
   const employee = await requireEmployee(ctx);
   if (employee.role !== "admin" && employee.role !== "manager")
-    throw new ConvexError("Managers only");
+    throw new ConvexError("Only managers and admins can do this.");
   return employee;
 }

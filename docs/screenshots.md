@@ -1,0 +1,77 @@
+# Screenshots with sample data
+
+One command takes screenshots of every screen, signed in as an admin, a manager and a worker,
+with realistic sample data. Used to review UX changes before they go live.
+
+```bash
+npm run screenshots -- /path/to/out-folder
+```
+
+PNG files land in the folder as `<role>_<page>_<phone|laptop>.png` (phone 390×844, laptop
+1440×900, both at 2× pixel density, full page). The first run downloads the Convex local
+backend (~65 MB, cached in `~/.cache/convex/binaries`) and compiles the pages, so it takes a
+few minutes; later runs are faster.
+
+## Options
+
+| Option | Example | What it does |
+|---|---|---|
+| `--roles` | `--roles admin,worker` | Only these roles (`admin`, `manager`, `worker`, `public`) |
+| `--routes` | `--routes /admin,/schedule` | Only these pages (path without `?…`) |
+| `--viewports` | `--viewports phone` | `phone`, `laptop` or both (default) |
+| `--config` | `--config shots.json` | Your own list: `[{"role":"admin","path":"/admin/hours","name":"hours"}]`. `{token:Hotel}` in a path becomes that sticker's token; `"reseed": true` resets the data first (for pages that change data, like `/tap`) |
+| Config: `seed` | `"seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 95}}` | Resets the data with extra state first (here: Sabrina already clocked in at the Hotel) |
+| Config: `steps` | `[{"click": "button:has-text('Add person')"}, {"waitFor": "role=dialog"}]` | Small Playwright steps before the shot: `click`, `fill` + `value`, `check`, `waitFor`, `scrollTo`, `press`, `wait` (ms) |
+| Config: `fullPage`, `viewports`, `email` | `"fullPage": false` | Only the visible window (for dialogs); only some viewports; sign in with another email. Role `stranger` = signed in with an email that isn't on the staff list |
+| `--keep-running` | | Leave the app running afterwards (http://localhost:3123) to click around; Ctrl+C stops it |
+| `--port`, `--backend-port` | | Change ports (defaults 3123 and 3218/3219) |
+
+The default list: `/admin`, `/admin/hours`, `/admin/employees`, `/admin/sticker`, `/schedule`,
+`/me` (admin); `/schedule`, `/me` (manager); `/me`, `/tap?t=…` (worker; the tap clocks Sabrina
+in at the Hotel); `/sign-in`, `/not-registered` (signed out).
+
+## Dialogs and special states
+
+`scripts/screenshot-states.json` captures the dialogs and states a page visit alone doesn't show
+(Not coming today, export check, Remove, Add person, plan dialog and Who list, status list,
+replace sticker link, tap at the other place, double tap, not registered with an email):
+
+```bash
+npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.json
+```
+
+## What it does (all on this machine)
+
+1. Starts a **fresh, throwaway Convex backend** on `127.0.0.1:3218` (data in
+   `~/.cache/hr-tappa-screenshots`, wiped every run). It never talks to the live or dev cloud
+   databases: the Convex CLI is called with `--env-file` pointing only at this local backend.
+2. Makes a one-off signing key and tells the local backend to trust it (`LOCAL_AUTH_JWKS`,
+   read by `convex/auth.config.ts`), pushes the functions, and runs `localSeed:seed`.
+3. Starts `next dev` with `NEXT_PUBLIC_LOCAL_AUTH=1`: `next.config.ts` then swaps Clerk for
+   `scripts/local/clerk-shim.tsx` (signed in = a test token in the browser), builds into
+   `.next-local/` and hides the dev badge. No Clerk keys are needed.
+4. Opens Chromium (Playwright) per role and page, waits until the loading placeholders are
+   gone, and saves the screenshot. Logs: `~/.cache/hr-tappa-screenshots/*.log`.
+
+## Sample data (`convex/localSeed.ts`)
+
+Times are relative to the moment you run it, so the dashboard always shows the same situations:
+
+- Places **Gasthaus** and **Hotel** (fixed local sticker tokens), the usual jobs.
+- **Admin** Katharina Berg, **manager** Stefan Maier, **workers** Leon, Noha, Mandala, Dev,
+  Quina, Renn, Sabrina (the worker you're signed in as) and Angie (all `@example.com`).
+- Planned shifts from last Monday to the end of next week; worked shifts on every planned day
+  before today, one edited ("Forgot to clock out") and one manual ("Phone battery dead").
+- Today: Leon, Quina (Gasthaus) and Renn (Hotel) **in now**; Stefan in for 9h 40m (**heads-up**, almost 10 hours); Dev's **forgotten clock-out**
+  (open ~20h); Noha **over 10 hours** yesterday (needs check); Mandala **planned but not
+  clocked in**; Angie **Sick** and planned; Sabrina planned later today.
+
+The seed refuses to run unless the backend is on localhost and `LOCAL_AUTH_JWKS` is set, so it
+can't touch real data.
+
+## Why the live site is unaffected
+
+- `NEXT_PUBLIC_LOCAL_AUTH` is never set on Vercel, so `next.config.ts` is unchanged there.
+- `LOCAL_AUTH_JWKS` is never set on the cloud Convex deployments, so `convex/auth.config.ts`
+  still trusts only Clerk.
+- `localSeed:seed` is internal (browsers can't call it) and refuses outside a local backend.

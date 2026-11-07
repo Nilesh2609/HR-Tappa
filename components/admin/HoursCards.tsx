@@ -18,7 +18,7 @@ export type HoursRow = FunctionReturnType<typeof api.shifts.list>[number];
 /** Same "forgot to clock out" rule as the tap, My hours and the dashboard (rule 9). */
 export const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 
-/** "03:20 +1" for a night shift (it ends the next Berlin day but belongs to its start date). */
+/** "03:20 next day" for a night shift (it ends the next Berlin day but belongs to its start date). */
 export function OutTime({ row: r }: { row: HoursRow }) {
   if (r.clockOut === undefined) return <>–</>;
   const nextDay = berlinDateKey(r.clockOut) !== r.date;
@@ -28,15 +28,26 @@ export function OutTime({ row: r }: { row: HoursRow }) {
       {nextDay && (
         <span className="text-muted-foreground">
           {" "}
-          +1<span className="sr-only"> day (next day)</span>
+          next day
         </span>
       )}
     </>
   );
 }
 
-/** Status badges + reason line. Shared by the phone cards and the laptop table. */
-export function ShiftNotes({ row: r, now }: { row: HoursRow; now: number }) {
+/**
+ * Status badges + reason line. Shared by the phone cards and the laptop table. `onReviewDay`
+ * opens the long-day check right here (no trip to the dashboard).
+ */
+export function ShiftNotes({
+  row: r,
+  now,
+  onReviewDay,
+}: {
+  row: HoursRow;
+  now: number;
+  onReviewDay?: (row: HoursRow) => void;
+}) {
   const open = r.clockOut === undefined;
   const stale = open && now - r.clockIn > STALE_OPEN_MS;
   const wasChanged =
@@ -55,7 +66,7 @@ export function ShiftNotes({ row: r, now }: { row: HoursRow; now: number }) {
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 no-underline">
-      {r.voided && <Badge variant="outline">Voided</Badge>}
+      {r.voided && <Badge variant="outline">Removed</Badge>}
       {/* 10-hour daily limit (all of that person's shifts that day). Never cut, only flagged. */}
       {overLimit && (
         <>
@@ -64,15 +75,25 @@ export function ShiftNotes({ row: r, now }: { row: HoursRow; now: number }) {
             Day {formatDuration(r.dayTotalMs)} ·{" "}
             {r.dayCheck
               ? `confirmed: “${r.dayCheck.reason}” · ${r.dayCheck.byName}`
-              : "needs check (Dashboard)"}
+              : "needs check"}
           </span>
+          {!r.dayCheck && onReviewDay && (
+            <Button
+              variant="outline"
+              className="h-11 px-3 text-sm"
+              onClick={() => onReviewDay(r)}
+              aria-label={`Review ${r.name}'s day on ${formatDateKey(r.date)}`}
+            >
+              Review day
+            </Button>
+          )}
         </>
       )}
-      {open && !stale && !r.voided && <Badge>In now</Badge>}
+      {open && !stale && !r.voided && <Badge>Still clocked in</Badge>}
       {stale && !r.voided && (
         <Badge variant="destructive">Forgot to clock out</Badge>
       )}
-      {r.source === "manual" && <Badge variant="outline">Added manually</Badge>}
+      {r.source === "manual" && <Badge variant="outline">Added by hand</Badge>}
       {r.source === "nfc" && r.edited && !r.voided && (
         <Badge variant="outline">Edited</Badge>
       )}
@@ -86,7 +107,7 @@ export function ShiftNotes({ row: r, now }: { row: HoursRow; now: number }) {
               · was {formatTime(r.originalClockIn!)}–
               {r.originalClockOut !== undefined
                 ? formatTime(r.originalClockOut)
-                : "open"}
+                : "no clock-out"}
             </>
           )}
         </span>
@@ -97,18 +118,20 @@ export function ShiftNotes({ row: r, now }: { row: HoursRow; now: number }) {
 
 /**
  * Phone layout of the Hours list: one card per day (the Berlin date each shift started,
- * rule 3), one block per shift with Edit / Void. The laptop table shows the same data.
+ * rule 3), one block per shift with Edit / Remove. The laptop table shows the same data.
  */
 export function HoursCards({
   rows,
   now,
   onEdit,
   onVoid,
+  onReviewDay,
 }: {
   rows: HoursRow[];
   now: number;
   onEdit: (row: HoursRow) => void;
   onVoid: (row: HoursRow) => void;
+  onReviewDay?: (row: HoursRow) => void;
 }) {
   const days: { date: string; first: number; rows: HoursRow[] }[] = [];
   for (const r of rows) {
@@ -155,7 +178,7 @@ export function HoursCards({
                   {r.clockOut !== undefined ? (
                     <OutTime row={r} />
                   ) : now - r.clockIn > STALE_OPEN_MS ? (
-                    "not clocked out"
+                    "no clock-out time"
                   ) : (
                     "now"
                   )}
@@ -166,7 +189,7 @@ export function HoursCards({
                     </span>
                   )}
                 </div>
-                <ShiftNotes row={r} now={now} />
+                <ShiftNotes row={r} now={now} onReviewDay={onReviewDay} />
                 {!r.voided && (
                   <div className="flex gap-2">
                     <Button
@@ -181,9 +204,9 @@ export function HoursCards({
                       variant="ghost"
                       className="h-11 flex-1"
                       onClick={() => onVoid(r)}
-                      aria-label={`Void ${r.name}'s shift on ${formatDateKey(r.date)}`}
+                      aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
                     >
-                      Void
+                      Remove
                     </Button>
                   </div>
                 )}

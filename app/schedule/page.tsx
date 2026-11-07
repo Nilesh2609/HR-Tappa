@@ -1,9 +1,12 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { errorMessage } from "@/lib/errors";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -21,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { StatusTag } from "@/components/admin/StaffStatus";
+import { StatusTag, shiftFlag } from "@/components/admin/StaffStatus";
 import {
   addDays,
   berlinDateKey,
@@ -50,6 +53,83 @@ const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
 const timeRange = (p: { start: number; end: number }) =>
   `${formatTime(p.start)}–${formatTime(p.end)}`;
 const EVERYONE = "everyone";
+
+/** Square maroon tag for someone who was deactivated but still has plans here. */
+function DeactivatedTag() {
+  return (
+    <Badge variant="outline" className="border-brand text-brand">
+      Deactivated
+    </Badge>
+  );
+}
+
+/**
+ * A deactivated person's leftover shifts this week at this place: one button removes them
+ * all (after a confirm). Someone else can also be picked on each shift to hand it over.
+ */
+function RemoveLeftovers({
+  name,
+  ids,
+}: {
+  name: string;
+  ids: Id<"plannedShifts">[];
+}) {
+  const removeMany = useMutation(api.rota.removeMany);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (ids.length === 0) return null;
+  const what = `${ids.length} ${ids.length === 1 ? "shift" : "shifts"}`;
+  async function onRemove() {
+    setBusy(true);
+    try {
+      await removeMany({ ids });
+      toast.success(`Removed ${name}'s ${what} this week`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+      setConfirming(false);
+    }
+  }
+  return (
+    <span className="mt-1 flex flex-col gap-1 text-sm">
+      <span className="text-muted-foreground">
+        Can&apos;t work any more. Remove their shifts, or click a shift to hand
+        it to someone else.
+      </span>
+      {confirming ? (
+        <span className="flex flex-wrap gap-1">
+          <Button
+            type="button"
+            variant="destructive"
+            className="h-11 px-3 text-sm"
+            disabled={busy}
+            onClick={onRemove}
+          >
+            Remove {what}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 px-3 text-sm"
+            onClick={() => setConfirming(false)}
+          >
+            Keep
+          </Button>
+        </span>
+      ) : (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-auto min-h-11 px-3 py-1 text-sm whitespace-normal hover:text-brand"
+          onClick={() => setConfirming(true)}
+        >
+          Remove their {what} this week
+        </Button>
+      )}
+    </span>
+  );
+}
 
 // The schedule: plan who works when, one week and one place at a time. Laptop: a grid of people
 // × days using the full width (person column pinned when it scrolls). Phone: one list per day.
@@ -102,7 +182,7 @@ export default function SchedulePage() {
       <AdminPage>
         <PageHeader title="Schedule" />
         <p className="text-lg">
-          No places yet. An admin adds them under Setup → Sticker links.
+          No places yet. An admin adds them under Setup → Places &amp; stickers.
         </p>
       </AdminPage>
     );
@@ -110,7 +190,37 @@ export default function SchedulePage() {
 
   const days = weekDateKeys(shownWeek);
   const people = week?.people ?? [];
+  const isAdmin = me?.role === "admin";
   const planned = (week?.plans ?? []).length;
+  // Counts people, not shifts: a split day (two shifts) is still one person.
+  const uniquePeople = (plans: { employeeId: Id<"employees"> }[]) =>
+    new Set(plans.map((p) => p.employeeId)).size;
+  const plannedPeople = uniquePeople(week?.plans ?? []);
+  const weekTotal = (week?.plans ?? []).reduce(
+    (sum, p) => sum + (p.end - p.start),
+    0,
+  );
+  // Status has no dates yet ("sick from now until changed back"), so only shifts from today
+  // on are flagged; past days stay as they were.
+  const flagFor = (plan: Plan) => {
+    if (plan.date < (today ?? "")) return null;
+    const person = people.find((x) => x._id === plan.employeeId);
+    return person ? shiftFlag(person.status, person.active) : null;
+  };
+  const emptyText = isAdmin
+    ? "Nobody works here yet. Add people and set where they work under Staff."
+    : "Nobody works here yet. An admin adds people and sets where they work under Staff.";
+  const openNote = (person: (typeof people)[number]) =>
+    setNotePerson({
+      _id: person._id,
+      name: person.name,
+      details: [jobName(person.jobId), person.homeLocationName]
+        .filter(Boolean)
+        .join(" · "),
+      note: person.note,
+      status: person.status,
+      active: person.active,
+    });
   // The chosen person, if they're on this place's list; otherwise (e.g. after switching
   // place) everyone is shown.
   const chosen = people.find((p) => p._id === personChoice) ?? null;
@@ -146,7 +256,7 @@ export default function SchedulePage() {
     else
       groups.push({
         key,
-        title: jobName(person.jobId) ?? "No job yet",
+        title: jobName(person.jobId) ?? "No usual job",
         people: [person],
       });
   }
@@ -363,12 +473,25 @@ export default function SchedulePage() {
               </>
             ) : (
               <>
-                {place?.name}: {planned} {planned === 1 ? "shift" : "shifts"}{" "}
-                planned for {people.length}{" "}
-                {people.length === 1 ? "person" : "people"}.
+                {place?.name} this week: {planned}{" "}
+                {planned === 1 ? "shift" : "shifts"} · {plannedPeople} of{" "}
+                {people.length} {people.length === 1 ? "person" : "people"}{" "}
+                planned
+                {weekTotal > 0 && ` · ${formatDuration(weekTotal)}`}.{" "}
+                {people.length > 0 && (
+                  <a
+                    href="#schedule-people"
+                    className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
+                  >
+                    Status and notes
+                  </a>
+                )}
               </>
             )}
           </p>
+          {people.length === 0 && (
+            <p className="text-lg md:hidden">{emptyText}</p>
+          )}
 
           {/* Phones: one list per day. */}
           <div className="flex flex-col gap-4 md:hidden">
@@ -386,6 +509,7 @@ export default function SchedulePage() {
                 <section
                   key={d}
                   aria-label={`${dayName(d)} ${formatDateKey(d)}`}
+                  aria-current={d === today ? "date" : undefined}
                   className="border-t border-foreground"
                 >
                   <h2 className="flex items-baseline justify-between gap-2 px-1 pt-2">
@@ -396,36 +520,50 @@ export default function SchedulePage() {
                       )}
                     </span>
                     <span className="label-mono text-xs text-muted-foreground">
-                      {dayPlans.length} planned
+                      {chosen
+                        ? `${dayPlans.length} ${dayPlans.length === 1 ? "shift" : "shifts"}`
+                        : `${uniquePeople(dayPlans)} ${uniquePeople(dayPlans) === 1 ? "person" : "people"}`}
                     </span>
                   </h2>
                   <ul className="divide-y divide-border">
-                    {dayPlans.map((p) => (
-                      <li key={p._id}>
-                        <button
-                          type="button"
-                          onClick={() => openEdit(p)}
-                          className="flex min-h-12 w-full items-baseline justify-between gap-3 px-1 py-2 text-left hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-                        >
-                          <span className="flex flex-col">
-                            <span className="text-base font-medium">
-                              {week.staff.find((x) => x._id === p.employeeId)
-                                ?.name ??
-                                people.find((x) => x._id === p.employeeId)
-                                  ?.name}
-                            </span>
-                            {jobName(p.jobId) && (
-                              <span className="label-mono text-xs text-muted-foreground">
-                                {jobName(p.jobId)}
-                              </span>
+                    {dayPlans.map((p) => {
+                      const flag = flagFor(p);
+                      return (
+                        <li key={p._id}>
+                          <button
+                            type="button"
+                            onClick={() => openEdit(p)}
+                            className={cn(
+                              "flex min-h-12 w-full items-baseline justify-between gap-3 px-1 py-2 text-left hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                              flag && "border-l-4 border-brand pl-2",
                             )}
-                          </span>
-                          <span className="text-base tabular-nums">
-                            {timeRange(p)}
-                          </span>
-                        </button>
-                      </li>
-                    ))}
+                          >
+                            <span className="flex flex-col">
+                              <span className="text-base font-medium">
+                                {people.find((x) => x._id === p.employeeId)
+                                  ?.name ??
+                                  week.staff.find((x) => x._id === p.employeeId)
+                                    ?.name}
+                              </span>
+                              {(jobName(p.jobId) || flag) && (
+                                <span className="label-mono text-xs text-muted-foreground">
+                                  {flag && (
+                                    <span className="font-bold text-brand">
+                                      {flag}
+                                      {jobName(p.jobId) && " · "}
+                                    </span>
+                                  )}
+                                  {jobName(p.jobId)}
+                                </span>
+                              )}
+                            </span>
+                            <span className="text-base tabular-nums">
+                              {timeRange(p)}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
                     {dayElsewhere.map((p) => (
                       <li
                         key={p._id}
@@ -450,16 +588,79 @@ export default function SchedulePage() {
                 </section>
               );
             })}
+
+            {/* Phones: everyone on this place's list, to set status (sick, on vacation…)
+                and read or write the note. On laptops the name in the table does this. */}
+            {shownPeople.length > 0 && (
+              <section
+                id="schedule-people"
+                aria-labelledby="schedule-people-heading"
+                className="scroll-mt-4 border-t border-foreground"
+              >
+                <h2
+                  id="schedule-people-heading"
+                  className="label-mono px-1 pt-2 text-sm"
+                >
+                  Status and notes
+                </h2>
+                <ul className="divide-y divide-border">
+                  {[...shownPeople]
+                    .sort((a, b) => a.name.localeCompare(b.name))
+                    .map((person) => (
+                      <li key={person._id}>
+                        <button
+                          type="button"
+                          onClick={() => openNote(person)}
+                          aria-label={`${person.name}: status and note`}
+                          className="flex min-h-12 w-full items-center justify-between gap-3 px-1 py-2 text-left hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                        >
+                          <span className="flex min-w-0 flex-col gap-1">
+                            <span className="text-base font-medium">
+                              {person.name}
+                            </span>
+                            {person.note && (
+                              <span className="line-clamp-1 text-xs text-muted-foreground">
+                                Note: {person.note}
+                              </span>
+                            )}
+                          </span>
+                          <span className="flex shrink-0 items-center gap-2">
+                            {!person.active ? (
+                              <DeactivatedTag />
+                            ) : (
+                              <StatusTag status={person.status} />
+                            )}
+                            <Pencil
+                              aria-hidden
+                              className="size-4 text-muted-foreground"
+                            />
+                          </span>
+                        </button>
+                        {!person.active && (
+                          <RemoveLeftovers
+                            name={person.name}
+                            ids={week.plans
+                              .filter((p) => p.employeeId === person._id)
+                              .map((p) => p._id)}
+                          />
+                        )}
+                      </li>
+                    ))}
+                </ul>
+              </section>
+            )}
           </div>
 
           {/* Laptops and tablets: people × days. */}
           <div className="hidden overflow-x-auto border-t border-foreground md:block">
-            <table className="w-full min-w-[66rem] table-fixed border-collapse text-sm">
+            {/* 58rem fits next to the sidebar on a 1280px laptop (Sunday and Hours stay in view);
+                narrower screens scroll sideways with the names pinned. */}
+            <table className="w-full min-w-[58rem] table-fixed border-collapse text-sm">
               <thead>
                 <tr className="border-b border-foreground">
                   <th
                     scope="col"
-                    className="label-mono sticky left-0 z-10 w-44 bg-background p-2 text-left text-xs font-normal"
+                    className="label-mono sticky left-0 z-10 w-36 bg-background p-2 text-left text-xs font-normal"
                   >
                     Person
                   </th>
@@ -480,9 +681,9 @@ export default function SchedulePage() {
                   ))}
                   <th
                     scope="col"
-                    className="label-mono w-20 p-2 text-right text-xs font-normal"
+                    className="label-mono w-16 p-2 text-right text-xs font-normal"
                   >
-                    Planned
+                    Hours
                   </th>
                 </tr>
               </thead>
@@ -493,15 +694,18 @@ export default function SchedulePage() {
                       colSpan={9}
                       className="p-4 text-base text-muted-foreground"
                     >
-                      Nobody works here yet. Set people&apos;s place under
-                      Staff.
+                      {emptyText}
                     </td>
                   </tr>
                 )}
                 {groups.map((g) => [
                   <tr
                     key={`group-${g.key}`}
-                    className="border-b border-foreground"
+                    // One group only (e.g. no jobs set up yet): its heading adds nothing.
+                    className={cn(
+                      "border-b border-foreground",
+                      groups.length === 1 && "hidden",
+                    )}
                   >
                     <th
                       scope="colgroup"
@@ -536,47 +740,40 @@ export default function SchedulePage() {
                           scope="row"
                           className="sticky left-0 z-10 bg-background p-2 text-left font-normal"
                         >
-                          {/* Tap the name to read or write the private note about this person. */}
+                          {/* Click the name to set their status (sick, on vacation…) and note. */}
                           <button
                             type="button"
-                            onClick={() =>
-                              setNotePerson({
-                                _id: person._id,
-                                name: person.name,
-                                details: [
-                                  jobName(person.jobId),
-                                  person.homeLocationName,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · "),
-                                note: person.note,
-                                status: person.status,
-                              })
-                            }
+                            onClick={() => openNote(person)}
                             aria-label={`${person.name}: status and note`}
-                            className="block text-left text-base font-medium underline-offset-4 hover:underline focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                            className="group block min-h-11 w-full text-left focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                           >
-                            {person.name}
-                          </button>
-                          {/* Grouped by job already; show the app role only for managers/admins. */}
-                          <span className="label-mono text-xs text-muted-foreground">
-                            {[
-                              person.role === "manager"
-                                ? "Manager"
-                                : person.role === "admin"
-                                  ? "Admin"
-                                  : null,
-                              person.fromElsewhere && person.homeLocationName
-                                ? `usually ${person.homeLocationName}`
-                                : null,
-                            ]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                          {person.status !== "working" && (
-                            <span className="mt-1 block">
-                              <StatusTag status={person.status} />
+                            <span className="block text-base font-medium underline-offset-4 group-hover:underline">
+                              {person.name}
                             </span>
+                            <span className="label-mono flex items-center gap-1 text-xs text-muted-foreground group-hover:text-foreground">
+                              <Pencil aria-hidden className="size-3" />
+                              Status &amp; note
+                            </span>
+                          </button>
+                          {person.fromElsewhere && person.homeLocationName && (
+                            <span className="label-mono block text-xs text-muted-foreground">
+                              usually {person.homeLocationName}
+                            </span>
+                          )}
+                          {!person.active ? (
+                            <span className="mt-1 block">
+                              <DeactivatedTag />
+                              <RemoveLeftovers
+                                name={person.name}
+                                ids={mine.map((p) => p._id)}
+                              />
+                            </span>
+                          ) : (
+                            person.status !== "working" && (
+                              <span className="mt-1 block">
+                                <StatusTag status={person.status} />
+                              </span>
+                            )
                           )}
                           {person.note && (
                             <span
@@ -599,23 +796,37 @@ export default function SchedulePage() {
                               className={cn("p-1", d === today && "bg-muted")}
                             >
                               <div className="flex flex-col gap-1">
-                                {cell.map((p) => (
-                                  <button
-                                    key={p._id}
-                                    type="button"
-                                    onClick={() => openEdit(p)}
-                                    aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}. Change`}
-                                    className="min-h-11 border border-foreground bg-card px-1.5 py-1 text-left whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-                                  >
-                                    {timeRange(p)}
-                                    {/* Covering another job than usual: say which. */}
-                                    {p.jobId && p.jobId !== person.jobId && (
-                                      <span className="label-mono block text-xs">
-                                        {jobName(p.jobId)}
-                                      </span>
-                                    )}
-                                  </button>
-                                ))}
+                                {cell.map((p) => {
+                                  // Sick, on vacation, deactivated…: maroon outline + the word,
+                                  // so an uncovered day stands out.
+                                  const flag = flagFor(p);
+                                  return (
+                                    <button
+                                      key={p._id}
+                                      type="button"
+                                      onClick={() => openEdit(p)}
+                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${flag}` : ""}. Change`}
+                                      className={cn(
+                                        "min-h-11 border border-foreground bg-card px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                                        flag &&
+                                          "border-2 border-brand text-brand hover:bg-brand hover:text-brand-foreground",
+                                      )}
+                                    >
+                                      {timeRange(p)}
+                                      {flag && (
+                                        <span className="label-mono block text-xs font-bold">
+                                          {flag}
+                                        </span>
+                                      )}
+                                      {/* Covering another job than usual: say which. */}
+                                      {p.jobId && p.jobId !== person.jobId && (
+                                        <span className="label-mono block truncate text-xs">
+                                          {jobName(p.jobId)}
+                                        </span>
+                                      )}
+                                    </button>
+                                  );
+                                })}
                                 {other.map((p) => (
                                   <span
                                     key={p._id}
@@ -629,7 +840,7 @@ export default function SchedulePage() {
                                     type="button"
                                     onClick={() => openAdd(d, person._id)}
                                     aria-label={`Plan ${person.name} on ${dayName(d)} ${formatDateKey(d)}`}
-                                    className="flex min-h-11 items-center justify-center text-muted-foreground opacity-40 hover:bg-muted hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                    className="flex min-h-11 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                                   >
                                     <Plus aria-hidden className="size-4" />
                                   </button>
@@ -663,7 +874,7 @@ export default function SchedulePage() {
                         d === today && "bg-muted",
                       )}
                     >
-                      {week.plans.filter((p) => p.date === d).length}
+                      {uniquePeople(week.plans.filter((p) => p.date === d))}
                     </td>
                   ))}
                   <td />
@@ -676,17 +887,46 @@ export default function SchedulePage() {
 
       <PlanDialog
         mode={dialog}
-        // Everyone can be planned; people from the other place are marked.
-        people={(week?.staff ?? []).map((p) => ({
-          _id: p._id,
-          name:
-            p.homeLocationName && p.homeLocationName !== place?.name
-              ? `${p.name} (${p.homeLocationName})`
-              : p.name,
-          jobId: p.jobId,
-          note: people.find((x) => x._id === p._id)?.note,
-          status: p.status,
-        }))}
+        // Everyone active can be planned; people who don't work at this place are marked
+        // with their usual place. Deactivated people with plans here are listed too (can't be
+        // chosen), so their leftover shift still shows who it was.
+        people={[
+          ...(week?.staff ?? []).map((p) => {
+            const here = people.find((x) => x._id === p._id);
+            return {
+              _id: p._id,
+              name:
+                (!here || here.fromElsewhere) && p.homeLocationName
+                  ? `${p.name} (${p.homeLocationName})`
+                  : p.name,
+              jobId: p.jobId,
+              note: here?.note,
+              status: p.status,
+            };
+          }),
+          ...people
+            .filter((p) => !p.active)
+            .map((p) => ({
+              _id: p._id,
+              name: p.name,
+              jobId: p.jobId,
+              note: p.note,
+              status: p.status,
+              active: false,
+            })),
+        ]}
+        planned={[
+          ...(week?.plans ?? []).map((p) => ({
+            ...p,
+            placeName: place?.name ?? "",
+          })),
+          ...(week?.elsewhere ?? []).map((p) => ({
+            ...p,
+            placeName: p.locationName,
+          })),
+        ]}
+        loadedDays={week ? week.days : []}
+        isAdmin={isAdmin}
         jobs={jobs.filter((j) => j.active)}
         onClose={() => setDialog(null)}
         onPlanAnother={(employeeId, date) => openAdd(date, employeeId)}

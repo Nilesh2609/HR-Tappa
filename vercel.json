@@ -3,7 +3,8 @@
   "buildCommand": "if [ \"$VERCEL_ENV\" = \"production\" ]; then npx convex deploy --cmd 'npm run build'; else npm run build; fi",
   "git": {
     "deploymentEnabled": {
-      "claude/laughing-feynman-f9aii6": false
+      "claude/laughing-feynman-f9aii6": false,
+      "claude/dazzling-gauss-u3x2ta": false
     }
   }
 }

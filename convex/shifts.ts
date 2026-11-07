@@ -4,6 +4,8 @@ import {
   berlinDateKey,
   berlinToUtc,
   daysBetween,
+  formatDate,
+  formatTime,
   isDateKey,
   utcWindowForDates,
 } from "../lib/time";
@@ -55,31 +57,53 @@ const STALE_OPEN_SHIFT = 12 * HOUR;
  * Called by /tap when a worker taps the NFC sticker. Toggles their shift using server time.
  *
  * - Clocked in → clocks out.  Not clocked in → clocks in.
+ * - Clocked in at ANOTHER place (e.g. forgot to tap out at the Hotel, now taps the Gasthaus
+ *   sticker) → returns "other_place" and changes nothing. The worker then picks
+ *   `otherPlace: "switch"` (clock out there and in here) or `"clockOut"` (just clock out there).
+ *   Both use server time at the moment they press the button (rule 1).
  * - Last clock event < 2 min ago → returns "confirm"; the page calls again with confirm: true.
  * - Open shift older than 12h (forgot to clock out) → starts a new shift and leaves the old one
  *   open and flagged for the manager. Never auto-closes it, so no fake 24h shift is recorded.
  */
 export const tap = mutation({
-  args: { token: v.string(), confirm: v.optional(v.boolean()) },
+  args: {
+    token: v.string(),
+    confirm: v.optional(v.boolean()),
+    // Answer to "other_place". Ignored if they're no longer clocked in at another place.
+    otherPlace: v.optional(v.union(v.literal("switch"), v.literal("clockOut"))),
+  },
   returns: v.union(
     v.object({
       status: v.literal("clocked_in"),
       at: v.number(),
       locationName: v.string(),
       forgotClockOutSince: v.optional(v.number()),
-      earlierTodayMs: v.number(), // already worked today (split days), for "max. 3h more"
+      earlierTodayMs: v.number(), // already worked today (split days), for "3h more"
+      // Set after "Clock out of Hotel and clock in here": the shift that was just closed.
+      closedElsewhere: v.optional(
+        v.object({ locationName: v.string(), clockIn: v.number() }),
+      ),
     }),
     v.object({
       status: v.literal("clocked_out"),
       at: v.number(),
       clockIn: v.number(),
-      locationName: v.string(),
+      locationName: v.string(), // where the shift started (not the sticker)
+      stickerName: v.optional(v.string()), // set when they tapped out at another place
       dayTotalMs: v.number(), // all of that day's shifts, to flag days over 10 hours
+    }),
+    v.object({
+      status: v.literal("other_place"),
+      at: v.number(), // server time of this tap
+      openSince: v.number(),
+      openPlaceName: v.string(), // where they are still clocked in
+      hereName: v.string(), // the sticker they just tapped
     }),
     v.object({
       status: v.literal("confirm"),
       wouldClock: v.union(v.literal("in"), v.literal("out")),
       lastEventAt: v.number(),
+      lastPlaceName: v.optional(v.string()),
       minutesAgo: v.number(), // from server time, so a wrong phone clock can't skew it
     }),
     v.object({ status: v.literal("invalid_tag") }),
@@ -94,6 +118,8 @@ export const tap = mutation({
       .unique();
     if (location === null || !location.active)
       return { status: "invalid_tag" as const };
+    const placeName = async (id: Id<"locations"> | undefined) =>
+      id === undefined ? undefined : (await ctx.db.get(id))?.name;
 
     // The employee's open (not voided) shift, newest first. Normally there's at most one.
     const openShifts = await ctx.db
@@ -109,6 +135,62 @@ export const tap = mutation({
     const currentShift =
       open !== null && now - open.clockIn <= STALE_OPEN_SHIFT ? open : null;
 
+    // Clocked in at another place? Ask first instead of silently clocking out there.
+    // (Old shifts without a place count as "here".) This comes before the double-tap
+    // guard: a different sticker is never the phone reading the same chip twice.
+    if (
+      currentShift !== null &&
+      currentShift.locationId !== undefined &&
+      currentShift.locationId !== location._id
+    ) {
+      const elsewhere = currentShift;
+      const elsewhereName =
+        (await placeName(elsewhere.locationId)) ?? "another place";
+      if (args.otherPlace === undefined) {
+        return {
+          status: "other_place" as const,
+          at: now,
+          openSince: elsewhere.clockIn,
+          openPlaceName: elsewhereName,
+          hereName: location.name,
+        };
+      }
+      await ctx.db.patch(elsewhere._id, { clockOut: now });
+      if (args.otherPlace === "clockOut") {
+        const day = await shiftsOnDay(
+          ctx,
+          employee._id,
+          berlinDateKey(elsewhere.clockIn),
+        );
+        return {
+          status: "clocked_out" as const,
+          at: now,
+          clockIn: elsewhere.clockIn,
+          locationName: elsewhereName,
+          stickerName: location.name,
+          dayTotalMs: dayTotalMs(day, now),
+        };
+      }
+      // "switch": the closed shift now has its clock-out, so it counts in today's total.
+      const earlier = await shiftsOnDay(ctx, employee._id, berlinDateKey(now));
+      await ctx.db.insert("shifts", {
+        employeeId: employee._id,
+        locationId: location._id,
+        clockIn: now,
+        source: "nfc",
+      });
+      return {
+        status: "clocked_in" as const,
+        at: now,
+        locationName: location.name,
+        earlierTodayMs: dayTotalMs(earlier, now),
+        closedElsewhere: {
+          locationName: elsewhereName,
+          clockIn: elsewhere.clockIn,
+        },
+      };
+    }
+
     // Double-tap guard: when was their last clock-in or clock-out?
     const latest = await ctx.db
       .query("shifts")
@@ -116,19 +198,18 @@ export const tap = mutation({
       .order("desc")
       .filter((q) => q.neq(q.field("voided"), true))
       .first();
-    const lastEventAt =
-      latest === null ? null : (latest.clockOut ?? latest.clockIn);
-    if (
-      !args.confirm &&
-      lastEventAt !== null &&
-      now - lastEventAt < DOUBLE_TAP_WINDOW
-    ) {
-      return {
-        status: "confirm" as const,
-        wouldClock: currentShift !== null ? ("out" as const) : ("in" as const),
-        lastEventAt,
-        minutesAgo: Math.floor((now - lastEventAt) / MINUTE),
-      };
+    if (latest !== null && !args.confirm) {
+      const lastEventAt = latest.clockOut ?? latest.clockIn;
+      if (now - lastEventAt < DOUBLE_TAP_WINDOW) {
+        return {
+          status: "confirm" as const,
+          wouldClock:
+            currentShift !== null ? ("out" as const) : ("in" as const),
+          lastEventAt,
+          lastPlaceName: await placeName(latest.locationId),
+          minutesAgo: Math.floor((now - lastEventAt) / MINUTE),
+        };
+      }
     }
 
     if (currentShift !== null) {
@@ -142,7 +223,9 @@ export const tap = mutation({
         status: "clocked_out" as const,
         at: now,
         clockIn: currentShift.clockIn,
-        locationName: location.name,
+        // The shift's own place (same as this sticker, or an old shift without a place).
+        locationName:
+          (await placeName(currentShift.locationId)) ?? location.name,
         dayTotalMs: dayTotalMs(day, now),
       };
     }
@@ -486,6 +569,56 @@ export const longDays = query({
   },
 });
 
+/**
+ * One person's day, for the long-day check opened from the Hours page (any date, so days
+ * older than the dashboard's 31 days can be checked too). Same shape as a `longDays` row.
+ */
+export const dayDetail = query({
+  args: { employeeId: v.id("employees"), date: v.string() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      employeeId: v.id("employees"),
+      name: v.string(),
+      date: v.string(),
+      totalMs: v.number(),
+      shifts: v.array(
+        v.object({
+          _id: v.id("shifts"),
+          clockIn: v.number(),
+          clockOut: v.optional(v.number()),
+          locationName: v.optional(v.string()),
+        }),
+      ),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
+    const employee = await ctx.db.get(args.employeeId);
+    if (employee === null) return null;
+    const list = (await shiftsOnDay(ctx, args.employeeId, args.date)).sort(
+      (a, b) => a.clockIn - b.clockIn,
+    );
+    const places = await placeNames(ctx);
+    return {
+      employeeId: args.employeeId,
+      name: employee.name,
+      date: args.date,
+      // Finished time only, as in `longDays`.
+      totalMs: list
+        .filter((s) => s.clockOut !== undefined)
+        .reduce((sum, s) => sum + (s.clockOut! - s.clockIn), 0),
+      shifts: list.map((s) => ({
+        _id: s._id,
+        clockIn: s.clockIn,
+        clockOut: s.clockOut,
+        locationName: s.locationId ? places.get(s.locationId) : undefined,
+      })),
+    };
+  },
+});
+
 /** Confirm a day over 10 hours after checking it: who confirmed, when and why (audit). */
 export const confirmLongDay = mutation({
   args: { employeeId: v.id("employees"), date: v.string(), reason: v.string() },
@@ -528,7 +661,7 @@ function toUtc(at: { date: string; time: string }, label: string): number {
   const ms = berlinToUtc(at.date, at.time);
   if (ms === null) {
     throw new ConvexError(
-      `${label}: that time doesn't exist (clocks change) or isn't valid`,
+      `${label}: that time doesn't exist (the clocks change that night) or isn't valid`,
     );
   }
   return ms;
@@ -565,7 +698,7 @@ async function assertValidShift(
       throw new ConvexError("A shift can be at most 16 hours");
   } else if (now - clockIn > STALE_OPEN_SHIFT) {
     throw new ConvexError(
-      "A shift without clock-out can't be older than 12 hours. Add the clock-out time",
+      "A shift without a clock-out time can't have started more than 12 hours ago. Add the clock-out time.",
     );
   }
 
@@ -594,10 +727,11 @@ async function assertValidShift(
   for (const s of others) {
     const sEnd = s.clockOut ?? Number.POSITIVE_INFINITY;
     if (s.clockIn < end && clockIn < sEnd) {
+      const when = `${formatDate(s.clockIn)} ${formatTime(s.clockIn)}`;
       throw new ConvexError(
         s.clockOut === undefined
-          ? "This overlaps a shift that is still open. Fix that one first"
-          : "This overlaps another shift of the same person",
+          ? `This overlaps their shift from ${when}, which has no clock-out time yet. Add that clock-out time first.`
+          : `This overlaps their worked shift on ${when}–${formatTime(s.clockOut)}. Change or remove that one first.`,
       );
     }
   }
@@ -605,7 +739,7 @@ async function assertValidShift(
     clockOut === undefined &&
     open.some((s) => !s.voided && s._id !== exceptShiftId)
   ) {
-    throw new ConvexError("This person already has an open shift");
+    throw new ConvexError("This person is still clocked in on another shift. Add that clock-out time first.");
   }
 }
 
@@ -614,9 +748,9 @@ async function getEditableShift(
   shiftId: Id<"shifts">,
 ): Promise<Doc<"shifts">> {
   const shift = await ctx.db.get(shiftId);
-  if (shift === null) throw new ConvexError("Shift not found");
+  if (shift === null) throw new ConvexError("This shift isn't there any more. Close and look again.");
   if (shift.voided)
-    throw new ConvexError("This shift is voided and can't be changed");
+    throw new ConvexError("This shift was removed and can't be changed");
   return shift;
 }
 
@@ -667,7 +801,7 @@ export const addManual = mutation({
   handler: async (ctx, args) => {
     const manager = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.employeeId);
-    if (employee === null) throw new ConvexError("Employee not found");
+    if (employee === null) throw new ConvexError("This person isn't in the staff list any more");
     if (args.locationId !== undefined) {
       const place = await ctx.db.get(args.locationId);
       if (place === null || !place.active)

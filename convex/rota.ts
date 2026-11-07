@@ -13,6 +13,7 @@ import {
   berlinDateKey,
   berlinToUtc,
   daysBetween,
+  formatTime,
   isDateKey,
   isTimeString,
   utcWindowForDates,
@@ -85,6 +86,7 @@ export const week = query({
         jobId: v.optional(v.id("jobs")), // their usual job
         note: v.optional(v.string()), // private note (admins and managers only)
         status: staffStatus, // working / on vacation / sick / day off / training
+        active: v.boolean(), // false = deactivated, but still has plans here this week
       }),
     ),
     // Every job (incl. archived ones still used by a plan this week), for names and grouping.
@@ -145,6 +147,7 @@ export const week = query({
         jobId: e.jobId,
         note: e.note,
         status: e.status ?? ("working" as const),
+        active: e.active,
       }))
       // Managers first, then workers; people from another place at the end.
       .sort(
@@ -153,7 +156,6 @@ export const week = query({
           Number(a.role === "worker") - Number(b.role === "worker") ||
           a.name.localeCompare(b.name),
       );
-    const ids = new Set(people.map((p) => p._id));
     const jobs = (await ctx.db.query("jobs").collect()).map((j) => ({
       _id: j._id,
       name: j.name,
@@ -180,10 +182,10 @@ export const week = query({
           status: e.status ?? ("working" as const),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
+      // Everyone's plans at the other places (not only this list's), so the plan dialog can
+      // show who is already busy that day.
       elsewhere: all
-        .filter(
-          (p) => p.locationId !== args.locationId && ids.has(p.employeeId),
-        )
+        .filter((p) => p.locationId !== args.locationId)
         .map((p) => ({
           ...toRow(p),
           locationName: places.get(p.locationId)?.name ?? "Other place",
@@ -207,6 +209,8 @@ export const month = query({
       end: v.number(),
       name: v.string(),
       jobName: v.optional(v.string()),
+      status: staffStatus, // the person's status now (it has no dates yet)
+      active: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -218,25 +222,25 @@ export const month = query({
     const plans = (await plansBetween(ctx, args.from, args.to)).filter(
       (p) => p.locationId === args.locationId,
     );
-    const names = new Map<Id<"employees">, string>();
+    const people = new Map<Id<"employees">, Doc<"employees"> | null>();
     const jobs = new Map(
       (await ctx.db.query("jobs").collect()).map((j) => [j._id, j.name]),
     );
     const rows = [];
     for (const p of plans) {
-      if (!names.has(p.employeeId))
-        names.set(
-          p.employeeId,
-          (await ctx.db.get(p.employeeId))?.name ?? "Unknown",
-        );
+      if (!people.has(p.employeeId))
+        people.set(p.employeeId, await ctx.db.get(p.employeeId));
+      const person = people.get(p.employeeId);
       rows.push({
         _id: p._id,
         employeeId: p.employeeId,
         date: berlinDateKey(p.start),
         start: p.start,
         end: p.end,
-        name: names.get(p.employeeId)!,
+        name: person?.name ?? "Unknown",
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+        status: person?.status ?? ("working" as const),
+        active: person?.active ?? false,
       });
     }
     return rows.sort(
@@ -247,12 +251,15 @@ export const month = query({
 
 /** A tap this long before the planned start still counts as clocking in for that plan. */
 const EARLY_TAP_MS = 2 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Admin dashboard: everything planned for today, with whether that person is clocked in now
- * and whether they tapped in for this plan at all (any shift starting from 2h before the
- * planned start until its end). The page flags "Not clocked in" once the start is 15 min
- * past; the time check lives on the page because a query doesn't re-run as time passes.
+ * Admin dashboard: everything planned for today, with whether they tapped in for this plan
+ * at all (any shift starting from 2h before the planned start until its end, or a shift that started earlier today and was still running at
+ * the planned start, e.g. someone who came in 3h early). The page flags "Not clocked in" once the start is 15 min past, unless an
+ * admin marked them "Not coming" (`absence`); the time check lives on the page because a
+ * query doesn't re-run as time passes. "In now" comes from `shifts.openNow` on the page, so
+ * the tag uses the same 12h rule as the In now list.
  */
 export const today = query({
   args: {},
@@ -262,10 +269,10 @@ export const today = query({
       name: v.string(),
       locationName: v.string(),
       jobName: v.optional(v.string()),
-      inNow: v.boolean(),
       tappedIn: v.boolean(),
       active: v.boolean(),
       status: staffStatus,
+      absence: v.optional(v.object({ reason: v.string(), byName: v.string() })),
     }),
   ),
   handler: async (ctx) => {
@@ -277,18 +284,12 @@ export const today = query({
       const employee = await ctx.db.get(p.employeeId);
       const place = await ctx.db.get(p.locationId);
       const job = p.jobId ? await ctx.db.get(p.jobId) : null;
-      const open = await ctx.db
-        .query("shifts")
-        .withIndex("by_employee_open", (q) =>
-          q.eq("employeeId", p.employeeId).eq("clockOut", undefined),
-        )
-        .collect();
       const forThisPlan = await ctx.db
         .query("shifts")
         .withIndex("by_employee_clockIn", (q) =>
           q
             .eq("employeeId", p.employeeId)
-            .gte("clockIn", p.start - EARLY_TAP_MS)
+            .gte("clockIn", p.start - DAY_MS)
             .lt("clockIn", p.end),
         )
         .collect();
@@ -297,13 +298,51 @@ export const today = query({
         name: employee?.name ?? "Unknown",
         locationName: place?.name ?? "Other place",
         jobName: job?.name,
-        inNow: open.some((s) => !s.voided),
-        tappedIn: forThisPlan.some((s) => !s.voided),
+        // From 2h before the start, or earlier today if still in at the planned start.
+        tappedIn: forThisPlan.some(
+          (s) =>
+            !s.voided &&
+            (s.clockIn >= p.start - EARLY_TAP_MS ||
+              (berlinDateKey(s.clockIn) === date &&
+                (s.clockOut === undefined || s.clockOut > p.start))),
+        ),
         active: employee?.active ?? false,
         status: employee?.status ?? ("working" as const),
+        absence: p.absence && {
+          reason: p.absence.reason,
+          byName: (await ctx.db.get(p.absence.markedBy))?.name ?? "Unknown",
+        },
       });
     }
     return rows.sort((a, b) => a.start - b.start);
+  },
+});
+
+/**
+ * "Not coming today" on the dashboard (sick, no-show…): marks a planned shift as an absence
+ * with a reason, or clears it again (reason left out = Undo). Plans only, never worked hours.
+ */
+export const setAbsence = mutation({
+  args: { id: v.id("plannedShifts"), reason: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const admin = await requireAdmin(ctx);
+    const plan = await ctx.db.get(args.id);
+    if (plan === null)
+      throw new ConvexError(
+        "Someone just removed this planned shift. Close and look again.",
+      );
+    if (args.reason === undefined) {
+      await ctx.db.patch(plan._id, { absence: undefined });
+      return null;
+    }
+    const reason = args.reason.trim();
+    if (reason.length < 3 || reason.length > 200)
+      throw new ConvexError("Write a short reason (at least 3 characters)");
+    await ctx.db.patch(plan._id, {
+      absence: { reason, markedBy: admin._id, markedAt: Date.now() },
+    });
+    return null;
   },
 });
 
@@ -329,8 +368,9 @@ const calendarResult = v.object({
       locationName: v.optional(v.string()),
     }),
   ),
-  // Their next planned shift that hasn't started yet (may be in a later month).
-  next: v.optional(
+  // Their next few planned shifts (may be in a later month). The page picks "Next shift"
+  // itself with its own clock, because a query result isn't re-run just as time passes.
+  upcoming: v.array(
     v.object({
       start: v.number(),
       end: v.number(),
@@ -375,13 +415,16 @@ async function calendarFor(
       q.eq("employeeId", employeeId).gte("clockIn", start).lt("clockIn", end),
     )
     .collect();
-  // Date.now() in a query only picks which plan counts as "next"; it isn't stored.
+  // Date.now() here is only a rough lower bound (it isn't stored). The result can stay
+  // cached for hours, so start a day back and send several; the page skips started ones.
   const upcoming = await ctx.db
     .query("plannedShifts")
     .withIndex("by_employee_start", (q) =>
-      q.eq("employeeId", employeeId).gt("start", Date.now()),
+      q
+        .eq("employeeId", employeeId)
+        .gt("start", Date.now() - 24 * 60 * 60 * 1000),
     )
-    .first();
+    .take(12);
 
   return {
     planned: plans
@@ -403,14 +446,12 @@ async function calendarFor(
         clockOut: s.clockOut,
         locationName: s.locationId ? places.get(s.locationId) : undefined,
       })),
-    next: upcoming
-      ? {
-          start: upcoming.start,
-          end: upcoming.end,
-          locationName: places.get(upcoming.locationId),
-          jobName: upcoming.jobId ? jobs.get(upcoming.jobId) : undefined,
-        }
-      : undefined,
+    upcoming: upcoming.map((p) => ({
+      start: p.start,
+      end: p.end,
+      locationName: places.get(p.locationId),
+      jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+    })),
   };
 }
 
@@ -461,8 +502,11 @@ async function checkPlan(
   if (!isTimeString(args.start) || !isTimeString(args.end))
     throw new ConvexError("Enter start and end times like 09:00");
   const employee = await ctx.db.get(args.employeeId);
-  if (employee === null || !employee.active)
-    throw new ConvexError("Choose an active employee");
+  if (employee === null) throw new ConvexError("Choose who works this shift");
+  if (!employee.active)
+    throw new ConvexError(
+      `${employee.name} is deactivated. Choose someone else, or remove this shift.`,
+    );
   const place = await ctx.db.get(args.locationId);
   if (place === null || !place.active)
     throw new ConvexError("That place doesn't exist any more");
@@ -471,7 +515,9 @@ async function checkPlan(
   const start = berlinToUtc(args.date, args.start);
   const end = berlinToUtc(endDate, args.end);
   if (start === null || end === null)
-    throw new ConvexError("That time doesn't exist (clocks change)");
+    throw new ConvexError(
+      "That time doesn't exist that night (the clocks change). Pick another time.",
+    );
   if (end - start > MAX_PLANNED)
     throw new ConvexError("A shift can be at most 16 hours");
 
@@ -491,7 +537,7 @@ async function checkPlan(
   if (clash) {
     const where = (await ctx.db.get(clash.locationId))?.name ?? "another place";
     throw new ConvexError(
-      `${employee.name} is already planned then (${where})`,
+      `${employee.name} already has a shift then: ${formatTime(clash.start)}–${formatTime(clash.end)} at ${where}. Change that one or pick other times.`,
     );
   }
   return { start, end };
@@ -523,7 +569,10 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const me = await requirePlanner(ctx);
     const plan = await ctx.db.get(args.id);
-    if (plan === null) throw new ConvexError("This planned shift is gone");
+    if (plan === null)
+      throw new ConvexError(
+        "Someone just removed this planned shift. Close and look again.",
+      );
     const { start, end } = await checkPlan(
       ctx,
       { ...args, locationId: plan.locationId },
@@ -552,6 +601,52 @@ export const remove = mutation({
     await requirePlanner(ctx);
     const plan = await ctx.db.get(args.id);
     if (plan !== null) await ctx.db.delete(plan._id);
+    return null;
+  },
+});
+
+/**
+ * Remove several planned shifts at once, e.g. the leftover plans of someone who was
+ * deactivated. Same rule as `remove`: plans only, never worked shifts.
+ */
+export const removeMany = mutation({
+  args: { ids: v.array(v.id("plannedShifts")) },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    if (args.ids.length > 100)
+      throw new ConvexError("Remove at most 100 shifts at once");
+    let removed = 0;
+    for (const id of args.ids) {
+      const plan = await ctx.db.get(id);
+      if (plan === null) continue;
+      await ctx.db.delete(plan._id);
+      removed++;
+    }
+    return removed;
+  },
+});
+
+/**
+ * Status and private note of one person, saved together in one transaction, so it's never
+ * half saved. Used by the Schedule's "Status & note" dialog (managers and admins).
+ */
+export const setStatusAndNote = mutation({
+  args: { id: v.id("employees"), status: staffStatus, note: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    const employee = await ctx.db.get(args.id);
+    if (employee === null)
+      throw new ConvexError("This person isn't on the list any more");
+    // Same rules as employees.setNote: trimmed, max 500 characters, empty = no note.
+    const note = args.note.trim();
+    if (note.length > 500)
+      throw new ConvexError("Keep the note under 500 characters");
+    await ctx.db.patch(employee._id, {
+      status: args.status,
+      note: note === "" ? undefined : note,
+    });
     return null;
   },
 });

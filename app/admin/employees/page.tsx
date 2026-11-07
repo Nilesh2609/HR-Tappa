@@ -126,7 +126,7 @@ export default function EmployeesPage() {
         }
         actions={
           <Button className="h-11 px-5 text-base" onClick={openAdd}>
-            Add employee
+            Add person
           </Button>
         }
       />
@@ -137,7 +137,7 @@ export default function EmployeesPage() {
         </p>
       ) : employees.length === 0 ? (
         <p className="py-8 text-center text-lg">
-          No employees yet. Add your first one.
+          No staff yet. Add the first person.
         </p>
       ) : (
         <div className="flex flex-col gap-6">

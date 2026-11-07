@@ -23,7 +23,7 @@ const ADMIN_LINKS: NavLink[] = [
   { href: "/admin/employees", label: "Staff" },
 ];
 const ADMIN_SETUP: NavLink[] = [
-  { href: "/admin/sticker", label: "Sticker links" },
+  { href: "/admin/sticker", label: "Places & stickers" },
 ];
 const MANAGER_LINKS: NavLink[] = [{ href: "/schedule", label: "Schedule" }];
 // Admins and managers often work shifts too (tap in/out like everyone): their own hours and
@@ -132,7 +132,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </BrandBar>
             <nav aria-label="Main" className="border-b border-foreground">
               <ul className="flex w-full overflow-x-auto px-4 py-3 sm:px-6">
-                {/* Main pages only, so 4 tabs fit a 360px phone; Sticker links is on the dashboard. */}
+                {/* Main pages only, so 4 tabs fit a 360px phone; Places & stickers is on the dashboard. */}
                 {links.map((l) => {
                   const current = pathname === l.href;
                   return (

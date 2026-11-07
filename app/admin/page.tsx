@@ -1,16 +1,28 @@
 "use client";
 
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { api } from "@/convex/_generated/api";
-import { useState } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { toast } from "sonner";
+import type { Id } from "@/convex/_generated/dataModel";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { errorMessage } from "@/lib/errors";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { AdminPage } from "@/components/admin/AdminShell";
 import { PageHeader } from "@/components/admin/PageHeader";
 import {
+  ReasonField,
   ShiftDialog,
   type ShiftDialogMode,
 } from "@/components/admin/ShiftDialog";
@@ -34,6 +46,13 @@ const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 /** Planned, no tap this long after the planned start = "Not clocked in". */
 const LATE_MS = 15 * 60 * 1000;
 
+/** "51m" under an hour, else "1h 05m"-style via formatDuration ("started 51m ago" reads better than "0h 51m"). */
+function sinceText(ms: number): string {
+  return ms < 60 * 60 * 1000
+    ? `${Math.max(0, Math.floor(ms / 60000))}m`
+    : formatDuration(ms);
+}
+
 // Admin dashboard: who's in now, open shifts that need attention and today's schedule. Updates live.
 // Desktop-first: stats strip across the top, work on the left, today's plan on the right.
 export default function AdminDashboard() {
@@ -44,6 +63,17 @@ export default function AdminDashboard() {
   const [checkDay, setCheckDay] = useState<LongDay | null>(null);
   const now = useNow();
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
+  const [notComing, setNotComing] = useState<NotComingPlan | null>(null);
+  const setAbsence = useMutation(api.rota.setAbsence);
+
+  async function undoAbsence(id: Id<"plannedShifts">, name: string) {
+    try {
+      await setAbsence({ id });
+      toast.success(`${name} is expected again`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
 
   if (open === undefined || places === undefined || now === null) {
     return <LoadingBlocks />;
@@ -56,21 +86,87 @@ export default function AdminDashboard() {
     .filter((s) => !needsAttention(s))
     .sort((a, b) => a.name.localeCompare(b.name));
   // 10-hour limit (ArbZG §3), live: today's total = their other shifts today + this one so far.
+  // Shown as a heads-up, not counted as urgent: there's nothing to fix yet, only someone to
+  // talk to. Once the day is over it comes back as "needs check" (longDays), which counts.
   const dayTotal = (s: OpenShift) => s.dayDoneMs + (now - s.clockIn);
   const nearLimit = inNow
     .filter((s) => dayTotal(s) >= DAILY_WARN_MS)
     .sort((a, b) => dayTotal(b) - dayTotal(a));
   // Planned today, start more than 15 min ago, and no tap for that plan (Nilesh: catch it
-  // the same day). Deactivated people are left out; a person marked Sick etc. still shows,
-  // with that word, because the plan says they're due.
-  const isLate = (r: { start: number; tappedIn: boolean; active: boolean }) =>
-    r.active && !r.tappedIn && now - r.start > LATE_MS;
-  const notIn = (planned ?? []).filter(isLate);
+  // the same day). Deactivated people and plans marked "Not coming" are left out. Someone
+  // whose status isn't Working (e.g. Sick) still shows, but as a heads-up, not urgent.
+  type Planned = NonNullable<typeof planned>[number];
+  const isLate = (r: Planned) =>
+    r.active && !r.tappedIn && !r.absence && now - r.start > LATE_MS;
+  const late = (planned ?? []).filter(isLate);
+  const notIn = late.filter((r) => r.status === "working");
+  const notInInfo = late.filter((r) => r.status !== "working");
   const attentionCount =
-    attention.length +
-    nearLimit.length +
-    notIn.length +
-    (longDays?.length ?? 0);
+    attention.length + notIn.length + (longDays?.length ?? 0);
+  const infoCount = nearLimit.length + notInInfo.length;
+
+  const placeList = places.map((p) => ({ _id: p._id, name: p.name }));
+  const addShiftFor = (r: Planned) =>
+    setDialog({
+      kind: "add",
+      employees: [{ _id: r.employeeId, name: r.name }],
+      places: placeList,
+      defaultPlace: r.locationId,
+      defaultEmployee: r.employeeId,
+      planned: { start: r.start, end: r.end, now },
+      today: berlinDateKey(now),
+    });
+  const clockOutFor = (s: OpenShift) =>
+    setDialog({
+      kind: "edit",
+      shift: { _id: s.shiftId, name: s.name, clockIn: s.clockIn },
+    });
+
+  // "Not clocked in" (urgent, or a heads-up when their status says Sick etc.).
+  const notInItem = (r: Planned, urgent: boolean) => (
+    <AttentionItem
+      key={`notin-${r._id}`}
+      urgent={urgent}
+      label={`Not clocked in / ${r.locationName}${
+        r.status !== "working" ? ` / Marked ${STATUS_LABELS[r.status]}` : ""
+      }`}
+      name={r.name}
+      detail={
+        <>
+          Planned{" "}
+          <span className="font-bold whitespace-nowrap tabular-nums">
+            {formatTime(r.start)}–{formatTime(r.end)}
+          </span>
+          {r.jobName && ` · ${r.jobName}`} ·{" "}
+          {now > r.end
+            ? "no tap during the whole shift"
+            : `started ${sinceText(now - r.start)} ago`}
+        </>
+      }
+      todo={
+        urgent
+          ? "Came in but didn't tap? Add the worked shift. Not coming today? Mark it."
+          : `Marked ${STATUS_LABELS[r.status]}, so probably not coming. Mark it, or add the worked shift if they came.`
+      }
+      actions={
+        <>
+          <Button
+            aria-label={`Add a worked shift for ${r.name}`}
+            onClick={() => addShiftFor(r)}
+          >
+            Add worked shift
+          </Button>
+          <Button
+            variant="outline"
+            aria-label={`Mark ${r.name} as not coming today`}
+            onClick={() => setNotComing(r)}
+          >
+            Not coming today
+          </Button>
+        </>
+      }
+    />
+  );
 
   // "In now", one block per place (where they tapped in). Shifts with no place (old manual
   // entries) go in a last "Place not set" block, shown only if there are any.
@@ -100,7 +196,7 @@ export default function AdminDashboard() {
       >
         In now
       </h2>
-      {inNow.length === 0 && groups.length <= 1 ? (
+      {inNow.length === 0 ? (
         <p className="py-4 text-base text-muted-foreground">
           Nobody is clocked in right now.
         </p>
@@ -141,13 +237,24 @@ export default function AdminDashboard() {
                           </span>
                         )}
                       </span>
-                      <span className="text-base tabular-nums">
-                        <span className="label-mono text-xs text-muted-foreground">
-                          Since {formatTime(s.clockIn)}
-                        </span>{" "}
-                        <span className="font-bold whitespace-nowrap">
-                          {formatDuration(now - s.clockIn)}
+                      <span className="flex items-baseline gap-2">
+                        <span className="text-base tabular-nums">
+                          <span className="label-mono text-xs text-muted-foreground">
+                            Since {formatTime(s.clockIn)}
+                          </span>{" "}
+                          <span className="font-bold whitespace-nowrap">
+                            {formatDuration(now - s.clockIn)}
+                          </span>
                         </span>
+                        {/* Left without tapping out? Fix it here instead of on Hours. */}
+                        <Button
+                          variant="ghost"
+                          className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
+                          aria-label={`${s.name} left without clocking out? Add the clock-out time`}
+                          onClick={() => clockOutFor(s)}
+                        >
+                          Clocked out?
+                        </Button>
                       </span>
                     </li>
                   ))}
@@ -181,7 +288,7 @@ export default function AdminDashboard() {
           value={attentionCount}
           urgent={attentionCount > 0}
         />
-        <Stat label="Planned today" value={planned?.length ?? 0} />
+        <Stat label="Planned today" value={planned?.length ?? "–"} />
       </dl>
 
       {/* Desktop: the work (attention + who's in) on the left, today's plan on the right. */}
@@ -196,160 +303,108 @@ export default function AdminDashboard() {
               Needs attention
               {attentionCount > 0 && <Badge variant="brand">Urgent</Badge>}
             </h2>
-            {attentionCount === 0 ? (
+            {attentionCount + infoCount === 0 ? (
               <p className="py-4 text-base text-muted-foreground">
                 Nothing needs attention right now.
               </p>
             ) : (
-              <>
-                <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-                  People planned today who haven&apos;t clocked in 15 minutes
-                  after their start, forgotten clock-outs (open over 12 hours),
-                  people still clocked in after being deactivated, and the
-                  10-hour daily limit. Nothing is added, closed or cut
-                  automatically: use Add shift, Fix or Check.
-                </p>
-                <ul className="mt-2 flex flex-col divide-y divide-border">
-                  {nearLimit.map((s) => {
-                    const total = dayTotal(s);
-                    const over = total > DAILY_LIMIT_MS;
-                    const at = s.clockIn + (DAILY_LIMIT_MS - s.dayDoneMs);
-                    return (
-                      <li key={`limit-${s.shiftId}`} className="py-4">
-                        <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
-                          <span className="label-mono text-xs text-muted-foreground">
-                            {over ? "Over 10 hours" : "Almost 10 hours"}
-                            {s.locationName && ` / ${s.locationName}`}
+              <ul className="mt-2 flex flex-col divide-y divide-border">
+                {notIn.map((r) => notInItem(r, true))}
+                {attention.map((s) => {
+                  const forgot = now - s.clockIn > STALE_OPEN_MS;
+                  return (
+                    <AttentionItem
+                      key={s.shiftId}
+                      urgent
+                      label={`${
+                        forgot
+                          ? "Forgot to clock out"
+                          : "Still clocked in after being deactivated"
+                      }${s.locationName ? ` / ${s.locationName}` : ""}`}
+                      name={s.name}
+                      detail={
+                        <>
+                          Clocked in {formatWeekday(s.clockIn)}{" "}
+                          {formatDate(s.clockIn)} at{" "}
+                          <span className="font-bold tabular-nums">
+                            {formatTime(s.clockIn)}
                           </span>
-                          <span className="text-lg font-bold">{s.name}</span>
-                          <span className="text-base">
-                            <span className="font-bold whitespace-nowrap tabular-nums">
-                              {formatDuration(total)}
-                            </span>{" "}
-                            today ·{" "}
-                            {over
-                              ? `over the limit since ${formatTime(at)}`
-                              : `reaches 10h at ${formatTime(at)}`}
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                  {notIn.map((r) => {
-                    const over = now > r.end;
-                    return (
-                      <li
-                        key={`notin-${r._id}`}
-                        className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
-                          <span className="label-mono text-xs text-muted-foreground">
-                            Not clocked in / {r.locationName}
-                            {r.status !== "working" &&
-                              ` / Marked ${STATUS_LABELS[r.status]}`}
-                          </span>
-                          <span className="text-lg font-bold">{r.name}</span>
-                          <span className="text-base">
-                            Planned{" "}
-                            <span className="font-bold whitespace-nowrap tabular-nums">
-                              {formatTime(r.start)}–{formatTime(r.end)}
-                            </span>
-                            {r.jobName && ` · ${r.jobName}`} ·{" "}
-                            {over
-                              ? "no tap during the whole shift"
-                              : `started ${formatDuration(now - r.start)} ago`}
-                          </span>
-                        </div>
+                          {forgot
+                            ? ", never clocked out"
+                            : `, ${formatDuration(now - s.clockIn)} ago`}
+                        </>
+                      }
+                      todo="Add the time they left. Their hours count once it's in."
+                      actions={
                         <Button
-                          className="self-start sm:self-center"
-                          aria-label={`Add a shift for ${r.name}`}
-                          onClick={() =>
-                            setDialog({
-                              kind: "add",
-                              employees: [{ _id: r.employeeId, name: r.name }],
-                              places: places.map((p) => ({
-                                _id: p._id,
-                                name: p.name,
-                              })),
-                              defaultPlace: r.locationId,
-                              defaultEmployee: r.employeeId,
-                              today: berlinDateKey(now),
-                            })
-                          }
+                          aria-label={`Add ${s.name}'s clock-out time`}
+                          onClick={() => clockOutFor(s)}
                         >
-                          Add shift
+                          Add clock-out time
                         </Button>
-                      </li>
-                    );
-                  })}
-                  {(longDays ?? []).map((d) => (
-                    <li
-                      key={`day-${d.employeeId}-${d.date}`}
-                      className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
-                        <span className="label-mono text-xs text-muted-foreground">
-                          Over 10 hours / needs check
-                        </span>
-                        <span className="text-lg font-bold">{d.name}</span>
-                        <span className="text-base">
-                          <span className="font-bold whitespace-nowrap tabular-nums">
-                            {formatDuration(d.totalMs)}
-                          </span>{" "}
-                          on {formatDateKey(d.date)}
-                          {d.shifts.length > 1 &&
-                            ` (${d.shifts.length} shifts)`}
-                        </span>
-                      </div>
+                      }
+                    />
+                  );
+                })}
+                {(longDays ?? []).map((d) => (
+                  <AttentionItem
+                    key={`day-${d.employeeId}-${d.date}`}
+                    urgent
+                    label="Over 10 hours / needs check"
+                    name={d.name}
+                    detail={
+                      <>
+                        <span className="font-bold whitespace-nowrap tabular-nums">
+                          {formatDuration(d.totalMs)}
+                        </span>{" "}
+                        on {formatDateKey(d.date)}
+                        {d.shifts.length > 1 && ` (${d.shifts.length} shifts)`}
+                      </>
+                    }
+                    todo="Check the times and write why it was a long day."
+                    actions={
                       <Button
-                        className="self-start sm:self-center"
-                        aria-label={`Check ${d.name}'s long day on ${formatDateKey(d.date)}`}
+                        aria-label={`Review ${d.name}'s long day on ${formatDateKey(d.date)}`}
                         onClick={() => setCheckDay(d)}
                       >
-                        Check
+                        Review day
                       </Button>
-                    </li>
-                  ))}
-                  {attention.map((s) => (
-                    <li
-                      key={s.shiftId}
-                      className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
-                        <span className="label-mono text-xs text-muted-foreground">
-                          Open since {formatDate(s.clockIn)}{" "}
-                          {formatTime(s.clockIn)}
-                          {s.locationName && ` / ${s.locationName}`}
-                          {!s.active && " / Deactivated"}
-                        </span>
-                        <span className="text-lg font-bold">{s.name}</span>
-                        <span className="text-base">
-                          Open for{" "}
+                    }
+                  />
+                ))}
+                {notInInfo.map((r) => notInItem(r, false))}
+                {nearLimit.map((s) => {
+                  const total = dayTotal(s);
+                  const over = total > DAILY_LIMIT_MS;
+                  const at = s.clockIn + (DAILY_LIMIT_MS - s.dayDoneMs);
+                  return (
+                    <AttentionItem
+                      key={`limit-${s.shiftId}`}
+                      urgent={false}
+                      label={`${over ? "Over 10 hours" : "Almost 10 hours"}${
+                        s.locationName ? ` / ${s.locationName}` : ""
+                      }`}
+                      name={s.name}
+                      detail={
+                        <>
                           <span className="font-bold whitespace-nowrap tabular-nums">
-                            {formatDuration(now - s.clockIn)}
-                          </span>
-                        </span>
-                      </div>
-                      <Button
-                        className="self-start sm:self-center"
-                        aria-label={`Fix ${s.name}'s shift`}
-                        onClick={() =>
-                          setDialog({
-                            kind: "edit",
-                            shift: {
-                              _id: s.shiftId,
-                              name: s.name,
-                              clockIn: s.clockIn,
-                            },
-                          })
-                        }
-                      >
-                        Fix
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </>
+                            {formatDuration(total)}
+                          </span>{" "}
+                          today ·{" "}
+                          {over
+                            ? `over the limit since ${formatTime(at)}`
+                            : `reaches 10h at ${formatTime(at)}`}
+                        </>
+                      }
+                      todo={
+                        over
+                          ? `Ask ${s.name} to finish now. After they clock out, the day comes back here to review.`
+                          : `Ask ${s.name} to finish by ${formatTime(at)}.`
+                      }
+                    />
+                  );
+                })}
+              </ul>
             )}
           </section>
           {inNowBlock}
@@ -401,7 +456,7 @@ export default function AdminDashboard() {
                           {rows.map((r) => (
                             <li
                               key={r._id}
-                              className="flex items-baseline justify-between gap-3 py-2"
+                              className="flex flex-wrap items-baseline justify-between gap-x-3 py-2"
                             >
                               <span className="flex items-baseline gap-2">
                                 <span className="flex flex-col">
@@ -414,14 +469,49 @@ export default function AdminDashboard() {
                                     </span>
                                   )}
                                 </span>
-                                {r.inNow && <Badge>In now</Badge>}
+                                {inNow.some(
+                                  (s) => s.employeeId === r.employeeId,
+                                ) ? (
+                                  <Badge>In now</Badge>
+                                ) : (
+                                  attention.some(
+                                    (s) =>
+                                      s.employeeId === r.employeeId &&
+                                      now - s.clockIn > STALE_OPEN_MS,
+                                  ) && (
+                                    <Badge variant="brand">
+                                      Not clocked out
+                                    </Badge>
+                                  )
+                                )}
                                 {isLate(r) && (
                                   <Badge variant="brand">Not in</Badge>
+                                )}
+                                {r.absence && (
+                                  <Badge variant="outline">Not coming</Badge>
                                 )}
                               </span>
                               <span className="text-base whitespace-nowrap tabular-nums">
                                 {formatTime(r.start)}–{formatTime(r.end)}
                               </span>
+                              {r.absence && (
+                                <span className="flex basis-full items-center justify-between gap-3">
+                                  <span className="text-sm text-muted-foreground">
+                                    Not coming · {r.absence.reason} ·{" "}
+                                    {r.absence.byName}
+                                  </span>
+                                  <Button
+                                    variant="ghost"
+                                    className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
+                                    aria-label={`Undo: ${r.name} is coming after all`}
+                                    onClick={() =>
+                                      void undoAbsence(r._id, r.name)
+                                    }
+                                  >
+                                    Undo
+                                  </Button>
+                                </span>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -439,10 +529,10 @@ export default function AdminDashboard() {
           >
             <div>
               <h2 id="sticker-heading" className="text-lg font-bold">
-                Setup
+                Sticker not working?
               </h2>
               <p className="text-sm text-muted-foreground">
-                Sticker links: one NFC sticker per place.
+                Step-by-step help, and the link for each place&apos;s sticker.
               </p>
             </div>
             <div className="flex flex-wrap">
@@ -450,7 +540,7 @@ export default function AdminDashboard() {
                 href="/admin/sticker"
                 className="inline-flex h-11 items-center border border-foreground px-4 text-base font-medium hover:bg-muted"
               >
-                Sticker links
+                Places &amp; stickers
               </Link>
             </div>
           </section>
@@ -458,18 +548,20 @@ export default function AdminDashboard() {
       </div>
       <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
       <LongDayDialog day={checkDay} onClose={() => setCheckDay(null)} />
+      <NotComingDialog plan={notComing} onClose={() => setNotComing(null)} />
     </AdminPage>
   );
 }
 
-// One number in the ruled strip at the top. "Urgent" adds maroon and the word URGENT.
+// One number in the ruled strip at the top. "Urgent" makes it maroon; the word URGENT sits on
+// the Needs attention heading below, so it isn't shown twice.
 function Stat({
   label,
   value,
   urgent = false,
 }: {
   label: string;
-  value: number;
+  value: number | string;
   urgent?: boolean;
 }) {
   return (
@@ -481,8 +573,138 @@ function Stat({
         >
           {value}
         </span>
-        {urgent && <Badge variant="brand">Urgent</Badge>}
       </dd>
     </div>
+  );
+}
+
+// One row under Needs attention: what it is, who, the facts, what to do, and the buttons.
+// Urgent rows have a maroon edge (counted in the number); heads-ups a grey one + "Heads-up".
+function AttentionItem({
+  urgent,
+  label,
+  name,
+  detail,
+  todo,
+  actions,
+}: {
+  urgent: boolean;
+  label: string;
+  name: string;
+  detail: ReactNode;
+  todo: string;
+  actions?: ReactNode;
+}) {
+  return (
+    <li className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div
+        className={`flex flex-col gap-1 border-l-4 pl-3 ${urgent ? "border-brand" : "border-muted-foreground"}`}
+      >
+        <span className="label-mono text-xs text-muted-foreground">
+          {!urgent && "Heads-up / "}
+          {label}
+        </span>
+        <span className="text-lg font-bold">{name}</span>
+        <span className="text-base">{detail}</span>
+        <span className="text-sm text-muted-foreground">{todo}</span>
+      </div>
+      {actions && (
+        <div className="flex flex-wrap gap-2 self-start sm:shrink-0 sm:self-center">
+          {actions}
+        </div>
+      )}
+    </li>
+  );
+}
+
+type NotComingPlan = { _id: Id<"plannedShifts">; name: string };
+
+const ABSENCE_REASONS = ["Sick", "Day off", "No-show", "Swapped shift"];
+
+/**
+ * "Not coming today": records why on the planned shift (never on worked hours), so the
+ * "Not clocked in" alert goes away without adding a fake shift. Undo in Today's schedule.
+ */
+function NotComingDialog({
+  plan,
+  onClose,
+}: {
+  plan: NotComingPlan | null;
+  onClose: () => void;
+}) {
+  return (
+    <Dialog open={plan !== null} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        {plan && <NotComingForm plan={plan} onDone={onClose} />}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function NotComingForm({
+  plan,
+  onDone,
+}: {
+  plan: NotComingPlan;
+  onDone: () => void;
+}) {
+  const setAbsence = useMutation(api.rota.setAbsence);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await setAbsence({ id: plan._id, reason });
+      toast.success(`${plan.name}: not coming today`, {
+        action: {
+          label: "Undo",
+          onClick: () => void setAbsence({ id: plan._id }),
+        },
+      });
+      onDone();
+    } catch (err) {
+      setError(errorMessage(err));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-4">
+      <DialogHeader>
+        <DialogTitle>{plan.name} is not coming today?</DialogTitle>
+        <DialogDescription>
+          The alert goes away and today&apos;s schedule shows &ldquo;Not
+          coming&rdquo; with your reason. No hours are added or removed. You can
+          undo it in Today&apos;s schedule.
+        </DialogDescription>
+      </DialogHeader>
+      <ReasonField
+        value={reason}
+        onChange={setReason}
+        suggestions={ABSENCE_REASONS}
+      />
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 px-5 text-base"
+          onClick={onDone}
+        >
+          Cancel
+        </Button>
+        <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
+          {saving ? "Saving…" : "Mark as not coming"}
+        </Button>
+      </DialogFooter>
+    </form>
   );
 }
