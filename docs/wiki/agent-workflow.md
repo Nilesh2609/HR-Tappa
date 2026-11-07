@@ -15,3 +15,13 @@ Related: [working-with-nilesh](working-with-nilesh.md), [ux-audit-2026-11-07](ux
   before/after pictures instead of a preview site (the test site was scrapped on 2026-11-07 for causing mix-ups).
 - 2026-11-07: eslint ignores `.claude/**` (agent worktrees) since `4dd2c49`, so `npm run check` in the main checkout
   isn't broken by other agents' half-done work.
+
+## Live build failure (2026-11-07)
+- 2026-11-07: Merge of `Nilesh2609/HR-Tappa#43` failed the Vercel production build at `npx convex deploy`: the screenshot
+  harness had made `convex/auth.config.ts` read `LOCAL_AUTH_JWKS`, which isn't set on production, and Convex refuses an auth
+  config that uses an unset env var. Live kept serving the previous build (no outage). Fixed by restoring the original file
+  (`Nilesh2609/HR-Tappa#44`, deploy READY).
+- Lesson: `npm run check` and `next build` don't exercise `convex deploy`. Anything in `convex/auth.config.ts` (or other
+  deploy-time config) must work with only the production env vars. Local-only behaviour belongs in the harness, not in
+  files Convex evaluates at deploy time.
+- 2026-11-07: Nilesh (a designer) asked Claude to handle all GitHub steps (push, PR, merge) once he says go.
