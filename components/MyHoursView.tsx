@@ -3,12 +3,10 @@
 import type { FunctionReturnType } from "convex/server";
 import { CheckCircle2, Clock, LogOut } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { BrandBar } from "@/components/BrandBar";
 import { WorkerCalendar } from "@/components/WorkerCalendar";
 import { DAILY_LIMIT_MS, DAILY_WARN_MS } from "@/lib/worktime";
-import type { Id } from "@/convex/_generated/dataModel";
 import { SignOutButton } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,27 +27,19 @@ export type Shift = FunctionReturnType<typeof api.shifts.mine>[number];
 const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 
 /**
- * The worker's "My hours" screen. Used by /me (your own) and by the demo "Workers" view
- * (an admin looking at one worker). Data comes in as props, so both show exactly the same.
+ * The "My hours" screen (/me): your own status, totals, calendar and shifts. Everyone who
+ * taps in uses it, admins and managers included.
  */
 export function MyHoursView({
   name,
   shifts,
   now,
-  before,
-  intro,
-  showSignOut = true,
   back,
-  employeeId,
 }: {
   name: string | undefined;
   shifts: Shift[];
   now: number;
-  before?: ReactNode; // above the brand bar (the demo strip)
-  intro?: ReactNode; // top of the page (the demo person picker)
-  showSignOut?: boolean;
   back?: { href: string; label: string }; // admins/managers: way back to their own pages
-  employeeId?: Id<"employees">; // an admin looking at someone (demo); otherwise your own
 }) {
   // Open shifts: the current one (≤ 12h) counts as "clocked in"; older ones are forgotten.
   const open = shifts.filter((s) => s.clockOut === undefined);
@@ -95,7 +85,6 @@ export function MyHoursView({
 
   return (
     <>
-      {before}
       {/* Sign out sits in the top bar (where people look for it), out of the content's way. */}
       <BrandBar href="/me">
         {back && (
@@ -107,7 +96,7 @@ export function MyHoursView({
           </Link>
         )}
         {/* With a back link there's no room for two words: same icon as the admin sidebar. */}
-        {showSignOut && back && (
+        {back && (
           <SignOutButton>
             <button
               type="button"
@@ -119,7 +108,7 @@ export function MyHoursView({
             </button>
           </SignOutButton>
         )}
-        {showSignOut && !back && (
+        {!back && (
           <SignOutButton>
             <button
               type="button"
@@ -133,7 +122,6 @@ export function MyHoursView({
       {/* Phone first: one column (status → totals → recent shifts). From tablet width two
           columns: what's happening now on the left, the shift history on the right. */}
       <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-4 md:max-w-5xl md:p-6">
-        {intro}
         <h1 className="text-3xl font-bold tracking-tight">
           Hi {name?.split(" ")[0]}
         </h1>
@@ -244,7 +232,7 @@ export function MyHoursView({
 
           <div className="flex min-w-0 flex-col gap-8">
             {/* Calendar: planned (from the Schedule) and worked shifts, past and future. */}
-            <WorkerCalendar now={now} employeeId={employeeId} />
+            <WorkerCalendar now={now} />
             <section
               aria-labelledby="recent-heading"
               className="flex min-w-0 flex-col gap-3"

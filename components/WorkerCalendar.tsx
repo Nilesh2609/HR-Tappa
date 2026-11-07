@@ -4,7 +4,6 @@ import { useQuery } from "convex/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
-import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { placeColor } from "@/components/admin/StaffStatus";
 import {
@@ -32,15 +31,9 @@ const range = (a: number, b: number) => `${formatTime(a)}–${formatTime(b)}`;
  * Month calendar for one worker: planned shifts (from the Schedule) and worked shifts (taps),
  * past and future, plus their next shift. Tap a day for the details. Phone first: the grid is
  * 7 narrow columns with small marks; the details list below says everything in words.
- * `employeeId` = an admin looking at someone (demo "Workers" view); otherwise it's your own.
+ * Always the signed-in person's own calendar.
  */
-export function WorkerCalendar({
-  now,
-  employeeId,
-}: {
-  now: number;
-  employeeId?: Id<"employees">;
-}) {
+export function WorkerCalendar({ now }: { now: number }) {
   const today = berlinDateKey(now);
   const [monthStart, setMonthStart] = useState(monthRange(today).from);
   const [selected, setSelected] = useState(today);
@@ -51,15 +44,7 @@ export function WorkerCalendar({
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
 
-  const mine = useQuery(
-    api.rota.myCalendar,
-    employeeId ? "skip" : { from, to },
-  );
-  const theirs = useQuery(
-    api.rota.calendarOf,
-    employeeId ? { employeeId, from, to } : "skip",
-  );
-  const data = employeeId ? theirs : mine;
+  const data = useQuery(api.rota.myCalendar, { from, to });
 
   const goMonth = (step: -1 | 1) => {
     const next = monthRange(

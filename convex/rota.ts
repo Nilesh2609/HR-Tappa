@@ -405,16 +405,6 @@ export const myCalendar = query({
   },
 });
 
-/** Admin only: one person's calendar (the demo "Workers" view). */
-export const calendarOf = query({
-  args: { employeeId: v.id("employees"), from: v.string(), to: v.string() },
-  returns: calendarResult,
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx);
-    return await calendarFor(ctx, args.employeeId, args.from, args.to);
-  },
-});
-
 // ---------- Changing the rota ----------
 
 const planInput = {

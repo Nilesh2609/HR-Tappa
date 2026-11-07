@@ -8,8 +8,6 @@ import { SignOutButton } from "@clerk/nextjs";
 import { LogOut } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { BrandBar } from "@/components/BrandBar";
-import { DemoBar } from "@/components/DemoBar";
-import { setDemoView, useDemoView } from "@/lib/demoView";
 import { cn } from "@/lib/utils";
 
 // Frame for every admin and manager page. Desktop-first (they mostly work at a computer):
@@ -37,17 +35,10 @@ const ROLE_LABEL = { admin: "Admin", manager: "Manager", worker: "Worker" };
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const me = useQuery(api.employees.me);
-  const demo = useQuery(api.demo.enabled);
-  const demoView = useDemoView();
-  // In the demo "Manager" view the admin sees exactly the manager's menu.
-  const asManager =
-    me?.role === "manager" ||
-    (demo === true && demoView === "manager" && pathname === "/schedule");
+  const asManager = me?.role === "manager";
   const links = asManager ? MANAGER_LINKS : ADMIN_LINKS;
   const setup = asManager ? [] : ADMIN_SETUP;
   const home = asManager ? "/schedule" : "/admin";
-  // Using the admin menu means leaving the demo "Manager" view.
-  const onNavigate = () => !asManager && setDemoView("admin");
 
   return (
     <div className="flex min-h-dvh flex-1 flex-col">
@@ -57,7 +48,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div aria-hidden className="h-1.5 bg-brand" />
           <Link
             href={home}
-            onClick={onNavigate}
             className="flex min-h-11 items-center gap-3 border-b border-foreground px-4 py-4"
           >
             <span
@@ -74,20 +64,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </span>
           </Link>
           <nav aria-label="Main" className="flex flex-1 flex-col gap-6 p-3">
-            <SideLinks
-              links={links}
-              pathname={pathname}
-              onNavigate={onNavigate}
-            />
+            <SideLinks links={links} pathname={pathname} />
             <div className="flex flex-col gap-1">
               <span className="label-mono px-3 text-xs text-muted-foreground">
                 You
               </span>
-              <SideLinks
-                links={[MY_HOURS]}
-                pathname={pathname}
-                onNavigate={onNavigate}
-              />
+              <SideLinks links={[MY_HOURS]} pathname={pathname} />
             </div>
             {/* Setup sits at the bottom of the menu, just above the name. */}
             {setup.length > 0 && (
@@ -95,11 +77,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 <span className="label-mono px-3 text-xs text-muted-foreground">
                   Setup
                 </span>
-                <SideLinks
-                  links={setup}
-                  pathname={pathname}
-                  onNavigate={onNavigate}
-                />
+                <SideLinks links={setup} pathname={pathname} />
               </div>
             )}
           </nav>
@@ -131,15 +109,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Test site only. Above the page, not the sidebar, so the sidebar always fits the screen. */}
-          <DemoBar />
           {/* Phones and tablets: brand bar + boxed tabs. */}
           <header className="lg:hidden">
             <BrandBar href={home} wide>
               {/* Not a 5th tab: 4 tabs is what fits a 360px phone. */}
               <Link
                 href={MY_HOURS.href}
-                onClick={onNavigate}
                 className="label-mono inline-flex h-11 items-center px-2 text-sm whitespace-nowrap underline underline-offset-4 hover:text-brand"
               >
                 {MY_HOURS.label}
@@ -164,7 +139,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     <li key={l.href} className="-ml-px shrink-0 first:ml-0">
                       <Link
                         href={l.href}
-                        onClick={onNavigate}
                         aria-current={current ? "page" : undefined}
                         className={cn(
                           "relative inline-flex h-11 items-center border border-foreground px-3 text-base whitespace-nowrap hover:bg-muted focus-visible:z-10 sm:px-4",
@@ -190,11 +164,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
 function SideLinks({
   links,
   pathname,
-  onNavigate,
 }: {
   links: NavLink[];
   pathname: string;
-  onNavigate: () => void;
 }) {
   return (
     <ul className="flex flex-col">
@@ -204,7 +176,6 @@ function SideLinks({
           <li key={l.href}>
             <Link
               href={l.href}
-              onClick={onNavigate}
               aria-current={current ? "page" : undefined}
               className={cn(
                 "flex h-11 items-center px-3 text-base hover:bg-muted",
