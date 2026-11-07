@@ -46,6 +46,13 @@ const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 /** Planned, no tap this long after the planned start = "Not clocked in". */
 const LATE_MS = 15 * 60 * 1000;
 
+/** "51m" under an hour, else "1h 05m"-style via formatDuration ("started 51m ago" reads better than "0h 51m"). */
+function sinceText(ms: number): string {
+  return ms < 60 * 60 * 1000
+    ? `${Math.max(0, Math.floor(ms / 60000))}m`
+    : formatDuration(ms);
+}
+
 // Admin dashboard: who's in now, open shifts that need attention and today's schedule. Updates live.
 // Desktop-first: stats strip across the top, work on the left, today's plan on the right.
 export default function AdminDashboard() {
@@ -133,7 +140,7 @@ export default function AdminDashboard() {
           {r.jobName && ` · ${r.jobName}`} ·{" "}
           {now > r.end
             ? "no tap during the whole shift"
-            : `started ${formatDuration(now - r.start)} ago`}
+            : `started ${sinceText(now - r.start)} ago`}
         </>
       }
       todo={
@@ -462,7 +469,21 @@ export default function AdminDashboard() {
                                     </span>
                                   )}
                                 </span>
-                                {r.inNow && <Badge>In now</Badge>}
+                                {inNow.some(
+                                  (s) => s.employeeId === r.employeeId,
+                                ) ? (
+                                  <Badge>In now</Badge>
+                                ) : (
+                                  attention.some(
+                                    (s) =>
+                                      s.employeeId === r.employeeId &&
+                                      now - s.clockIn > STALE_OPEN_MS,
+                                  ) && (
+                                    <Badge variant="brand">
+                                      Not clocked out
+                                    </Badge>
+                                  )
+                                )}
                                 {isLate(r) && (
                                   <Badge variant="brand">Not in</Badge>
                                 )}
@@ -483,7 +504,9 @@ export default function AdminDashboard() {
                                     variant="ghost"
                                     className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
                                     aria-label={`Undo: ${r.name} is coming after all`}
-                                    onClick={() => void undoAbsence(r._id, r.name)}
+                                    onClick={() =>
+                                      void undoAbsence(r._id, r.name)
+                                    }
                                   >
                                     Undo
                                   </Button>
@@ -655,8 +678,8 @@ function NotComingForm({
         <DialogTitle>{plan.name} is not coming today?</DialogTitle>
         <DialogDescription>
           The alert goes away and today&apos;s schedule shows &ldquo;Not
-          coming&rdquo; with your reason. No hours are added or removed. You
-          can undo it in Today&apos;s schedule.
+          coming&rdquo; with your reason. No hours are added or removed. You can
+          undo it in Today&apos;s schedule.
         </DialogDescription>
       </DialogHeader>
       <ReasonField

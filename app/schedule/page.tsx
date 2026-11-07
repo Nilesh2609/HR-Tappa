@@ -509,6 +509,7 @@ export default function SchedulePage() {
                 <section
                   key={d}
                   aria-label={`${dayName(d)} ${formatDateKey(d)}`}
+                  aria-current={d === today ? "date" : undefined}
                   className="border-t border-foreground"
                 >
                   <h2 className="flex items-baseline justify-between gap-2 px-1 pt-2">
