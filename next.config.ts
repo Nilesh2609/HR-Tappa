@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
   },
   ...(localAuth && {
     distDir: ".next-local",
+    devIndicators: false, // keep the Next "N" badge out of screenshots
     turbopack: {
       resolveAlias: {
         "@clerk/nextjs/server": "./scripts/local/clerk-server-shim.ts",

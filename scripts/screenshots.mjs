@@ -1,0 +1,445 @@
+#!/usr/bin/env node
+// Screenshots of HR-Tappa with sample data, signed in as admin / manager / worker.
+// LOCAL ONLY: starts a throwaway Convex backend on this machine plus `next dev` with Clerk
+// swapped for a local test sign-in, then drives Chromium with Playwright.
+// Never touches the live or dev cloud databases. See docs/screenshots.md.
+//
+//   node scripts/screenshots.mjs <outDir> [--roles admin,worker] [--routes /admin,/me]
+//        [--viewports phone,laptop] [--config shots.json] [--keep-running]
+
+import { spawn, execFileSync } from "node:child_process";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const require = createRequire(import.meta.url);
+
+// ---------- options ----------
+
+const argv = process.argv.slice(2);
+const flag = (name) => {
+  const i = argv.indexOf(`--${name}`);
+  if (i === -1) return undefined;
+  const value = argv[i + 1];
+  argv.splice(i, 2);
+  return value;
+};
+const has = (name) => {
+  const i = argv.indexOf(`--${name}`);
+  if (i === -1) return false;
+  argv.splice(i, 1);
+  return true;
+};
+const keepRunning = has("keep-running");
+const rolesOpt = flag("roles");
+const routesOpt = flag("routes");
+const viewportsOpt = flag("viewports");
+const configOpt = flag("config");
+const BACKEND_PORT = Number(flag("backend-port") ?? 3218);
+const NEXT_PORT = Number(flag("port") ?? 3123);
+const outDir = argv[0];
+if (!outDir) {
+  console.error(
+    "Usage: node scripts/screenshots.mjs <outDir> [--roles admin,manager,worker,public]\n" +
+      "       [--routes /admin,/me] [--viewports phone,laptop] [--config shots.json] [--keep-running]",
+  );
+  process.exit(1);
+}
+
+const VIEWPORTS = {
+  phone: { width: 390, height: 844, isMobile: true, hasTouch: true },
+  laptop: { width: 1440, height: 900, isMobile: false, hasTouch: false },
+};
+
+// Default list. `{token:Hotel}` becomes that place's sticker token. `reseed: true` = the page
+// changes data (a tap clocks in/out), so the sample data is reset before each visit.
+const DEFAULT_SHOTS = [
+  { role: "admin", path: "/admin" },
+  { role: "admin", path: "/admin/hours" },
+  { role: "admin", path: "/admin/employees" },
+  { role: "admin", path: "/admin/sticker" },
+  { role: "admin", path: "/schedule" },
+  { role: "admin", path: "/me" },
+  { role: "manager", path: "/schedule" },
+  { role: "manager", path: "/me" },
+  { role: "worker", path: "/me" },
+  { role: "worker", path: "/tap?t={token:Hotel}", reseed: true },
+  { role: "public", path: "/sign-in" },
+  { role: "public", path: "/not-registered" },
+];
+
+let shots = configOpt
+  ? JSON.parse(fs.readFileSync(path.resolve(configOpt), "utf8"))
+  : DEFAULT_SHOTS;
+if (rolesOpt) {
+  const roles = rolesOpt.split(",");
+  shots = shots.filter((s) => roles.includes(s.role));
+}
+if (routesOpt) {
+  const routes = routesOpt.split(",");
+  shots = shots.filter((s) => routes.includes(s.path.split("?")[0]));
+}
+const viewports = (viewportsOpt ?? "phone,laptop").split(",");
+for (const v of viewports) {
+  if (!VIEWPORTS[v]) throw new Error(`Unknown viewport ${v} (phone, laptop)`);
+}
+
+// ---------- helpers ----------
+
+const STATE = path.join(os.homedir(), ".cache", "hr-tappa-screenshots");
+const children = [];
+const log = (...a) => console.log("[shots]", ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function cleanup() {
+  for (const child of children) {
+    try {
+      process.kill(-child.pid, "SIGTERM"); // whole process group (next dev spawns workers)
+    } catch {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // already gone
+      }
+    }
+  }
+}
+process.on("exit", cleanup);
+for (const sig of ["SIGINT", "SIGTERM"]) {
+  process.on(sig, () => {
+    cleanup();
+    process.exit(130);
+  });
+}
+
+function start(cmd, args, opts) {
+  const logFile = fs.openSync(opts.log, "w");
+  const child = spawn(cmd, args, {
+    cwd: opts.cwd ?? ROOT,
+    env: opts.env ?? process.env,
+    stdio: ["ignore", logFile, logFile],
+    detached: true,
+  });
+  children.push(child);
+  return child;
+}
+
+async function waitFor(url, what, timeoutMs, ok = (r) => r.ok) {
+  const until = Date.now() + timeoutMs;
+  while (Date.now() < until) {
+    try {
+      if (ok(await fetch(url))) return;
+    } catch {
+      // not up yet
+    }
+    await sleep(500);
+  }
+  throw new Error(`${what} did not start (${url}); see logs in ${STATE}`);
+}
+
+function b64url(input) {
+  return Buffer.from(input).toString("base64url");
+}
+
+// ---------- 1. Convex backend binary (same cache folder as `npx convex dev --local`) ----------
+
+async function backendBinary() {
+  const dir = path.join(os.homedir(), ".cache", "convex", "binaries");
+  const existing = fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir)
+        .filter((v) => fs.existsSync(path.join(dir, v, "convex-local-backend")))
+        .sort()
+    : [];
+  if (existing.length > 0) {
+    return path.join(dir, existing.at(-1), "convex-local-backend");
+  }
+  if (process.platform !== "linux" && process.platform !== "darwin") {
+    throw new Error("Only Linux and macOS are supported.");
+  }
+  const res = await fetch("https://version.convex.dev/v1/local_backend_version");
+  const { version } = await res.json();
+  const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
+  const target =
+    process.platform === "linux" ? `${arch}-unknown-linux-gnu` : `${arch}-apple-darwin`;
+  const zipUrl = `https://github.com/get-convex/convex-backend/releases/download/${version}/convex-local-backend-${target}.zip`;
+  log(`downloading Convex local backend ${version} (~65 MB) …`);
+  const zip = await fetch(zipUrl);
+  if (!zip.ok) throw new Error(`Download failed: ${zip.status} ${zipUrl}`);
+  const dest = path.join(dir, version);
+  fs.mkdirSync(dest, { recursive: true });
+  const zipPath = path.join(dest, "backend.zip");
+  fs.writeFileSync(zipPath, Buffer.from(await zip.arrayBuffer()));
+  execFileSync("unzip", ["-o", zipPath, "-d", dest], { stdio: "ignore" });
+  fs.rmSync(zipPath);
+  const bin = path.join(dest, "convex-local-backend");
+  fs.chmodSync(bin, 0o755);
+  return bin;
+}
+
+// ---------- 2. start everything ----------
+
+async function startBackend() {
+  const bin = await backendBinary();
+  const dataDir = path.join(STATE, "backend");
+  fs.rmSync(dataDir, { recursive: true, force: true }); // fresh database every run
+  fs.mkdirSync(dataDir, { recursive: true });
+  const name = "hr-tappa-screenshots";
+  const secret = crypto.randomBytes(32).toString("hex");
+  const adminKey = execFileSync(bin, [
+    "keygen",
+    "admin-key",
+    "--instance-name",
+    name,
+    "--instance-secret",
+    secret,
+  ])
+    .toString()
+    .trim();
+  start(
+    bin,
+    [
+      "--port",
+      String(BACKEND_PORT),
+      "--site-proxy-port",
+      String(BACKEND_PORT + 1),
+      "--instance-name",
+      name,
+      "--instance-secret",
+      secret,
+      "--local-storage",
+      path.join(dataDir, "storage"),
+      path.join(dataDir, "db.sqlite3"),
+    ],
+    { log: path.join(STATE, "backend.log") },
+  );
+  const url = `http://127.0.0.1:${BACKEND_PORT}`;
+  await waitFor(`${url}/instance_name`, "Convex local backend", 60_000);
+  log(`Convex local backend at ${url}`);
+  return { url, adminKey };
+}
+
+async function setEnv(backend, name, value) {
+  const res = await fetch(`${backend.url}/api/update_environment_variables`, {
+    method: "POST",
+    headers: {
+      Authorization: `Convex ${backend.adminKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ changes: [{ name, value }] }),
+  });
+  if (!res.ok) throw new Error(`Setting ${name} failed: ${await res.text()}`);
+}
+
+function deployFunctions(backend) {
+  // --env-file makes the CLI use ONLY this file (it ignores .env.local and any cloud deployment).
+  const envFile = path.join(STATE, "local.env");
+  fs.writeFileSync(
+    envFile,
+    `CONVEX_SELF_HOSTED_URL=${backend.url}\nCONVEX_SELF_HOSTED_ADMIN_KEY=${backend.adminKey}\n`,
+  );
+  log("pushing Convex functions to the local backend …");
+  execFileSync(
+    "npx",
+    [
+      "convex",
+      "deploy",
+      "--env-file",
+      envFile,
+      "--codegen",
+      "disable",
+      "--typecheck",
+      "disable",
+      "--yes",
+    ],
+    { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CONVEX_DEPLOY_KEY: "" } },
+  );
+}
+
+async function runSeed(backend) {
+  const { ConvexHttpClient } = await import("convex/browser");
+  const client = new ConvexHttpClient(backend.url);
+  client.setAdminAuth(backend.adminKey);
+  // Internal mutation: callable here only because we hold the local backend's admin key.
+  return await client.mutation("localSeed:seed", {});
+}
+
+function makeKeys() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+  });
+  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "local", alg: "RS256", use: "sig" };
+  const jwks = `data:text/plain;charset=utf-8;base64,${Buffer.from(JSON.stringify({ keys: [jwk] })).toString("base64")}`;
+  const tokenFor = (email, name) => {
+    const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "local" }));
+    const nowSec = Math.floor(Date.now() / 1000);
+    const payload = b64url(
+      JSON.stringify({
+        iss: "https://hr-tappa.local",
+        aud: "convex",
+        sub: `local:${email}`,
+        email,
+        email_verified: true,
+        name,
+        iat: nowSec,
+        exp: nowSec + 12 * 3600,
+      }),
+    );
+    const sig = crypto
+      .sign("RSA-SHA256", Buffer.from(`${header}.${payload}`), privateKey)
+      .toString("base64url");
+    return `${header}.${payload}.${sig}`;
+  };
+  return { jwks, tokenFor };
+}
+
+async function startNext(backendUrl) {
+  log("starting next dev (first page compile can take a minute) …");
+  start(
+    path.join(ROOT, "node_modules", ".bin", "next"),
+    ["dev", "--port", String(NEXT_PORT)],
+    {
+      log: path.join(STATE, "next.log"),
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_LOCAL_AUTH: "1",
+        NEXT_PUBLIC_CONVEX_URL: backendUrl,
+        // Placeholders so nothing reads real keys; the Clerk stand-in ignores them.
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "",
+        CLERK_SECRET_KEY: "",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    },
+  );
+  const url = `http://127.0.0.1:${NEXT_PORT}`;
+  await waitFor(`${url}/not-registered`, "next dev", 180_000, (r) => r.status < 500);
+  log(`app at ${url}`);
+  return url;
+}
+
+// ---------- 3. screenshots ----------
+
+function loadPlaywright() {
+  const candidates = [
+    "playwright",
+    "/opt/node-tools/node_modules/playwright",
+    ...(process.env.NODE_PATH ?? "").split(":").filter(Boolean).map((p) => path.join(p, "playwright")),
+  ];
+  try {
+    const globalRoot = execFileSync("npm", ["root", "-g"]).toString().trim();
+    candidates.push(path.join(globalRoot, "playwright"));
+  } catch {
+    // no npm global root
+  }
+  for (const c of candidates) {
+    try {
+      return require(c);
+    } catch {
+      // try the next one
+    }
+  }
+  throw new Error("Playwright not found (install it globally: npm i -g playwright).");
+}
+
+/** Waits until the page shows real content: no "Loading…" placeholders, no "loading…" text. */
+async function settle(page) {
+  await page
+    .waitForFunction(
+      () => {
+        const busy = [...document.querySelectorAll('[role="status"]')].some((el) =>
+          /loading/i.test(el.textContent ?? ""),
+        );
+        const text = document.body?.innerText ?? "";
+        return !busy && !/^\s*loading…?\s*$/im.test(text) && text.trim().length > 0;
+      },
+      undefined,
+      { timeout: 45_000 },
+    )
+    .catch(() => log("  (still loading after 45s, taking the shot anyway)"));
+  await page.evaluate(() => document.fonts?.ready);
+  await sleep(700);
+}
+
+function fileName(shot, viewport) {
+  const slug =
+    shot.name ??
+    (shot.path.split("?")[0].replace(/^\/|\/$/g, "").replace(/\//g, "-") || "home");
+  return `${shot.role}_${slug}_${viewport}.png`;
+}
+
+async function main() {
+  fs.mkdirSync(STATE, { recursive: true });
+  const out = path.resolve(outDir);
+  fs.mkdirSync(out, { recursive: true });
+
+  const backend = await startBackend();
+  const keys = makeKeys();
+  await setEnv(backend, "LOCAL_AUTH_JWKS", keys.jwks); // before the push: auth.config reads it
+  deployFunctions(backend);
+  let seed = await runSeed(backend);
+  log("sample data loaded");
+  const appUrl = await startNext(backend.url);
+
+  const { chromium } = loadPlaywright();
+  const browser = await chromium.launch();
+  const names = { admin: "Katharina Berg", manager: "Stefan Maier", worker: "Sabrina Wolf" };
+  const problems = [];
+
+  for (const shot of shots) {
+    for (const vpName of viewports) {
+      const vp = VIEWPORTS[vpName];
+      if (shot.reseed) seed = await runSeed(backend);
+      const context = await browser.newContext({
+        viewport: { width: vp.width, height: vp.height },
+        deviceScaleFactor: 2,
+        isMobile: vp.isMobile,
+        hasTouch: vp.hasTouch,
+        locale: "en-GB",
+        timezoneId: "Europe/Berlin",
+      });
+      if (shot.role !== "public") {
+        const email = seed.emails[shot.role];
+        if (!email) throw new Error(`Unknown role ${shot.role}`);
+        const token = keys.tokenFor(email, names[shot.role]);
+        await context.addInitScript((t) => {
+          window.localStorage.setItem("hr-tappa-local-token", t);
+        }, token);
+      }
+      const page = await context.newPage();
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      const route = shot.path.replace(/\{token:(\w+)\}/g, (_, place) => seed.tokens[place]);
+      await page.goto(appUrl + route, { waitUntil: "load", timeout: 180_000 });
+      await settle(page);
+      const file = path.join(out, fileName(shot, vpName));
+      await page.screenshot({ path: file, fullPage: true });
+      const landed = new URL(page.url()).pathname;
+      const note = landed !== route.split("?")[0] ? ` (landed on ${landed})` : "";
+      log(`${path.relative(process.cwd(), file)}${note}`);
+      if (errors.length) problems.push(`${shot.role} ${route} ${vpName}: ${errors.join(" | ")}`);
+      await context.close();
+    }
+  }
+  await browser.close();
+  if (problems.length) {
+    log("page errors:");
+    for (const p of problems) log("  " + p);
+  }
+  log(`done: ${out}`);
+  if (keepRunning) {
+    log(`still running (Ctrl+C to stop): app ${appUrl}, Convex ${backend.url}`);
+    await new Promise(() => {});
+  }
+}
+
+main().then(
+  () => process.exit(0),
+  (e) => {
+    console.error("[shots] failed:", e.message ?? e);
+    process.exit(1);
+  },
+);
