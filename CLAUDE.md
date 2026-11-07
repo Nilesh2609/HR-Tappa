@@ -227,7 +227,7 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - If a command needs interactive input (e.g. `npx convex dev` login, Clerk keys), **stop and tell me what to run or paste.** Don't guess keys or fake env values.
 - If something conflicts with this file, ask before deviating.
 - Never commit secrets. `.env.local` stays in `.gitignore`.
-- **One site only: live** = https://hr-tappa.vercel.app (GitHub default branch `claude/tappa-nfc-clock-in-e8wzpn`, Convex production `savory-gull-454`). The test site was scrapped on 2026-11-07 (it caused mix-ups, e.g. a chip written with the test link). Work happens on branch `claude/laughing-feynman-f9aii6`, reaches live via a PR to the default branch, and that branch is fast-forwarded afterwards; Vercel doesn't build it (`vercel.json` → `git.deploymentEnabled`). Try risky things locally (`npm run dev` + the dev Convex database), not on live.
+- **One site only: live** = https://hr-tappa.vercel.app (GitHub default branch `claude/tappa-nfc-clock-in-e8wzpn`, Convex production `savory-gull-454`). The test site was scrapped on 2026-11-07 (it caused mix-ups, e.g. a chip written with the test link). Work happens on a `claude/…` work branch (since 2026-11-07 `claude/dazzling-gauss-u3x2ta`; earlier `claude/laughing-feynman-f9aii6`), reaches live via a PR to the default branch, and that branch is fast-forwarded afterwards; Vercel doesn't build work branches (`vercel.json` → `git.deploymentEnabled`). Nilesh is a designer: Claude handles GitHub (push, PR, merge) once he says go. Try risky things locally (`npm run dev` + the dev Convex database), not on live.
 
 ---
 
