@@ -2,7 +2,7 @@
 
 import { SignOutButton } from "@clerk/nextjs";
 import { useMutation, useQuery } from "convex/react";
-import { CheckCircle2, CircleAlert, Clock, LogOut } from "lucide-react";
+import { Check, CircleAlert, Clock, LogOut } from "lucide-react";
 import Link from "next/link";
 import {
   useCallback,
@@ -14,7 +14,12 @@ import {
 import { api } from "@/convex/_generated/api";
 import type { FunctionReturnType } from "convex/server";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatDuration, formatTime } from "@/lib/time";
+import {
+  formatDate,
+  formatDuration,
+  formatTime,
+  formatWeekday,
+} from "@/lib/time";
 import { DAILY_LIMIT_MS } from "@/lib/worktime";
 
 type TapResult = FunctionReturnType<typeof api.shifts.tap>;
@@ -22,7 +27,7 @@ type State =
   { kind: "working" } | { kind: "error" } | { kind: "done"; result: TapResult };
 
 // Full-screen confirmation after tapping the NFC sticker. Used one-handed at the door:
-// huge text, 64px buttons, and every status has an icon and words, not just a colour.
+// huge time, 56px buttons at the bottom, and every status has an icon and words, not just a colour.
 export function TapScreen({ token }: { token: string | null }) {
   const tap = useMutation(api.shifts.tap);
   // Already loaded by RoleGate, so this costs nothing. Shown so a wrong account is spotted.
@@ -57,7 +62,7 @@ export function TapScreen({ token }: { token: string | null }) {
     return (
       <Screen
         tone="neutral"
-        icon={<Clock aria-hidden className="size-20" />}
+        icon={<Clock aria-hidden className="size-7" />}
         title="Tap the sticker"
       >
         <p className="text-xl">
@@ -71,8 +76,9 @@ export function TapScreen({ token }: { token: string | null }) {
     return (
       <Screen
         tone="neutral"
-        icon={<Clock aria-hidden className="size-20 animate-pulse" />}
+        icon={<Clock aria-hidden className="size-7 animate-pulse" />}
         title="One moment…"
+        hoursLink={false}
       />
     );
   }
@@ -81,11 +87,11 @@ export function TapScreen({ token }: { token: string | null }) {
     return (
       <Screen
         tone="neutral"
-        icon={<CircleAlert aria-hidden className="size-20" />}
+        icon={<CircleAlert aria-hidden className="size-7" />}
         title="That didn't work"
+        actions={<BigButton onClick={() => run(false)}>Try again</BigButton>}
       >
         <p className="text-xl">Check your internet connection and try again.</p>
-        <BigButton onClick={() => run(false)}>Try again</BigButton>
       </Screen>
     );
   }
@@ -96,69 +102,65 @@ export function TapScreen({ token }: { token: string | null }) {
       return (
         <Screen
           tone="in"
-          icon={<CheckCircle2 aria-hidden className="size-24" />}
+          icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
           title="Clocked in"
+          hero={formatTime(r.at)}
           person={person}
+          facts={[
+            ["Place", r.locationName],
+            ["Date", formatDate(r.at)], // no weekday: it would wrap at 360px
+          ]}
         >
-          <p className="text-7xl font-bold tabular-nums">{formatTime(r.at)}</p>
-          <p className="text-xl">
-            {r.locationName} · {formatDate(r.at)}
-          </p>
           {r.forgotClockOutSince !== undefined && (
-            <p
-              role="note"
-              className="border-l-4 border-current pl-4 text-left text-lg"
-            >
-              You didn&apos;t clock out last time (in since{" "}
-              {formatTime(r.forgotClockOutSince)} on{" "}
-              {formatDate(r.forgotClockOutSince)}). Your manager will fix it.
-            </p>
+            <Note label="Not clocked out last time">
+              You were in since {formatTime(r.forgotClockOutSince)} on{" "}
+              {formatDate(r.forgotClockOutSince)}. Your manager will fix it.
+            </Note>
           )}
           {/* Second shift the same day (split day): how much is left before the 10h limit. */}
-          {r.earlierTodayMs > 0 && (
-            <p
-              role="note"
-              className="border-l-4 border-current pl-4 text-left text-lg"
-            >
-              {r.earlierTodayMs >= DAILY_LIMIT_MS
-                ? `You've already worked ${formatDuration(r.earlierTodayMs)} today, over the 10-hour limit. Please tell your manager.`
-                : `Today so far: ${formatDuration(r.earlierTodayMs)}. Max. ${formatDuration(DAILY_LIMIT_MS - r.earlierTodayMs)} more today (10-hour limit).`}
-            </p>
-          )}
+          {r.earlierTodayMs > 0 &&
+            (r.earlierTodayMs >= DAILY_LIMIT_MS ? (
+              <Note label="Over 10 hours">
+                You&apos;ve already worked {formatDuration(r.earlierTodayMs)}{" "}
+                today. Please tell your manager.
+              </Note>
+            ) : (
+              <Note label="Today so far">
+                {formatDuration(r.earlierTodayMs)}. Max.{" "}
+                {formatDuration(DAILY_LIMIT_MS - r.earlierTodayMs)} more today
+                (10-hour limit).
+              </Note>
+            ))}
         </Screen>
       );
     case "clocked_out":
       return (
         <Screen
           tone="out"
-          icon={<LogOut aria-hidden className="size-24" />}
+          icon={<LogOut aria-hidden className="size-7" />}
           title="Clocked out"
+          // When leaving, the number people want is how long they worked.
+          hero={formatDuration(r.at - r.clockIn)}
+          heroLabel="Worked"
           person={person}
+          facts={[
+            ["In", formatTime(r.clockIn)],
+            ["Out", formatTime(r.at)],
+            ["Place", r.locationName],
+          ]}
         >
-          <p className="text-7xl font-bold tabular-nums">{formatTime(r.at)}</p>
-          <p className="text-2xl">
-            You worked {formatDuration(r.at - r.clockIn)}
-          </p>
-          <p className="text-lg opacity-80">
-            Since {formatTime(r.clockIn)} · {r.locationName}
+          <p className="label-mono text-sm opacity-80">
+            {formatWeekday(r.at)} {formatDate(r.at)}
           </p>
           {/* Over the daily limit: never cut, but flagged for the manager. */}
           {r.dayTotalMs > DAILY_LIMIT_MS ? (
-            <p
-              role="note"
-              className="border-l-4 border-current pl-4 text-left text-lg"
-            >
-              <span className="label-mono block text-sm font-bold">
-                Over 10 hours
-              </span>
-              You worked {formatDuration(r.dayTotalMs)} today, over the 10-hour
-              limit. Your manager will check it.
-            </p>
+            <Note label="Over 10 hours">
+              You worked {formatDuration(r.dayTotalMs)} today. Your manager will
+              check it.
+            </Note>
           ) : (
             r.dayTotalMs > r.at - r.clockIn + 60_000 && (
-              <p className="text-lg opacity-80">
-                Today in total: {formatDuration(r.dayTotalMs)}
-              </p>
+              <Note label="Today in total">{formatDuration(r.dayTotalMs)}</Note>
             )
           )}
         </Screen>
@@ -174,21 +176,28 @@ export function TapScreen({ token }: { token: string | null }) {
       return (
         <Screen
           tone="neutral"
-          icon={<CircleAlert aria-hidden className="size-20" />}
+          icon={<CircleAlert aria-hidden className="size-7" />}
           title="Are you sure?"
+          hoursLink={false}
+          actions={
+            <>
+              <BigButton onClick={() => run(true)}>
+                {r.wouldClock === "out"
+                  ? "Yes, clock out"
+                  : "Yes, clock in again"}
+              </BigButton>
+              <Link
+                href="/me"
+                className="inline-flex h-14 w-full items-center justify-center border-2 border-current text-xl font-semibold focus-visible:outline-current"
+              >
+                No, keep it as it is
+              </Link>
+            </>
+          }
         >
           <p className="text-xl">
             You {lastWas} {ago}, at {formatTime(r.lastEventAt)}.
           </p>
-          <BigButton onClick={() => run(true)}>
-            {r.wouldClock === "out" ? "Yes, clock out" : "Yes, clock in again"}
-          </BigButton>
-          <Link
-            href="/me"
-            className="inline-flex h-16 w-full items-center justify-center rounded-xl border-2 border-current text-xl font-semibold focus-visible:outline-current"
-          >
-            No, keep it as it is
-          </Link>
         </Screen>
       );
     }
@@ -196,7 +205,7 @@ export function TapScreen({ token }: { token: string | null }) {
       return (
         <Screen
           tone="neutral"
-          icon={<CircleAlert aria-hidden className="size-20" />}
+          icon={<CircleAlert aria-hidden className="size-7" />}
           title="This sticker isn't working"
         >
           <p className="text-xl">
@@ -213,54 +222,123 @@ const TONES = {
   neutral: "bg-background text-foreground",
 } as const;
 
+/**
+ * Full-screen result, laid out like a printed receipt and read top to bottom:
+ * stamp + status, the big number (time of the tap, or hours worked when leaving), whose shift it
+ * was, then a ruled strip of facts. Actions sit at the bottom, where the thumb is.
+ */
 function Screen({
   tone,
   icon,
   title,
+  hero,
+  heroLabel,
   person,
+  facts,
+  actions,
+  hoursLink = true,
   children,
 }: {
   tone: keyof typeof TONES;
   icon: ReactNode;
   title: string;
+  hero?: string; // the big number: the recorded time, or hours worked
+  heroLabel?: string; // small label above the big number, e.g. "Worked"
   person?: string; // whose shift this was, e.g. "Wendy Worker"
+  facts?: [label: string, value: string | undefined][];
+  actions?: ReactNode; // main buttons (bottom, thumb zone)
+  hoursLink?: boolean;
   children?: ReactNode;
 }) {
+  const shownFacts = (facts ?? []).filter(([, v]) => v);
   return (
     <main
-      className={`flex min-h-dvh flex-1 flex-col items-center justify-between gap-8 p-6 text-center ${TONES[tone]}`}
+      className={`flex min-h-dvh flex-1 flex-col px-6 pt-6 pb-8 ${TONES[tone]}`}
     >
-      <p className="label-mono w-full max-w-sm border-b border-current pb-2 text-left text-sm">
+      <p className="label-mono mx-auto w-full max-w-md border-b border-current pb-2 text-sm">
         HR-Tappa · Hotel Rennschuh
       </p>
-      <div className="flex w-full max-w-sm flex-1 flex-col items-center justify-center gap-5">
-        {icon}
+      <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 py-8">
         {/* The status region makes screen readers announce the result; the h1 stays a heading. */}
-        <div role="status">
-          <h1 className="text-5xl font-bold tracking-tight uppercase">
-            {title}
-          </h1>
-          {person && <p className="mt-2 text-2xl font-semibold">{person}</p>}
+        <div role="status" className="flex flex-col gap-2">
+          <div className="flex items-center gap-3">
+            {/* Square stamp, matching the print style (no round badges). */}
+            <span className="flex size-12 shrink-0 items-center justify-center border-2 border-current">
+              {icon}
+            </span>
+            <h1 className="text-3xl leading-tight font-bold tracking-tight uppercase">
+              {title}
+            </h1>
+          </div>
+          {hero && (
+            <p className="flex flex-col">
+              {heroLabel && (
+                <span className="label-mono text-sm opacity-80">
+                  {heroLabel}
+                </span>
+              )}
+              <span
+                // "8h 24m" is longer than "15:09", so durations get a smaller size to fit 360px.
+                className={`leading-none font-bold tracking-tight tabular-nums ${heroLabel ? "text-[4.5rem]" : "text-[6.5rem]"}`}
+              >
+                {hero}
+              </span>
+            </p>
+          )}
+          {person && <p className="text-2xl font-semibold">{person}</p>}
         </div>
+        {shownFacts.length > 0 && (
+          <dl
+            className="grid border-y border-current"
+            style={{
+              gridTemplateColumns: `repeat(${shownFacts.length}, minmax(0, 1fr))`,
+            }}
+          >
+            {shownFacts.map(([label, value]) => (
+              <div
+                key={label}
+                className="flex flex-col gap-1 border-current py-3 pr-2 not-first:border-l not-first:pl-3"
+              >
+                <dt className="label-mono text-xs opacity-80">{label}</dt>
+                <dd className="text-xl font-bold tabular-nums">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {children}
+      </div>
+      <div className="mx-auto flex w-full max-w-md flex-col gap-3">
+        {actions}
+        {hoursLink && (
+          <Link
+            href="/me"
+            className="inline-flex h-14 w-full items-center justify-center border-2 border-current text-xl font-semibold focus-visible:outline-current"
+          >
+            See my hours
+          </Link>
+        )}
         {person && (
           <SignOutButton>
             <button
               type="button"
-              className="inline-flex h-11 items-center rounded-lg px-3 text-base underline underline-offset-4 opacity-80 outline-none focus-visible:ring-4 focus-visible:ring-ring/50"
+              className="label-mono inline-flex h-11 items-center justify-center text-sm underline underline-offset-4 opacity-80 focus-visible:outline-current"
             >
               Not you? Sign out
             </button>
           </SignOutButton>
         )}
       </div>
-      <Link
-        href="/me"
-        className="inline-flex h-12 items-center rounded-lg px-4 text-lg font-medium underline underline-offset-4 focus-visible:outline-current"
-      >
-        See my hours
-      </Link>
     </main>
+  );
+}
+
+// A short ruled note under the facts: label in mono capitals, then one sentence.
+function Note({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <p role="note" className="border-l-4 border-current pl-4 text-lg">
+      <span className="label-mono block text-sm font-bold">{label}</span>
+      {children}
+    </p>
   );
 }
 
@@ -272,10 +350,7 @@ function BigButton({
   children: ReactNode;
 }) {
   return (
-    <Button
-      onClick={onClick}
-      className="h-16 w-full rounded-xl text-xl font-semibold"
-    >
+    <Button onClick={onClick} className="h-14 w-full text-xl font-semibold">
       {children}
     </Button>
   );
