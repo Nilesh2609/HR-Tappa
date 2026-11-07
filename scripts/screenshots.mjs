@@ -10,6 +10,7 @@
 import { spawn, execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -41,6 +42,7 @@ const viewportsOpt = flag("viewports");
 const configOpt = flag("config");
 const BACKEND_PORT = Number(flag("backend-port") ?? 3218);
 const NEXT_PORT = Number(flag("port") ?? 3123);
+const ISSUER_PORT = Number(flag("issuer-port") ?? BACKEND_PORT + 2);
 const outDir = argv[0];
 if (!outDir) {
   console.error(
@@ -287,18 +289,47 @@ async function runSeed(backend, args = {}) {
   return await client.mutation("localSeed:seed", args);
 }
 
-function makeKeys() {
+/**
+ * A tiny sign-in issuer on this machine (stands in for Clerk). The local Convex backend gets
+ * CLERK_JWT_ISSUER_DOMAIN = this address, so the unchanged convex/auth.config.ts trusts it:
+ * Convex reads /.well-known/openid-configuration, then the public key from /jwks. Test tokens
+ * are signed with a one-off key made here, so nothing outside this run can make one.
+ */
+async function startIssuer() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", {
     modulusLength: 2048,
   });
   const jwk = { ...publicKey.export({ format: "jwk" }), kid: "local", alg: "RS256", use: "sig" };
-  const jwks = `data:text/plain;charset=utf-8;base64,${Buffer.from(JSON.stringify({ keys: [jwk] })).toString("base64")}`;
+  const issuer = `http://127.0.0.1:${ISSUER_PORT}`;
+  const docs = {
+    "/.well-known/openid-configuration": {
+      issuer,
+      jwks_uri: `${issuer}/jwks`,
+      authorization_endpoint: `${issuer}/authorize`,
+      response_types_supported: ["id_token"],
+      subject_types_supported: ["public"],
+      id_token_signing_alg_values_supported: ["RS256"],
+    },
+    "/jwks": { keys: [jwk] },
+  };
+  const server = http.createServer((req, res) => {
+    const doc = docs[(req.url ?? "").split("?")[0]];
+    res.writeHead(doc ? 200 : 404, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(doc ?? { error: "not found" }));
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(ISSUER_PORT, "127.0.0.1", resolve);
+  });
+  server.unref(); // don't keep the script alive on its own
+  log(`local sign-in issuer at ${issuer}`);
+
   const tokenFor = (email, name) => {
     const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "local" }));
     const nowSec = Math.floor(Date.now() / 1000);
     const payload = b64url(
       JSON.stringify({
-        iss: "https://hr-tappa.local",
+        iss: issuer,
         aud: "convex",
         sub: `local:${email}`,
         email,
@@ -313,7 +344,7 @@ function makeKeys() {
       .toString("base64url");
     return `${header}.${payload}.${sig}`;
   };
-  return { jwks, tokenFor };
+  return { issuer, tokenFor };
 }
 
 async function startNext(backendUrl) {
@@ -421,8 +452,9 @@ async function main() {
   fs.mkdirSync(out, { recursive: true });
 
   const backend = await startBackend();
-  const keys = makeKeys();
-  await setEnv(backend, "LOCAL_AUTH_JWKS", keys.jwks); // before the push: auth.config reads it
+  const keys = await startIssuer();
+  // Before the push: convex/auth.config.ts reads it (same variable as on the cloud deployments).
+  await setEnv(backend, "CLERK_JWT_ISSUER_DOMAIN", keys.issuer);
   deployFunctions(backend);
   let seed = await runSeed(backend);
   log("sample data loaded");

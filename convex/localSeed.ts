@@ -5,8 +5,9 @@ import { addDays, berlinDateKey, berlinToUtc } from "../lib/time";
 
 // Sample data for LOCAL SCREENSHOTS ONLY (scripts/screenshots.mjs, docs/screenshots.md).
 // It wipes every table and refills it, so it refuses to run anywhere but a throwaway local
-// backend: the deployment must be on this machine (127.0.0.1 / localhost) AND have
-// LOCAL_AUTH_JWKS set (which only the screenshot script sets). Internal: browsers can't call it.
+// backend: the deployment must be on this machine (127.0.0.1 / localhost) AND trust only a
+// sign-in issuer on this machine (the screenshot script's own; on the cloud deployments
+// CLERK_JWT_ISSUER_DOMAIN is Clerk's https address). Internal: browsers can't call it.
 //
 // Times are relative to "now", so the dashboard always shows the same situations:
 // people in now, a forgotten clock-out, an over-10h day, someone planned but not clocked in,
@@ -112,9 +113,10 @@ export const seed = internalMutation({
     emails: v.object({ admin: v.string(), manager: v.string(), worker: v.string() }),
   }),
   handler: async (ctx, args) => {
-    const url = process.env.CONVEX_CLOUD_URL ?? "";
-    const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url);
-    if (!isLocal || !process.env.LOCAL_AUTH_JWKS) {
+    const local = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/;
+    const backendIsLocal = local.test(process.env.CONVEX_CLOUD_URL ?? "");
+    const issuerIsLocal = local.test(process.env.CLERK_JWT_ISSUER_DOMAIN ?? "");
+    if (!backendIsLocal || !issuerIsLocal) {
       throw new Error(
         "localSeed only runs on a local screenshot backend (scripts/screenshots.mjs).",
       );
