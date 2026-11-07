@@ -7,3 +7,11 @@
   after they are merged, to avoid conflicts.
 
 Related: [working-with-nilesh](working-with-nilesh.md), [ux-audit-2026-11-07](ux-audit-2026-11-07.md)
+
+## Screenshots (2026-11-07)
+- 2026-11-07: Local screenshot harness added (`Nilesh2609/HR-Tappa@a46eb36`): `npm run screenshots -- <outDir>` runs a
+  throwaway local Convex backend + `next dev` with a Clerk stand-in (`NEXT_PUBLIC_LOCAL_AUTH=1`, `LOCAL_AUTH_JWKS`) and seeds
+  sample data (`convex/localSeed.ts`, refuses unless local). How-to: `docs/screenshots.md`. Use it to show Nilesh
+  before/after pictures instead of a preview site (the test site was scrapped on 2026-11-07 for causing mix-ups).
+- 2026-11-07: eslint ignores `.claude/**` (agent worktrees) since `4dd2c49`, so `npm run check` in the main checkout
+  isn't broken by other agents' half-done work.
