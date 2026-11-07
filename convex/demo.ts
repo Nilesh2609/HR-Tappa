@@ -535,14 +535,15 @@ export const refresh = internalMutation({
       clockIn: now - 14 * HOUR - 20 * MINUTE,
     });
 
-    // 5. The rota: this week and next week, following each person's usual pattern and days
+    // 5. The rota: this week and the next three weeks, following each person's usual pattern and days
     //    off (so the past days of this week match what they actually worked). Overlaps, as in
     //    real life: Mandala (Dish Washing, Gasthaus) works in the Hotel kitchen every 4th day;
     //    Hannah (Housekeeping) helps in the Hotel kitchen every 5th day.
-    const rotaDays = [
-      ...weekDateKeys(today),
-      ...weekDateKeys(addDays(today, 7)),
-    ];
+    // This week and the next three, so the Schedule's Month view and the worker calendar
+    // have something to show ahead.
+    const rotaDays = [0, 7, 14, 21].flatMap((d) =>
+      weekDateKeys(addDays(today, d)),
+    );
     let planned = 0;
     const mod = (a: number, n: number) => ((a % n) + n) % n;
     for (const [i, p] of PEOPLE.entries()) {
