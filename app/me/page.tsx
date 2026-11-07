@@ -23,5 +23,12 @@ function MyHours() {
   if (shifts === undefined || now === null) {
     return <LoadingBlocks rows={4} />;
   }
-  return <MyHoursView name={me?.name} shifts={shifts} now={now} />;
+  // Admins and managers who work shifts land here from the tap screen or "My hours".
+  const back =
+    me?.role === "admin"
+      ? { href: "/admin", label: "Dashboard" }
+      : me?.role === "manager"
+        ? { href: "/schedule", label: "Schedule" }
+        : undefined;
+  return <MyHoursView name={me?.name} shifts={shifts} now={now} back={back} />;
 }

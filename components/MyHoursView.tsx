@@ -1,9 +1,10 @@
 "use client";
 
 import type { FunctionReturnType } from "convex/server";
-import { CheckCircle2, Clock } from "lucide-react";
+import { CheckCircle2, Clock, LogOut } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { BrandBar } from "@/components/BrandBar";
 import { WorkerCalendar } from "@/components/WorkerCalendar";
 import { DAILY_LIMIT_MS, DAILY_WARN_MS } from "@/lib/worktime";
@@ -38,6 +39,7 @@ export function MyHoursView({
   before,
   intro,
   showSignOut = true,
+  back,
   employeeId,
 }: {
   name: string | undefined;
@@ -46,6 +48,7 @@ export function MyHoursView({
   before?: ReactNode; // above the brand bar (the demo strip)
   intro?: ReactNode; // top of the page (the demo person picker)
   showSignOut?: boolean;
+  back?: { href: string; label: string }; // admins/managers: way back to their own pages
   employeeId?: Id<"employees">; // an admin looking at someone (demo); otherwise your own
 }) {
   // Open shifts: the current one (≤ 12h) counts as "clocked in"; older ones are forgotten.
@@ -95,7 +98,28 @@ export function MyHoursView({
       {before}
       {/* Sign out sits in the top bar (where people look for it), out of the content's way. */}
       <BrandBar href="/me">
-        {showSignOut && (
+        {back && (
+          <Link
+            href={back.href}
+            className="label-mono inline-flex h-11 items-center px-2 text-sm whitespace-nowrap underline underline-offset-4 hover:text-brand"
+          >
+            {back.label}
+          </Link>
+        )}
+        {/* With a back link there's no room for two words: same icon as the admin sidebar. */}
+        {showSignOut && back && (
+          <SignOutButton>
+            <button
+              type="button"
+              aria-label="Sign out"
+              title="Sign out"
+              className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <LogOut aria-hidden className="size-5" />
+            </button>
+          </SignOutButton>
+        )}
+        {showSignOut && !back && (
           <SignOutButton>
             <button
               type="button"
