@@ -1,12 +1,17 @@
 "use client";
 
+import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { CheckCircle2, Clock, LogOut } from "lucide-react";
-import type { api } from "@/convex/_generated/api";
+import { api } from "@/convex/_generated/api";
 import Link from "next/link";
 import { BrandBar } from "@/components/BrandBar";
-import { WorkerCalendar } from "@/components/WorkerCalendar";
-import { DAILY_LIMIT_MS, DAILY_WARN_MS } from "@/lib/worktime";
+import {
+  NextShift,
+  WorkerCalendar,
+  calendarRange,
+} from "@/components/WorkerCalendar";
+import { DAILY_LIMIT_MS, DAILY_WARN_MS, dailyLimitNote } from "@/lib/worktime";
 import { SignOutButton } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,6 +23,7 @@ import {
   formatTime,
   formatWeekday,
   monthKey,
+  monthRange,
   weekDateKeys,
 } from "@/lib/time";
 
@@ -56,6 +62,11 @@ export function MyHoursView({
         : 0;
 
   const todayKey = berlinDateKey(now);
+  // Same arguments as the calendar's first month, so this shares its live query.
+  const calendar = useQuery(
+    api.rota.myCalendar,
+    calendarRange(monthRange(todayKey).from),
+  );
   // Everything worked today (split days count together), for the 10-hour limit.
   const todayMs = shifts
     .filter((s) => berlinDateKey(s.clockIn) === todayKey)
@@ -171,6 +182,9 @@ export function MyHoursView({
               </CardContent>
             </Card>
 
+            {/* What people open this screen for most: when do I work next? */}
+            <NextShift upcoming={calendar?.upcoming} now={now} />
+
             {todayMs >= DAILY_WARN_MS && (
               <p
                 role="note"
@@ -181,11 +195,8 @@ export function MyHoursView({
                     ? "Over 10 hours"
                     : "Almost 10 hours"}
                 </span>
-                <span>
-                  {todayMs > DAILY_LIMIT_MS
-                    ? `Today: ${formatDuration(todayMs)}, over the 10-hour limit. Your manager will check it.`
-                    : `Today: ${formatDuration(todayMs)}. The limit is 10 hours a day: ${formatDuration(DAILY_LIMIT_MS - todayMs)} left.`}
-                </span>
+                {/* Same words as on the tap screen. */}
+                <span>{dailyLimitNote(todayMs)}</span>
               </p>
             )}
 
@@ -199,8 +210,9 @@ export function MyHoursView({
                   Not clocked out
                 </span>
                 <span>
-                  You didn&apos;t clock out on {formatDate(s.clockIn)} (in since{" "}
-                  {formatTime(s.clockIn)}). Your manager will fix it.
+                  You didn&apos;t clock out on {formatWeekday(s.clockIn)}{" "}
+                  {formatDate(s.clockIn)} (in since {formatTime(s.clockIn)}).
+                  Tell your manager what time you left.
                 </span>
               </p>
             ))}

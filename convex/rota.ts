@@ -329,8 +329,9 @@ const calendarResult = v.object({
       locationName: v.optional(v.string()),
     }),
   ),
-  // Their next planned shift that hasn't started yet (may be in a later month).
-  next: v.optional(
+  // Their next few planned shifts (may be in a later month). The page picks "Next shift"
+  // itself with its own clock, because a query result isn't re-run just as time passes.
+  upcoming: v.array(
     v.object({
       start: v.number(),
       end: v.number(),
@@ -375,13 +376,16 @@ async function calendarFor(
       q.eq("employeeId", employeeId).gte("clockIn", start).lt("clockIn", end),
     )
     .collect();
-  // Date.now() in a query only picks which plan counts as "next"; it isn't stored.
+  // Date.now() here is only a rough lower bound (it isn't stored). The result can stay
+  // cached for hours, so start a day back and send several; the page skips started ones.
   const upcoming = await ctx.db
     .query("plannedShifts")
     .withIndex("by_employee_start", (q) =>
-      q.eq("employeeId", employeeId).gt("start", Date.now()),
+      q
+        .eq("employeeId", employeeId)
+        .gt("start", Date.now() - 24 * 60 * 60 * 1000),
     )
-    .first();
+    .take(12);
 
   return {
     planned: plans
@@ -403,14 +407,12 @@ async function calendarFor(
         clockOut: s.clockOut,
         locationName: s.locationId ? places.get(s.locationId) : undefined,
       })),
-    next: upcoming
-      ? {
-          start: upcoming.start,
-          end: upcoming.end,
-          locationName: places.get(upcoming.locationId),
-          jobName: upcoming.jobId ? jobs.get(upcoming.jobId) : undefined,
-        }
-      : undefined,
+    upcoming: upcoming.map((p) => ({
+      start: p.start,
+      end: p.end,
+      locationName: places.get(p.locationId),
+      jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+    })),
   };
 }
 

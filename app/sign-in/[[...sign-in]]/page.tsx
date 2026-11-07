@@ -21,8 +21,10 @@ const appearance = {
     rootBox: "w-full! max-w-sm!",
     cardBox: "w-full! shadow-none!",
     card: "w-full!",
-    headerTitle: "text-2xl!",
-    headerSubtitle: "text-base!",
+    // Our own heading and text say what to do; Clerk's "Welcome back!" is wrong for a
+    // first-time worker, so its card title and subtitle are hidden.
+    headerTitle: "hidden!",
+    headerSubtitle: "hidden!",
     formFieldLabel: "text-base!",
     formFieldInput: "h-12! max-h-none! text-lg!",
     formButtonPrimary: "h-12! max-h-none! text-lg!",
@@ -34,13 +36,24 @@ const appearance = {
   },
 };
 
-export default function SignInPage() {
+export default async function SignInPage({
+  searchParams,
+}: PageProps<"/sign-in/[[...sign-in]]">) {
+  // Came from a sticker? (proxy.ts and /not-registered send redirect_url=…/tap?t=…)
+  const { redirect_url } = await searchParams;
+  const fromTap =
+    typeof redirect_url === "string" && redirect_url.includes("/tap");
   return (
     <>
       <BrandBar />
       <main className="flex flex-1 flex-col items-center justify-center gap-5 p-5">
         <div className="flex max-w-sm flex-col gap-2 text-center">
           <h1 className="text-4xl font-bold tracking-tight">Sign in</h1>
+          {fromTap && (
+            <p className="border-l-4 border-brand bg-card p-3 text-left text-lg font-semibold">
+              Your tap will count as soon as you&apos;ve signed in.
+            </p>
+          )}
           <p className="text-lg">
             Sign in once with the email address your manager added. After that,
             tapping the sticker is enough.

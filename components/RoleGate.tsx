@@ -14,9 +14,11 @@ import { api } from "@/convex/_generated/api";
 // a deep link, not on "/"), it links them here, so they stay on the page they asked for.
 export function RoleGate({
   role,
+  loading,
   children,
 }: {
   role: "admin" | "planner" | "employee";
+  loading?: ReactNode; // shown while checking (default: a plain "Loading…")
   children: ReactNode;
 }) {
   // Wait until Convex has the sign-in token. Before that, `me` would wrongly come back null
@@ -46,12 +48,17 @@ export function RoleGate({
       // Not linked yet: link now. On success `me` updates by itself and the page shows.
       if (linking.current) return;
       linking.current = true;
+      // Keep the page they asked for (e.g. the sticker link /tap?t=…), so "Sign in with a
+      // different email" on /not-registered can bring them straight back to it.
+      const next = encodeURIComponent(
+        window.location.pathname + window.location.search,
+      );
       linkMe()
         .then((r) => {
           if (r.status === "deactivated")
-            router.replace("/not-registered?reason=deactivated");
+            router.replace(`/not-registered?reason=deactivated&next=${next}`);
           else if (r.status === "not_registered")
-            router.replace("/not-registered");
+            router.replace(`/not-registered?next=${next}`);
         })
         .catch(() => router.replace("/"));
       return;
@@ -68,6 +75,7 @@ export function RoleGate({
   }, [authLoading, isAuthenticated, me, allowed, linkMe, router]);
 
   if (!allowed) {
+    if (loading !== undefined) return <>{loading}</>;
     return (
       <p role="status" className="p-6 text-center text-xl">
         Loading…

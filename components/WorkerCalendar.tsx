@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
@@ -28,6 +29,55 @@ const dayName = (key: string) => formatWeekday(berlinToUtc(key, "12:00") ?? 0);
 const range = (a: number, b: number) => `${formatTime(a)}–${formatTime(b)}`;
 
 /**
+ * The dates the calendar loads for a month: whole weeks, Monday to Sunday. "My hours" asks
+ * for the same range for "Next shift", so both share one live query.
+ */
+export function calendarRange(monthStartKey: string) {
+  const month = monthRange(monthStartKey);
+  return { from: weekDateKeys(month.from)[0], to: weekDateKeys(month.to)[6] };
+}
+
+type Upcoming = FunctionReturnType<typeof api.rota.myCalendar>["upcoming"];
+
+/**
+ * "Next shift" in words. Picked here with the page's own clock (refreshed every 30 s), so a
+ * shift that has started drops off without waiting for the server.
+ */
+export function NextShift({
+  upcoming,
+  now,
+}: {
+  upcoming: Upcoming | undefined;
+  now: number;
+}) {
+  if (upcoming === undefined) return null;
+  const next = upcoming.find((p) => p.start > now);
+  if (!next) {
+    return (
+      <p className="text-base text-muted-foreground">
+        No shifts planned yet. Your manager adds them on the schedule.
+      </p>
+    );
+  }
+  return (
+    <p className="border-l-4 border-foreground bg-card p-3 text-base">
+      <span className="label-mono block text-xs text-muted-foreground">
+        Next shift
+      </span>
+      <span className="font-bold">
+        {formatWeekday(next.start)} {formatDate(next.start)} ·{" "}
+        {range(next.start, next.end)}
+      </span>
+      {(next.locationName || next.jobName) && (
+        <span className="block text-muted-foreground">
+          {[next.locationName, next.jobName].filter(Boolean).join(" · ")}
+        </span>
+      )}
+    </p>
+  );
+}
+
+/**
  * Month calendar for one worker: planned shifts (from the Schedule) and worked shifts (taps),
  * past and future, plus their next shift. Tap a day for the details. Phone first: the grid is
  * 7 narrow columns with small marks; the details list below says everything in words.
@@ -39,8 +89,7 @@ export function WorkerCalendar({ now }: { now: number }) {
   const [selected, setSelected] = useState(today);
 
   const month = monthRange(monthStart);
-  const from = weekDateKeys(month.from)[0];
-  const to = weekDateKeys(month.to)[6];
+  const { from, to } = calendarRange(monthStart);
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
 
@@ -60,6 +109,10 @@ export function WorkerCalendar({ now }: { now: number }) {
     (data?.planned ?? []).filter((p) => p.date === d);
   const workedOn = (d: string) =>
     (data?.worked ?? []).filter((w) => w.date === d);
+  // The places in this month's plans, for the legend (each with its own colour and name).
+  const places = [
+    ...new Set((data?.planned ?? []).map((p) => p.locationName ?? "")),
+  ].filter(Boolean);
   const dayPlans = plannedOn(selected);
   const dayWorked = workedOn(selected);
 
@@ -71,30 +124,6 @@ export function WorkerCalendar({ now }: { now: number }) {
       <h2 id="calendar-heading" className="text-xl font-bold">
         My shifts
       </h2>
-
-      {/* The next planned shift, in words. */}
-      {data?.next ? (
-        <p className="border-l-4 border-foreground bg-card p-3 text-base">
-          <span className="label-mono block text-xs text-muted-foreground">
-            Next shift
-          </span>
-          <span className="font-bold">
-            {formatWeekday(data.next.start)} {formatDate(data.next.start)} ·{" "}
-            {range(data.next.start, data.next.end)}
-          </span>
-          {(data.next.locationName || data.next.jobName) && (
-            <span className="block text-muted-foreground">
-              {[data.next.locationName, data.next.jobName]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          )}
-        </p>
-      ) : data ? (
-        <p className="text-base text-muted-foreground">
-          No shifts planned yet. Your manager adds them on the schedule.
-        </p>
-      ) : null}
 
       {/* Month navigation */}
       <div className="flex items-center justify-between gap-2 border-t border-foreground pt-2">
@@ -184,7 +213,14 @@ export function WorkerCalendar({ now }: { now: number }) {
                     <span className="hidden md:inline">
                       {formatTime(p.start)}
                     </span>
-                    <span className="md:hidden">&nbsp;</span>
+                    {/* Phones: the place's first letter, so colour isn't the only clue. */}
+                    <span className="md:hidden">
+                      {p.locationName ? (
+                        p.locationName.charAt(0).toUpperCase()
+                      ) : (
+                        <>&nbsp;</>
+                      )}
+                    </span>
                   </span>
                 ))}
                 {/* Worked: a solid square. */}
@@ -202,13 +238,30 @@ export function WorkerCalendar({ now }: { now: number }) {
           })}
         </div>
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span className="flex items-center gap-1">
-            <span
-              aria-hidden
-              className="inline-block h-2 w-4 border border-[#C9A35A] bg-[#F3E4C8]"
-            />
-            Planned (colour = place)
-          </span>
+          {places.length === 0 ? (
+            <span className="flex items-center gap-1">
+              <span
+                aria-hidden
+                className="inline-block h-2 w-4 border border-[#C9A35A] bg-[#F3E4C8]"
+              />
+              Planned
+            </span>
+          ) : (
+            places.map((name) => (
+              <span key={name} className="flex items-center gap-1">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "label-mono inline-flex h-4 w-5 items-center justify-center border text-[0.6rem]",
+                    placeColor(name),
+                  )}
+                >
+                  {name.charAt(0).toUpperCase()}
+                </span>
+                Planned at {name}
+              </span>
+            ))
+          )}
           <span className="flex items-center gap-1">
             <span aria-hidden className="inline-block size-2 bg-foreground" />
             Worked
