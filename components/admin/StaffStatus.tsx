@@ -20,16 +20,46 @@ export const STATUS_ORDER: StaffStatus[] = [
   "training",
 ];
 
-/** Small square tag. "Working" is quiet; anything else stands out, because it matters for planning. */
+// Colour coding (Nilesh, 2026-11-07): soft tints with dark text (readable, AA contrast), and
+// the word is always written on the tag, so colour is never the only signal. Places and
+// statuses use different colours, so a place tag can't be mistaken for a status.
+const STATUS_COLORS: Record<StaffStatus, string> = {
+  working: "border-[#8DB58A] bg-[#DCEBD9] text-[#1E4D23]",
+  vacation: "border-[#8FA6CF] bg-[#DAE3F3] text-[#1F3B66]",
+  sick: "border-[#D9A09A] bg-[#F6DAD7] text-[#720B03]",
+  off: "border-[#B9B5AC] bg-[#E7E5E0] text-[#3A3A3A]",
+  training: "border-[#DDA47A] bg-[#F8DFCC] text-[#7A3A0B]",
+};
+
+/** Small square status tag, colour-coded. */
 export function StatusTag({ status }: { status: StaffStatus }) {
   return (
-    <Badge variant={status === "working" ? "secondary" : "default"}>
+    <Badge variant="outline" className={STATUS_COLORS[status]}>
       {STATUS_LABELS[status]}
     </Badge>
   );
 }
 
-/** Place names as square outline tags (someone can work at several places). */
+// Places by name; any other place gets the next colour from the spare list.
+const PLACE_COLORS: Record<string, string> = {
+  gasthaus: "border-[#C9A35A] bg-[#F3E4C8] text-[#6B4A0F]",
+  hotel: "border-[#6FAFA8] bg-[#D6ECEA] text-[#0F4F4A]",
+  office: "border-[#B58AB1] bg-[#ECDDEB] text-[#5A2A57]",
+};
+const SPARE_PLACE_COLORS = [
+  "border-[#A7A37A] bg-[#ECEBD9] text-[#45431F]",
+  "border-[#8E9BB0] bg-[#E2E6EE] text-[#2D3A4F]",
+];
+
+export function placeColor(name: string): string {
+  const known = PLACE_COLORS[name.trim().toLowerCase()];
+  if (known) return known;
+  let h = 0;
+  for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return SPARE_PLACE_COLORS[h % SPARE_PLACE_COLORS.length];
+}
+
+/** Place names as colour-coded square tags (someone can work at several places). */
 export function PlaceTags({ names }: { names: string[] }) {
   if (names.length === 0)
     return (
@@ -40,7 +70,7 @@ export function PlaceTags({ names }: { names: string[] }) {
   return (
     <span className="flex flex-wrap gap-1">
       {names.map((n) => (
-        <Badge key={n} variant="outline">
+        <Badge key={n} variant="outline" className={placeColor(n)}>
           {n}
         </Badge>
       ))}
