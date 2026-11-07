@@ -51,15 +51,15 @@ export type Place = { _id: Id<"locations">; name: string };
 
 // Labels for the role picker (Base UI's Select shows these instead of the raw value).
 const ROLE_LABELS: Record<Role, string> = {
-  worker: "Worker",
-  manager: "Manager",
-  admin: "Admin",
+  worker: "Worker: own hours only",
+  manager: "Manager: plans the schedule",
+  admin: "Admin: everything",
 };
 
 // What each role can do, shown under the picker.
 const ROLE_HELP: Record<Role, string> = {
-  worker: "Clocks in and out, sees their own hours.",
-  manager: "Plans the schedule for both places.",
+  worker: "Clocks in and out, sees their own hours and planned shifts.",
+  manager: "Also plans the schedule for every place.",
   admin: "Sees and changes everything: staff, hours, stickers, schedule.",
 };
 
@@ -185,7 +185,7 @@ function EmployeeForm({
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>{editing ? "Edit employee" : "Add employee"}</DialogTitle>
+        <DialogTitle>{editing ? `Edit ${employee.name}` : "Add person"}</DialogTitle>
         <DialogDescription>
           They sign in with this email address to clock in.
         </DialogDescription>
@@ -224,7 +224,7 @@ function EmployeeForm({
       </div>
 
       <div className="grid gap-2">
-        <Label htmlFor="employee-role">Role</Label>
+        <Label htmlFor="employee-role">What they can open in the app</Label>
         <Select
           items={ROLE_LABELS}
           value={role}
@@ -238,14 +238,14 @@ function EmployeeForm({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="worker">Worker</SelectItem>
-            <SelectItem value="manager">Manager</SelectItem>
-            <SelectItem value="admin">Admin</SelectItem>
+            <SelectItem value="worker">{ROLE_LABELS.worker}</SelectItem>
+            <SelectItem value="manager">{ROLE_LABELS.manager}</SelectItem>
+            <SelectItem value="admin">{ROLE_LABELS.admin}</SelectItem>
           </SelectContent>
         </Select>
         <p className="text-sm text-muted-foreground">
           {editing && employee.isMe
-            ? "You can't change your own role."
+            ? "You can't change this for yourself."
             : ROLE_HELP[role]}
         </p>
       </div>
@@ -327,8 +327,8 @@ function EmployeeForm({
             </SelectContent>
           </Select>
           <p className="text-sm text-muted-foreground">
-            What they normally do. Each planned shift can still be for another
-            job, at either place.
+            What they do at work (not what they can open in the app). Each
+            planned shift can still be for another job, at any place.
           </p>
         </div>
       )}
@@ -351,7 +351,7 @@ function EmployeeForm({
           Cancel
         </Button>
         <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
-          {saving ? "Saving…" : editing ? "Save" : "Add employee"}
+          {saving ? "Saving…" : editing ? "Save" : "Add person"}
         </Button>
       </DialogFooter>
     </form>

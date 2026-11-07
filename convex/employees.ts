@@ -150,7 +150,7 @@ export const setNote = mutation({
   handler: async (ctx, args) => {
     await requirePlanner(ctx);
     const employee = await ctx.db.get(args.id);
-    if (employee === null) throw new ConvexError("Employee not found");
+    if (employee === null) throw new ConvexError("This person isn't in the staff list any more");
     await ctx.db.patch(employee._id, { note: cleanNote(args.note) });
     return null;
   },
@@ -163,7 +163,7 @@ export const setStatus = mutation({
   handler: async (ctx, args) => {
     await requirePlanner(ctx);
     const employee = await ctx.db.get(args.id);
-    if (employee === null) throw new ConvexError("Employee not found");
+    if (employee === null) throw new ConvexError("This person isn't in the staff list any more");
     await ctx.db.patch(employee._id, { status: args.status });
     return null;
   },
@@ -296,10 +296,10 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const me = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.id);
-    if (employee === null) throw new ConvexError("Employee not found");
+    if (employee === null) throw new ConvexError("This person isn't in the staff list any more");
     // Stops a manager from locking themselves out of the manager pages.
     if (employee._id === me._id && args.role !== "admin") {
-      throw new ConvexError("You can't remove your own admin role");
+      throw new ConvexError("You can't take away your own admin access");
     }
     const name = cleanName(args.name);
     const email = cleanEmail(args.email);
@@ -332,7 +332,7 @@ export const setActive = mutation({
   handler: async (ctx, args) => {
     const me = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.id);
-    if (employee === null) throw new ConvexError("Employee not found");
+    if (employee === null) throw new ConvexError("This person isn't in the staff list any more");
     if (employee._id === me._id && !args.active) {
       throw new ConvexError("You can't deactivate yourself");
     }

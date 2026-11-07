@@ -336,7 +336,7 @@ export const setAbsence = mutation({
   handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx);
     const plan = await ctx.db.get(args.id);
-    if (plan === null) throw new ConvexError("This planned shift is gone");
+    if (plan === null) throw new ConvexError("Someone just removed this planned shift. Close and look again.");
     if (args.reason === undefined) {
       await ctx.db.patch(plan._id, { absence: undefined });
       return null;
@@ -520,7 +520,7 @@ async function checkPlan(
   const start = berlinToUtc(args.date, args.start);
   const end = berlinToUtc(endDate, args.end);
   if (start === null || end === null)
-    throw new ConvexError("That time doesn't exist (clocks change)");
+    throw new ConvexError("That time doesn't exist that night (the clocks change). Pick another time.");
   if (end - start > MAX_PLANNED)
     throw new ConvexError("A shift can be at most 16 hours");
 
@@ -572,7 +572,7 @@ export const update = mutation({
   handler: async (ctx, args) => {
     const me = await requirePlanner(ctx);
     const plan = await ctx.db.get(args.id);
-    if (plan === null) throw new ConvexError("This planned shift is gone");
+    if (plan === null) throw new ConvexError("Someone just removed this planned shift. Close and look again.");
     const { start, end } = await checkPlan(
       ctx,
       { ...args, locationId: plan.locationId },

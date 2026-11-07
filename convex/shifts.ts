@@ -4,6 +4,8 @@ import {
   berlinDateKey,
   berlinToUtc,
   daysBetween,
+  formatDate,
+  formatTime,
   isDateKey,
   utcWindowForDates,
 } from "../lib/time";
@@ -659,7 +661,7 @@ function toUtc(at: { date: string; time: string }, label: string): number {
   const ms = berlinToUtc(at.date, at.time);
   if (ms === null) {
     throw new ConvexError(
-      `${label}: that time doesn't exist (clocks change) or isn't valid`,
+      `${label}: that time doesn't exist (the clocks change that night) or isn't valid`,
     );
   }
   return ms;
@@ -696,7 +698,7 @@ async function assertValidShift(
       throw new ConvexError("A shift can be at most 16 hours");
   } else if (now - clockIn > STALE_OPEN_SHIFT) {
     throw new ConvexError(
-      "A shift without clock-out can't be older than 12 hours. Add the clock-out time",
+      "A shift without a clock-out time can't have started more than 12 hours ago. Add the clock-out time.",
     );
   }
 
@@ -725,10 +727,11 @@ async function assertValidShift(
   for (const s of others) {
     const sEnd = s.clockOut ?? Number.POSITIVE_INFINITY;
     if (s.clockIn < end && clockIn < sEnd) {
+      const when = `${formatDate(s.clockIn)} ${formatTime(s.clockIn)}`;
       throw new ConvexError(
         s.clockOut === undefined
-          ? "This overlaps a shift that is still open. Fix that one first"
-          : "This overlaps another shift of the same person",
+          ? `This overlaps their shift from ${when}, which has no clock-out time yet. Add that clock-out time first.`
+          : `This overlaps their worked shift on ${when}–${formatTime(s.clockOut)}. Change or remove that one first.`,
       );
     }
   }
@@ -736,7 +739,7 @@ async function assertValidShift(
     clockOut === undefined &&
     open.some((s) => !s.voided && s._id !== exceptShiftId)
   ) {
-    throw new ConvexError("This person already has an open shift");
+    throw new ConvexError("This person is still clocked in on another shift. Add that clock-out time first.");
   }
 }
 
@@ -745,9 +748,9 @@ async function getEditableShift(
   shiftId: Id<"shifts">,
 ): Promise<Doc<"shifts">> {
   const shift = await ctx.db.get(shiftId);
-  if (shift === null) throw new ConvexError("Shift not found");
+  if (shift === null) throw new ConvexError("This shift isn't there any more. Close and look again.");
   if (shift.voided)
-    throw new ConvexError("This shift is voided and can't be changed");
+    throw new ConvexError("This shift was removed and can't be changed");
   return shift;
 }
 
@@ -798,7 +801,7 @@ export const addManual = mutation({
   handler: async (ctx, args) => {
     const manager = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.employeeId);
-    if (employee === null) throw new ConvexError("Employee not found");
+    if (employee === null) throw new ConvexError("This person isn't in the staff list any more");
     if (args.locationId !== undefined) {
       const place = await ctx.db.get(args.locationId);
       if (place === null || !place.active)

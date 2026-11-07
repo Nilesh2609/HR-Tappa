@@ -20,7 +20,7 @@ export const firstManager = internalMutation({
     const employees = await ctx.db.query("employees").collect();
     if (employees.some((e) => e.role === "admin")) {
       throw new ConvexError(
-        "An admin already exists. Add more people on the Employees page.",
+        "An admin already exists. Add more people on the Staff page.",
       );
     }
     const sameEmail = employees.find((e) => e.email === email);
