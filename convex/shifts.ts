@@ -215,16 +215,6 @@ export const mine = query({
   },
 });
 
-/** Admin only: what one worker sees on "My hours" (the demo "Workers" view). */
-export const mineOf = query({
-  args: { employeeId: v.id("employees") },
-  returns: v.array(myShift),
-  handler: async (ctx, args) => {
-    await requireAdmin(ctx); // admins can read everything (rule 5)
-    return await recentShiftsOf(ctx, args.employeeId);
-  },
-});
-
 /**
  * Manager dashboard: every open (not voided) shift, with the employee's name.
  * The page splits them into "In now" (≤ 12h) and "Needs attention" (> 12h, or the
