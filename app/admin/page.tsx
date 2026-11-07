@@ -14,7 +14,9 @@ import {
   ShiftDialog,
   type ShiftDialogMode,
 } from "@/components/admin/ShiftDialog";
+import { STATUS_LABELS } from "@/components/admin/StaffStatus";
 import {
+  berlinDateKey,
   formatDate,
   formatDateKey,
   formatDuration,
@@ -29,6 +31,8 @@ type OpenShift = FunctionReturnType<typeof api.shifts.openNow>[number];
 
 /** Same rule as the tap and My hours: open longer than this = forgot to clock out (rule 9). */
 const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
+/** Planned, no tap this long after the planned start = "Not clocked in". */
+const LATE_MS = 15 * 60 * 1000;
 
 // Admin dashboard: who's in now, open shifts that need attention and today's schedule. Updates live.
 // Desktop-first: stats strip across the top, work on the left, today's plan on the right.
@@ -56,8 +60,17 @@ export default function AdminDashboard() {
   const nearLimit = inNow
     .filter((s) => dayTotal(s) >= DAILY_WARN_MS)
     .sort((a, b) => dayTotal(b) - dayTotal(a));
+  // Planned today, start more than 15 min ago, and no tap for that plan (Nilesh: catch it
+  // the same day). Deactivated people are left out; a person marked Sick etc. still shows,
+  // with that word, because the plan says they're due.
+  const isLate = (r: { start: number; tappedIn: boolean; active: boolean }) =>
+    r.active && !r.tappedIn && now - r.start > LATE_MS;
+  const notIn = (planned ?? []).filter(isLate);
   const attentionCount =
-    attention.length + nearLimit.length + (longDays?.length ?? 0);
+    attention.length +
+    nearLimit.length +
+    notIn.length +
+    (longDays?.length ?? 0);
 
   // "In now", one block per place (where they tapped in). Shifts with no place (old manual
   // entries) go in a last "Place not set" block, shown only if there are any.
@@ -174,114 +187,171 @@ export default function AdminDashboard() {
       {/* Desktop: the work (attention + who's in) on the left, today's plan on the right. */}
       <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,2fr)_minmax(20rem,1fr)]">
         <div className="flex min-w-0 flex-col gap-8">
-          {attentionCount > 0 && (
-            <section aria-labelledby="attention-heading">
-              <h2
-                id="attention-heading"
-                className="flex items-center gap-3 border-b border-foreground pb-2 text-xl font-bold"
-              >
-                Needs attention
-                <Badge variant="brand">Urgent</Badge>
-              </h2>
-              <p className="mt-2 max-w-prose text-sm text-muted-foreground">
-                Forgotten clock-outs (open over 12 hours), people still clocked
-                in after being deactivated, and the 10-hour daily limit. Nothing
-                is closed or cut automatically: use Fix or Check.
+          {/* Always shown, so "nothing to do" is a clear answer too. */}
+          <section aria-labelledby="attention-heading">
+            <h2
+              id="attention-heading"
+              className="flex items-center gap-3 border-b border-foreground pb-2 text-xl font-bold"
+            >
+              Needs attention
+              {attentionCount > 0 && <Badge variant="brand">Urgent</Badge>}
+            </h2>
+            {attentionCount === 0 ? (
+              <p className="py-4 text-base text-muted-foreground">
+                Nothing needs attention right now.
               </p>
-              <ul className="mt-2 flex flex-col divide-y divide-border">
-                {nearLimit.map((s) => {
-                  const total = dayTotal(s);
-                  const over = total > DAILY_LIMIT_MS;
-                  const at = s.clockIn + (DAILY_LIMIT_MS - s.dayDoneMs);
-                  return (
-                    <li key={`limit-${s.shiftId}`} className="py-4">
+            ) : (
+              <>
+                <p className="mt-2 max-w-prose text-sm text-muted-foreground">
+                  People planned today who haven&apos;t clocked in 15 minutes
+                  after their start, forgotten clock-outs (open over 12 hours),
+                  people still clocked in after being deactivated, and the
+                  10-hour daily limit. Nothing is added, closed or cut
+                  automatically: use Add shift, Fix or Check.
+                </p>
+                <ul className="mt-2 flex flex-col divide-y divide-border">
+                  {nearLimit.map((s) => {
+                    const total = dayTotal(s);
+                    const over = total > DAILY_LIMIT_MS;
+                    const at = s.clockIn + (DAILY_LIMIT_MS - s.dayDoneMs);
+                    return (
+                      <li key={`limit-${s.shiftId}`} className="py-4">
+                        <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
+                          <span className="label-mono text-xs text-muted-foreground">
+                            {over ? "Over 10 hours" : "Almost 10 hours"}
+                            {s.locationName && ` / ${s.locationName}`}
+                          </span>
+                          <span className="text-lg font-bold">{s.name}</span>
+                          <span className="text-base">
+                            <span className="font-bold whitespace-nowrap tabular-nums">
+                              {formatDuration(total)}
+                            </span>{" "}
+                            today ·{" "}
+                            {over
+                              ? `over the limit since ${formatTime(at)}`
+                              : `reaches 10h at ${formatTime(at)}`}
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                  {notIn.map((r) => {
+                    const over = now > r.end;
+                    return (
+                      <li
+                        key={`notin-${r._id}`}
+                        className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
+                          <span className="label-mono text-xs text-muted-foreground">
+                            Not clocked in / {r.locationName}
+                            {r.status !== "working" &&
+                              ` / Marked ${STATUS_LABELS[r.status]}`}
+                          </span>
+                          <span className="text-lg font-bold">{r.name}</span>
+                          <span className="text-base">
+                            Planned{" "}
+                            <span className="font-bold whitespace-nowrap tabular-nums">
+                              {formatTime(r.start)}–{formatTime(r.end)}
+                            </span>
+                            {r.jobName && ` · ${r.jobName}`} ·{" "}
+                            {over
+                              ? "no tap during the whole shift"
+                              : `started ${formatDuration(now - r.start)} ago`}
+                          </span>
+                        </div>
+                        <Button
+                          className="self-start sm:self-center"
+                          aria-label={`Add a shift for ${r.name}`}
+                          onClick={() =>
+                            setDialog({
+                              kind: "add",
+                              employees: [{ _id: r.employeeId, name: r.name }],
+                              places: places.map((p) => ({
+                                _id: p._id,
+                                name: p.name,
+                              })),
+                              defaultPlace: r.locationId,
+                              defaultEmployee: r.employeeId,
+                              today: berlinDateKey(now),
+                            })
+                          }
+                        >
+                          Add shift
+                        </Button>
+                      </li>
+                    );
+                  })}
+                  {(longDays ?? []).map((d) => (
+                    <li
+                      key={`day-${d.employeeId}-${d.date}`}
+                      className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
                       <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
                         <span className="label-mono text-xs text-muted-foreground">
-                          {over ? "Over 10 hours" : "Almost 10 hours"}
+                          Over 10 hours / needs check
+                        </span>
+                        <span className="text-lg font-bold">{d.name}</span>
+                        <span className="text-base">
+                          <span className="font-bold whitespace-nowrap tabular-nums">
+                            {formatDuration(d.totalMs)}
+                          </span>{" "}
+                          on {formatDateKey(d.date)}
+                          {d.shifts.length > 1 &&
+                            ` (${d.shifts.length} shifts)`}
+                        </span>
+                      </div>
+                      <Button
+                        className="self-start sm:self-center"
+                        aria-label={`Check ${d.name}'s long day on ${formatDateKey(d.date)}`}
+                        onClick={() => setCheckDay(d)}
+                      >
+                        Check
+                      </Button>
+                    </li>
+                  ))}
+                  {attention.map((s) => (
+                    <li
+                      key={s.shiftId}
+                      className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
+                        <span className="label-mono text-xs text-muted-foreground">
+                          Open since {formatDate(s.clockIn)}{" "}
+                          {formatTime(s.clockIn)}
                           {s.locationName && ` / ${s.locationName}`}
+                          {!s.active && " / Deactivated"}
                         </span>
                         <span className="text-lg font-bold">{s.name}</span>
                         <span className="text-base">
+                          Open for{" "}
                           <span className="font-bold whitespace-nowrap tabular-nums">
-                            {formatDuration(total)}
-                          </span>{" "}
-                          today ·{" "}
-                          {over
-                            ? `over the limit since ${formatTime(at)}`
-                            : `reaches 10h at ${formatTime(at)}`}
+                            {formatDuration(now - s.clockIn)}
+                          </span>
                         </span>
                       </div>
+                      <Button
+                        className="self-start sm:self-center"
+                        aria-label={`Fix ${s.name}'s shift`}
+                        onClick={() =>
+                          setDialog({
+                            kind: "edit",
+                            shift: {
+                              _id: s.shiftId,
+                              name: s.name,
+                              clockIn: s.clockIn,
+                            },
+                          })
+                        }
+                      >
+                        Fix
+                      </Button>
                     </li>
-                  );
-                })}
-                {(longDays ?? []).map((d) => (
-                  <li
-                    key={`day-${d.employeeId}-${d.date}`}
-                    className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
-                      <span className="label-mono text-xs text-muted-foreground">
-                        Over 10 hours / needs check
-                      </span>
-                      <span className="text-lg font-bold">{d.name}</span>
-                      <span className="text-base">
-                        <span className="font-bold whitespace-nowrap tabular-nums">
-                          {formatDuration(d.totalMs)}
-                        </span>{" "}
-                        on {formatDateKey(d.date)}
-                        {d.shifts.length > 1 && ` (${d.shifts.length} shifts)`}
-                      </span>
-                    </div>
-                    <Button
-                      className="self-start sm:self-center"
-                      aria-label={`Check ${d.name}'s long day on ${formatDateKey(d.date)}`}
-                      onClick={() => setCheckDay(d)}
-                    >
-                      Check
-                    </Button>
-                  </li>
-                ))}
-                {attention.map((s) => (
-                  <li
-                    key={s.shiftId}
-                    className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex flex-col gap-1 border-l-4 border-brand pl-3">
-                      <span className="label-mono text-xs text-muted-foreground">
-                        Open since {formatDate(s.clockIn)}{" "}
-                        {formatTime(s.clockIn)}
-                        {s.locationName && ` / ${s.locationName}`}
-                        {!s.active && " / Deactivated"}
-                      </span>
-                      <span className="text-lg font-bold">{s.name}</span>
-                      <span className="text-base">
-                        Open for{" "}
-                        <span className="font-bold whitespace-nowrap tabular-nums">
-                          {formatDuration(now - s.clockIn)}
-                        </span>
-                      </span>
-                    </div>
-                    <Button
-                      className="self-start sm:self-center"
-                      aria-label={`Fix ${s.name}'s shift`}
-                      onClick={() =>
-                        setDialog({
-                          kind: "edit",
-                          shift: {
-                            _id: s.shiftId,
-                            name: s.name,
-                            clockIn: s.clockIn,
-                          },
-                        })
-                      }
-                    >
-                      Fix
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
           {inNowBlock}
         </div>
 
@@ -345,6 +415,9 @@ export default function AdminDashboard() {
                                   )}
                                 </span>
                                 {r.inNow && <Badge>In now</Badge>}
+                                {isLate(r) && (
+                                  <Badge variant="brand">Not in</Badge>
+                                )}
                               </span>
                               <span className="text-base whitespace-nowrap tabular-nums">
                                 {formatTime(r.start)}–{formatTime(r.end)}

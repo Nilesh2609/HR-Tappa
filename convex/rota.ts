@@ -245,7 +245,15 @@ export const month = query({
   },
 });
 
-/** Admin dashboard: everything planned for today, with whether that person is clocked in now. */
+/** A tap this long before the planned start still counts as clocking in for that plan. */
+const EARLY_TAP_MS = 2 * 60 * 60 * 1000;
+
+/**
+ * Admin dashboard: everything planned for today, with whether that person is clocked in now
+ * and whether they tapped in for this plan at all (any shift starting from 2h before the
+ * planned start until its end). The page flags "Not clocked in" once the start is 15 min
+ * past; the time check lives on the page because a query doesn't re-run as time passes.
+ */
 export const today = query({
   args: {},
   returns: v.array(
@@ -255,6 +263,9 @@ export const today = query({
       locationName: v.string(),
       jobName: v.optional(v.string()),
       inNow: v.boolean(),
+      tappedIn: v.boolean(),
+      active: v.boolean(),
+      status: staffStatus,
     }),
   ),
   handler: async (ctx) => {
@@ -272,12 +283,24 @@ export const today = query({
           q.eq("employeeId", p.employeeId).eq("clockOut", undefined),
         )
         .collect();
+      const forThisPlan = await ctx.db
+        .query("shifts")
+        .withIndex("by_employee_clockIn", (q) =>
+          q
+            .eq("employeeId", p.employeeId)
+            .gte("clockIn", p.start - EARLY_TAP_MS)
+            .lt("clockIn", p.end),
+        )
+        .collect();
       rows.push({
         ...toRow(p),
         name: employee?.name ?? "Unknown",
         locationName: place?.name ?? "Other place",
         jobName: job?.name,
         inNow: open.some((s) => !s.voided),
+        tappedIn: forThisPlan.some((s) => !s.voided),
+        active: employee?.active ?? false,
+        status: employee?.status ?? ("working" as const),
       });
     }
     return rows.sort((a, b) => a.start - b.start);

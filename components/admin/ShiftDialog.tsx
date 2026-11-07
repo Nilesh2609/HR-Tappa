@@ -50,6 +50,7 @@ export type ShiftDialogMode =
       }[];
       places: { _id: Id<"locations">; name: string }[];
       defaultPlace?: Id<"locations">; // e.g. the place filter that's on
+      defaultEmployee?: Id<"employees">; // e.g. "Not clocked in" on the dashboard
       today: string;
     }
   | { kind: "edit"; shift: EditableShift };
@@ -95,7 +96,9 @@ function ShiftForm({
     : mode.kind === "add"
       ? mode.today
       : "";
-  const [employeeId, setEmployeeId] = useState<string>("");
+  const [employeeId, setEmployeeId] = useState<string>(
+    mode.kind === "add" ? (mode.defaultEmployee ?? "") : "",
+  );
   const places = mode.kind === "add" ? mode.places : [];
   const [placeId, setPlaceId] = useState<string>(
     mode.kind === "add"
