@@ -43,8 +43,18 @@ export type PlanPerson = {
   jobId?: Id<"jobs">; // their usual job
   note?: string; // private note, shown while planning (e.g. "No late shifts on Fridays")
   status?: StaffStatus; // on vacation / sick … shown as a warning
+  active?: boolean; // false = deactivated (only listed so their old shift shows who it was)
 };
 export type PlanJob = { _id: Id<"jobs">; name: string };
+/** A shift already planned (any place), to show who is busy on the chosen day. */
+export type PlannedElsewhere = {
+  _id: Id<"plannedShifts">;
+  employeeId: Id<"employees">;
+  date: string;
+  start: number;
+  end: number;
+  placeName: string;
+};
 const NO_JOB = "none";
 
 export type PlanDialogMode =
@@ -82,12 +92,18 @@ export function PlanDialog({
   mode,
   people,
   jobs,
+  planned,
+  loadedDays,
+  isAdmin,
   onClose,
   onPlanAnother,
 }: {
   mode: PlanDialogMode | null; // null = closed
   people: PlanPerson[];
   jobs: PlanJob[];
+  planned: PlannedElsewhere[]; // every plan of the loaded week, all places
+  loadedDays: string[]; // the days `planned` covers (other days: no "free / planned" hints)
+  isAdmin: boolean; // admins can add people under Staff; managers can't
   onClose: () => void;
   // From a planned shift: plan a second one for the same person and day (split days).
   onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
@@ -103,6 +119,9 @@ export function PlanDialog({
             mode={mode}
             people={people}
             jobs={jobs}
+            planned={planned}
+            loadedDays={loadedDays}
+            isAdmin={isAdmin}
             onDone={onClose}
             onPlanAnother={onPlanAnother}
           />
@@ -116,12 +135,18 @@ function PlanForm({
   mode,
   people,
   jobs,
+  planned,
+  loadedDays,
+  isAdmin,
   onDone,
   onPlanAnother,
 }: {
   mode: PlanDialogMode;
   people: PlanPerson[];
   jobs: PlanJob[];
+  planned: PlannedElsewhere[];
+  loadedDays: string[];
+  isAdmin: boolean;
   onDone: () => void;
   onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
 }) {
@@ -165,12 +190,56 @@ function PlanForm({
 
   const personItems = Object.fromEntries(people.map((p) => [p._id, p.name]));
   const who = personItems[employeeId] ?? "someone";
+  const chosenPerson = people.find((p) => p._id === employeeId);
+
+  // Each person's state on the chosen day, from the week already loaded: their other shifts
+  // that day (any place), else their status, else free. Free people come first.
+  const dayKnown = loadedDays.includes(date);
+  const stateOf = (p: PlanPerson): { rank: number; text: string } | null => {
+    if (!dayKnown) return null;
+    const busy = planned
+      .filter(
+        (x) =>
+          x.employeeId === p._id &&
+          x.date === date &&
+          !(plan && x._id === plan._id),
+      )
+      .sort((a, b) => a.start - b.start);
+    if (busy.length > 0)
+      return {
+        rank: 1,
+        text: `Planned ${busy
+          .map(
+            (x) => `${formatTime(x.start)}–${formatTime(x.end)} ${x.placeName}`,
+          )
+          .join(", ")}`,
+      };
+    if (p.active === false) return { rank: 3, text: "Deactivated" };
+    if (p.status && p.status !== "working")
+      return { rank: 2, text: STATUS_LABELS[p.status] };
+    return { rank: 0, text: "Free" };
+  };
+  const whoList = people
+    .map((p) => ({ p, state: stateOf(p) }))
+    .sort(
+      (a, b) =>
+        (a.state?.rank ?? 0) - (b.state?.rank ?? 0) ||
+        a.p.name.localeCompare(b.p.name),
+    );
+
+  // "Save and plan another": after saving, the same day, place and times stay; only the
+  // person (and their job) is cleared, so a whole team can be planned in one go.
+  const [another, setAnother] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
     if (!employeeId) return setError("Choose who works this shift");
     if (!start || !end) return setError("Enter the start and end time");
+    const keepOpen =
+      mode.kind === "add" &&
+      (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+        "another";
     setSaving(true);
     const args = {
       employeeId: employeeId as Id<"employees">,
@@ -186,6 +255,14 @@ function PlanForm({
       } else {
         await add({ ...args, locationId: mode.placeId });
         toast.success(`Planned ${who} · ${start}–${end}`);
+        if (keepOpen) {
+          setAnother(true);
+          setEmployeeId("");
+          setJob(NO_JOB);
+          setJobTouched(false);
+          document.getElementById("plan-person")?.focus();
+          return;
+        }
       }
       onDone();
     } catch (err) {
@@ -219,9 +296,18 @@ function PlanForm({
           {mode.placeName}
           {date &&
             ` · ${formatWeekday(berlinToUtc(date, "12:00") ?? 0)} ${formatDateKey(date)}`}
-          . Times are Berlin time.
         </DialogDescription>
       </DialogHeader>
+
+      {another && !employeeId && (
+        <p
+          aria-live="polite"
+          className="border-l-2 border-foreground pl-2 text-sm"
+        >
+          Saved. Choose the next person for this day, or close when you&apos;re
+          done.
+        </p>
+      )}
 
       <div className="grid gap-2">
         <Label htmlFor="plan-person">Who</Label>
@@ -234,30 +320,63 @@ function PlanForm({
             if (!jobTouched) setJob(usualJob(id));
           }}
         >
-          <SelectTrigger id="plan-person" className={`${field} w-full`}>
+          <SelectTrigger
+            id="plan-person"
+            aria-describedby="plan-person-help"
+            className={`${field} w-full`}
+          >
             <SelectValue placeholder="Choose a person" />
           </SelectTrigger>
           <SelectContent>
-            {people.map((p) => (
-              <SelectItem key={p._id} value={p._id}>
+            {whoList.map(({ p, state }) => (
+              <SelectItem
+                key={p._id}
+                value={p._id}
+                disabled={p.active === false}
+              >
                 {p.name}
+                {state && (
+                  <span
+                    className={
+                      state.rank === 0
+                        ? "label-mono ml-auto text-xs text-muted-foreground"
+                        : "label-mono ml-auto text-xs font-bold text-brand"
+                    }
+                  >
+                    {state.text}
+                  </span>
+                )}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
+        <p id="plan-person-help" className="text-sm text-muted-foreground">
+          {mode.kind === "edit"
+            ? "To hand this shift over, pick someone else. "
+            : ""}
+          {dayKnown ? "The list shows who is free that day. " : ""}
+          {isAdmin
+            ? "Someone missing? Add them under Staff."
+            : "Someone missing? An admin adds new people under Staff."}
+        </p>
       </div>
 
-      {(() => {
-        const st = people.find((p) => p._id === employeeId)?.status;
-        return st && st !== "working" ? (
-          <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
-            <span className="label-mono text-xs font-bold text-brand">
-              {STATUS_LABELS[st]}
-            </span>{" "}
-            Check before planning this shift.
-          </p>
-        ) : null;
-      })()}
+      {chosenPerson?.active === false ? (
+        <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
+          <span className="label-mono text-xs font-bold text-brand">
+            Deactivated
+          </span>{" "}
+          {chosenPerson.name} can&apos;t work any more. Pick someone else, or
+          remove this shift.
+        </p>
+      ) : chosenPerson?.status && chosenPerson.status !== "working" ? (
+        <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
+          <span className="label-mono text-xs font-bold text-brand">
+            {STATUS_LABELS[chosenPerson.status]}
+          </span>{" "}
+          right now (no end date). Check before planning this shift.
+        </p>
+      ) : null}
       {people.find((p) => p._id === employeeId)?.note && (
         <p className="-mt-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
           <span className="label-mono text-xs text-foreground">Note:</span>{" "}
@@ -428,18 +547,13 @@ function PlanForm({
           ) : (
             <span />
           )}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            <Button
-              type="button"
-              variant="outline"
-              className="h-11 px-5 text-base"
-              onClick={onDone}
-            >
-              Cancel
-            </Button>
+          {/* The main button comes first in the code, so Enter saves and closes; `order`
+              puts it on the right on laptops and on top on phones. */}
+          <div className="flex flex-col gap-2 sm:flex-row">
             <Button
               type="submit"
-              className="h-11 px-5 text-base"
+              value="close"
+              className="order-1 h-11 px-5 text-base sm:order-3"
               disabled={saving}
             >
               {saving
@@ -447,6 +561,25 @@ function PlanForm({
                 : mode.kind === "edit"
                   ? "Save"
                   : "Plan shift"}
+            </Button>
+            {mode.kind === "add" && (
+              <Button
+                type="submit"
+                value="another"
+                variant="outline"
+                className="order-2 h-11 px-5 text-base"
+                disabled={saving}
+              >
+                Save and plan another
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              className="order-3 h-11 px-5 text-base sm:order-1"
+              onClick={onDone}
+            >
+              {another ? "Close" : "Cancel"}
             </Button>
           </div>
         </DialogFooter>

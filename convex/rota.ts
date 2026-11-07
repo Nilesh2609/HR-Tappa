@@ -13,6 +13,7 @@ import {
   berlinDateKey,
   berlinToUtc,
   daysBetween,
+  formatTime,
   isDateKey,
   isTimeString,
   utcWindowForDates,
@@ -85,6 +86,7 @@ export const week = query({
         jobId: v.optional(v.id("jobs")), // their usual job
         note: v.optional(v.string()), // private note (admins and managers only)
         status: staffStatus, // working / on vacation / sick / day off / training
+        active: v.boolean(), // false = deactivated, but still has plans here this week
       }),
     ),
     // Every job (incl. archived ones still used by a plan this week), for names and grouping.
@@ -145,6 +147,7 @@ export const week = query({
         jobId: e.jobId,
         note: e.note,
         status: e.status ?? ("working" as const),
+        active: e.active,
       }))
       // Managers first, then workers; people from another place at the end.
       .sort(
@@ -153,7 +156,6 @@ export const week = query({
           Number(a.role === "worker") - Number(b.role === "worker") ||
           a.name.localeCompare(b.name),
       );
-    const ids = new Set(people.map((p) => p._id));
     const jobs = (await ctx.db.query("jobs").collect()).map((j) => ({
       _id: j._id,
       name: j.name,
@@ -180,10 +182,10 @@ export const week = query({
           status: e.status ?? ("working" as const),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
+      // Everyone's plans at the other places (not only this list's), so the plan dialog can
+      // show who is already busy that day.
       elsewhere: all
-        .filter(
-          (p) => p.locationId !== args.locationId && ids.has(p.employeeId),
-        )
+        .filter((p) => p.locationId !== args.locationId)
         .map((p) => ({
           ...toRow(p),
           locationName: places.get(p.locationId)?.name ?? "Other place",
@@ -207,6 +209,8 @@ export const month = query({
       end: v.number(),
       name: v.string(),
       jobName: v.optional(v.string()),
+      status: staffStatus, // the person's status now (it has no dates yet)
+      active: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -218,25 +222,25 @@ export const month = query({
     const plans = (await plansBetween(ctx, args.from, args.to)).filter(
       (p) => p.locationId === args.locationId,
     );
-    const names = new Map<Id<"employees">, string>();
+    const people = new Map<Id<"employees">, Doc<"employees"> | null>();
     const jobs = new Map(
       (await ctx.db.query("jobs").collect()).map((j) => [j._id, j.name]),
     );
     const rows = [];
     for (const p of plans) {
-      if (!names.has(p.employeeId))
-        names.set(
-          p.employeeId,
-          (await ctx.db.get(p.employeeId))?.name ?? "Unknown",
-        );
+      if (!people.has(p.employeeId))
+        people.set(p.employeeId, await ctx.db.get(p.employeeId));
+      const person = people.get(p.employeeId);
       rows.push({
         _id: p._id,
         employeeId: p.employeeId,
         date: berlinDateKey(p.start),
         start: p.start,
         end: p.end,
-        name: names.get(p.employeeId)!,
+        name: person?.name ?? "Unknown",
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+        status: person?.status ?? ("working" as const),
+        active: person?.active ?? false,
       });
     }
     return rows.sort(
@@ -503,8 +507,11 @@ async function checkPlan(
   if (!isTimeString(args.start) || !isTimeString(args.end))
     throw new ConvexError("Enter start and end times like 09:00");
   const employee = await ctx.db.get(args.employeeId);
-  if (employee === null || !employee.active)
-    throw new ConvexError("Choose an active employee");
+  if (employee === null) throw new ConvexError("Choose who works this shift");
+  if (!employee.active)
+    throw new ConvexError(
+      `${employee.name} is deactivated. Choose someone else, or remove this shift.`,
+    );
   const place = await ctx.db.get(args.locationId);
   if (place === null || !place.active)
     throw new ConvexError("That place doesn't exist any more");
@@ -533,7 +540,7 @@ async function checkPlan(
   if (clash) {
     const where = (await ctx.db.get(clash.locationId))?.name ?? "another place";
     throw new ConvexError(
-      `${employee.name} is already planned then (${where})`,
+      `${employee.name} already has a shift then: ${formatTime(clash.start)}–${formatTime(clash.end)} at ${where}. Change that one or pick other times.`,
     );
   }
   return { start, end };
@@ -594,6 +601,52 @@ export const remove = mutation({
     await requirePlanner(ctx);
     const plan = await ctx.db.get(args.id);
     if (plan !== null) await ctx.db.delete(plan._id);
+    return null;
+  },
+});
+
+/**
+ * Remove several planned shifts at once, e.g. the leftover plans of someone who was
+ * deactivated. Same rule as `remove`: plans only, never worked shifts.
+ */
+export const removeMany = mutation({
+  args: { ids: v.array(v.id("plannedShifts")) },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    if (args.ids.length > 100)
+      throw new ConvexError("Remove at most 100 shifts at once");
+    let removed = 0;
+    for (const id of args.ids) {
+      const plan = await ctx.db.get(id);
+      if (plan === null) continue;
+      await ctx.db.delete(plan._id);
+      removed++;
+    }
+    return removed;
+  },
+});
+
+/**
+ * Status and private note of one person, saved together in one transaction, so it's never
+ * half saved. Used by the Schedule's "Status & note" dialog (managers and admins).
+ */
+export const setStatusAndNote = mutation({
+  args: { id: v.id("employees"), status: staffStatus, note: v.string() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await requirePlanner(ctx);
+    const employee = await ctx.db.get(args.id);
+    if (employee === null)
+      throw new ConvexError("This person isn't on the list any more");
+    // Same rules as employees.setNote: trimmed, max 500 characters, empty = no note.
+    const note = args.note.trim();
+    if (note.length > 500)
+      throw new ConvexError("Keep the note under 500 characters");
+    await ctx.db.patch(employee._id, {
+      status: args.status,
+      note: note === "" ? undefined : note,
+    });
     return null;
   },
 });

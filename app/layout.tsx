@@ -17,8 +17,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "HR-Tappa",
-  description: "Tap your phone on the sticker to clock in and out.",
+  // Each page sets its own title ("Schedule · HR-Tappa"), so open browser tabs can be told apart.
+  title: { default: "HR-Tappa", template: "%s · HR-Tappa" },
+  description: "Clock in and out with a tap, see your hours and the schedule.",
 };
 
 export const viewport: Viewport = {

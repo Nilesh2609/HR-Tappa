@@ -40,6 +40,16 @@ export function StatusTag({ status }: { status: StaffStatus }) {
   );
 }
 
+/**
+ * The word to show on a planned shift when its person can't simply work it: deactivated, or
+ * a status other than Working (sick, on vacation…). null = nothing to flag.
+ * Status has no dates yet, so callers only flag shifts from today on.
+ */
+export function shiftFlag(status: StaffStatus, active = true): string | null {
+  if (!active) return "Deactivated";
+  return status === "working" ? null : STATUS_LABELS[status];
+}
+
 // Places by name; any other place gets the next colour from the spare list.
 const PLACE_COLORS: Record<string, string> = {
   gasthaus: "border-[#C9A35A] bg-[#F3E4C8] text-[#6B4A0F]",
