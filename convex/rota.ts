@@ -6,20 +6,21 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { requireAdmin, requirePlanner } from "./lib/auth";
+import { requireAdmin, requireEmployee, requirePlanner } from "./lib/auth";
 import { placesOf, staffStatus } from "./lib/staff";
 import {
   addDays,
   berlinDateKey,
   berlinToUtc,
+  daysBetween,
   isDateKey,
   isTimeString,
   utcWindowForDates,
   weekDateKeys,
 } from "../lib/time";
 
-// The rota (shift planning). Managers and admins plan shifts ahead per place; workers will
-// see theirs later. Plans live in `plannedShifts`, apart from the worked `shifts`, so planning
+// The rota (shift planning). Managers and admins plan shifts ahead per place; workers see
+// their own on the calendar in "My hours" (myCalendar). Plans live in `plannedShifts`, apart from the worked `shifts`, so planning
 // can never change recorded hours. Times typed by a manager are Berlin wall-clock times and are
 // converted on the server (rule 2); a planned shift belongs to the date it starts (rule 3).
 
@@ -227,6 +228,137 @@ export const today = query({
       });
     }
     return rows.sort((a, b) => a.start - b.start);
+  },
+});
+
+// ---------- A worker's calendar ("My hours") ----------
+
+const calendarResult = v.object({
+  planned: v.array(
+    v.object({
+      _id: v.id("plannedShifts"),
+      date: v.string(), // Berlin start date
+      start: v.number(),
+      end: v.number(),
+      locationName: v.optional(v.string()),
+      jobName: v.optional(v.string()),
+    }),
+  ),
+  worked: v.array(
+    v.object({
+      _id: v.id("shifts"),
+      date: v.string(),
+      clockIn: v.number(),
+      clockOut: v.optional(v.number()),
+      locationName: v.optional(v.string()),
+    }),
+  ),
+  // Their next planned shift that hasn't started yet (may be in a later month).
+  next: v.optional(
+    v.object({
+      start: v.number(),
+      end: v.number(),
+      locationName: v.optional(v.string()),
+      jobName: v.optional(v.string()),
+    }),
+  ),
+});
+
+/** Planned + worked shifts of one person between two Berlin dates (at most 6 weeks). */
+async function calendarFor(
+  ctx: QueryCtx,
+  employeeId: Id<"employees">,
+  from: string,
+  to: string,
+) {
+  if (!isDateKey(from) || !isDateKey(to))
+    throw new ConvexError("Pick valid dates");
+  const span = daysBetween(from, to);
+  if (span < 0 || span > 42) throw new ConvexError("Pick at most 6 weeks");
+  const { start, end } = utcWindowForDates(from, to);
+  const places = new Map(
+    (await ctx.db.query("locations").collect()).map((l) => [l._id, l.name]),
+  );
+  const jobs = new Map(
+    (await ctx.db.query("jobs").collect()).map((j) => [j._id, j.name]),
+  );
+  const inRange = (ms: number) => {
+    const d = berlinDateKey(ms);
+    return d >= from && d <= to;
+  };
+
+  const plans = await ctx.db
+    .query("plannedShifts")
+    .withIndex("by_employee_start", (q) =>
+      q.eq("employeeId", employeeId).gte("start", start).lt("start", end),
+    )
+    .collect();
+  const shifts = await ctx.db
+    .query("shifts")
+    .withIndex("by_employee_clockIn", (q) =>
+      q.eq("employeeId", employeeId).gte("clockIn", start).lt("clockIn", end),
+    )
+    .collect();
+  // Date.now() in a query only picks which plan counts as "next"; it isn't stored.
+  const upcoming = await ctx.db
+    .query("plannedShifts")
+    .withIndex("by_employee_start", (q) =>
+      q.eq("employeeId", employeeId).gt("start", Date.now()),
+    )
+    .first();
+
+  return {
+    planned: plans
+      .filter((p) => inRange(p.start))
+      .map((p) => ({
+        _id: p._id,
+        date: berlinDateKey(p.start),
+        start: p.start,
+        end: p.end,
+        locationName: places.get(p.locationId),
+        jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+      })),
+    worked: shifts
+      .filter((s) => !s.voided && inRange(s.clockIn))
+      .map((s) => ({
+        _id: s._id,
+        date: berlinDateKey(s.clockIn),
+        clockIn: s.clockIn,
+        clockOut: s.clockOut,
+        locationName: s.locationId ? places.get(s.locationId) : undefined,
+      })),
+    next: upcoming
+      ? {
+          start: upcoming.start,
+          end: upcoming.end,
+          locationName: places.get(upcoming.locationId),
+          jobName: upcoming.jobId ? jobs.get(upcoming.jobId) : undefined,
+        }
+      : undefined,
+  };
+}
+
+/**
+ * The signed-in person's own calendar: what's planned for them (Schedule) and what they
+ * worked (taps). Workers only ever see themselves (rule 5). Live: a manager's change on the
+ * Schedule shows up here straight away.
+ */
+export const myCalendar = query({
+  args: { from: v.string(), to: v.string() },
+  returns: calendarResult,
+  handler: async (ctx, args) => {
+    const me = await requireEmployee(ctx);
+    return await calendarFor(ctx, me._id, args.from, args.to);
+  },
+});
+
+/** Admin only: one person's calendar (the demo "Workers" view). */
+export const calendarOf = query({
+  args: { employeeId: v.id("employees"), from: v.string(), to: v.string() },
+  returns: calendarResult,
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    return await calendarFor(ctx, args.employeeId, args.from, args.to);
   },
 });
 

@@ -5,6 +5,8 @@ import { CheckCircle2, Clock } from "lucide-react";
 import type { api } from "@/convex/_generated/api";
 import type { ReactNode } from "react";
 import { BrandBar } from "@/components/BrandBar";
+import { WorkerCalendar } from "@/components/WorkerCalendar";
+import type { Id } from "@/convex/_generated/dataModel";
 import { SignOutButton } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -35,6 +37,7 @@ export function MyHoursView({
   before,
   intro,
   showSignOut = true,
+  employeeId,
 }: {
   name: string | undefined;
   shifts: Shift[];
@@ -42,6 +45,7 @@ export function MyHoursView({
   before?: ReactNode; // above the brand bar (the demo strip)
   intro?: ReactNode; // top of the page (the demo person picker)
   showSignOut?: boolean;
+  employeeId?: Id<"employees">; // an admin looking at someone (demo); otherwise your own
 }) {
   // Open shifts: the current one (≤ 12h) counts as "clocked in"; older ones are forgotten.
   const open = shifts.filter((s) => s.clockOut === undefined);
@@ -191,37 +195,41 @@ export function MyHoursView({
             )}
           </div>
 
-          <section
-            aria-labelledby="recent-heading"
-            className="flex min-w-0 flex-col gap-3"
-          >
-            <h2 id="recent-heading" className="mt-4 text-xl font-bold md:mt-0">
-              Recent shifts
-            </h2>
-            {groups.size === 0 && (
-              <p className="text-base text-muted-foreground">
-                No shifts in the last 6 weeks.
-              </p>
-            )}
-            {[...groups.entries()].map(([key, dayShifts]) => (
-              <div key={key} className="border-t border-foreground">
-                <h3 className="px-1 pt-2 label-mono text-sm">
-                  {formatWeekday(dayShifts[0].clockIn)}{" "}
-                  {formatDate(dayShifts[0].clockIn)}
-                </h3>
-                <ul>
-                  {dayShifts.map((s) => (
-                    <ShiftRow
-                      key={s._id}
-                      shift={s}
-                      isCurrent={s === current}
-                      workedMs={worked(s)}
-                    />
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </section>
+          <div className="flex min-w-0 flex-col gap-8">
+            {/* Calendar: planned (from the Schedule) and worked shifts, past and future. */}
+            <WorkerCalendar now={now} employeeId={employeeId} />
+            <section
+              aria-labelledby="recent-heading"
+              className="flex min-w-0 flex-col gap-3"
+            >
+              <h2 id="recent-heading" className="text-xl font-bold">
+                Recent shifts
+              </h2>
+              {groups.size === 0 && (
+                <p className="text-base text-muted-foreground">
+                  No shifts in the last 6 weeks.
+                </p>
+              )}
+              {[...groups.entries()].map(([key, dayShifts]) => (
+                <div key={key} className="border-t border-foreground">
+                  <h3 className="px-1 pt-2 label-mono text-sm">
+                    {formatWeekday(dayShifts[0].clockIn)}{" "}
+                    {formatDate(dayShifts[0].clockIn)}
+                  </h3>
+                  <ul>
+                    {dayShifts.map((s) => (
+                      <ShiftRow
+                        key={s._id}
+                        shift={s}
+                        isCurrent={s === current}
+                        workedMs={worked(s)}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </section>
+          </div>
         </div>
       </main>
     </>
