@@ -81,7 +81,8 @@ function subscribe(listener: () => void) {
 }
 
 function newTapId() {
-  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+  return typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
@@ -168,7 +169,8 @@ export function TapScreen() {
       }
       setState({ kind: "working", slow: false });
       const slowTimer = setTimeout(
-        () => setState((s) => (s.kind === "working" ? { ...s, slow: true } : s)),
+        () =>
+          setState((s) => (s.kind === "working" ? { ...s, slow: true } : s)),
         SLOW_MS,
       );
       try {
@@ -460,8 +462,11 @@ export function TapScreen() {
         <Screen
           tone="neutral"
           icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
-          title={r.why === "already_saved" ? "Already saved" : "Nothing changed"}
+          title={
+            r.why === "already_saved" ? "Already saved" : "Nothing changed"
+          }
           person={person}
+          recorded={r.why === "already_saved"}
         >
           <p className="text-xl">
             {r.why === "already_saved"
@@ -532,9 +537,7 @@ export function TapScreen() {
           hoursLink={false}
           actions={
             <>
-              <BigButton
-                onClick={() => keep(clockingOut)}
-              >
+              <BigButton onClick={() => keep(clockingOut)}>
                 {clockingOut ? "No, stay clocked in" : "No, stay clocked out"}
               </BigButton>
               <BigButton
