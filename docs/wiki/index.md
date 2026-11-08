@@ -11,3 +11,4 @@ every claim has a date (and a commit when it is about code). The current rules l
 
 ## Audits
 - [ux-audit-2026-11-07](ux-audit-2026-11-07.md): full-app usability audit for non-tech owners (findings + what was fixed).
+- [visual-design-audit-2026-11-08](visual-design-audit-2026-11-08.md): visual design review (consistency, alignment, phone length); screenshot harness broken by 7ae7086.
