@@ -280,7 +280,12 @@ export const create = mutation({
   },
 });
 
-/** Edit name, email, role, places, status, job or note. */
+/**
+ * Edit name, email, role, places, status, job or note. Places, status, job and note change only
+ * when sent (omitted = keep). The Staff dialog sends only what was changed in it, so a dialog
+ * left open while a manager set "Sick" or a note on the Schedule doesn't undo that.
+ * `jobId: null` clears the usual job; `note: ""` clears the note.
+ */
 export const update = mutation({
   args: {
     id: v.id("employees"),
@@ -289,7 +294,7 @@ export const update = mutation({
     role,
     locationIds: v.optional(v.array(v.id("locations"))),
     status: v.optional(staffStatus),
-    jobId: v.optional(v.id("jobs")),
+    jobId: v.optional(v.union(v.id("jobs"), v.null())),
     note: v.optional(v.string()),
   },
   returns: v.null(),
@@ -297,28 +302,43 @@ export const update = mutation({
     const me = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.id);
     if (employee === null) throw new ConvexError("This person isn't in the staff list any more");
+    const isMe = employee._id === me._id;
     // Stops a manager from locking themselves out of the manager pages.
-    if (employee._id === me._id && args.role !== "admin") {
+    if (isMe && args.role !== "admin") {
       throw new ConvexError("You can't take away your own admin access");
     }
     const name = cleanName(args.name);
     const email = cleanEmail(args.email);
+    const emailChanged = email !== employee.email;
+    // A new email unlinks your own sign-in on the spot (lock-out; with a typo and no other
+    // admin, nobody could fix it in the app). Refused for yourself even when other admins
+    // exist: one of them makes the change while staying signed in, so a typo can be fixed.
+    if (isMe && emailChanged) {
+      const otherAdmin = (await ctx.db.query("employees").collect()).some(
+        (e) => e._id !== me._id && e.role === "admin" && e.active,
+      );
+      throw new ConvexError(
+        otherAdmin
+          ? "To change your own email, ask another admin"
+          : "To change your own email, ask another admin. Make someone else an admin first.",
+      );
+    }
     await assertEmailFree(ctx, email, employee._id);
-    const places = await checkPlaces(ctx, args.locationIds);
-    const jobId = await checkJob(ctx, args.jobId);
-    const note = cleanNote(args.note);
 
     // New email = new identity: unlink the old Clerk account, so the next sign-in
     // must use the new address. Patching a field to undefined removes it.
-    const emailChanged = email !== employee.email;
     await ctx.db.patch(employee._id, {
       name,
       email,
       role: args.role,
-      ...places,
+      ...(args.locationIds !== undefined
+        ? await checkPlaces(ctx, args.locationIds)
+        : {}),
       ...(args.status !== undefined ? { status: args.status } : {}),
-      jobId,
-      note,
+      ...(args.jobId !== undefined
+        ? { jobId: await checkJob(ctx, args.jobId ?? undefined) }
+        : {}),
+      ...(args.note !== undefined ? { note: cleanNote(args.note) } : {}),
       ...(emailChanged ? { clerkId: undefined } : {}),
     });
     return null;
