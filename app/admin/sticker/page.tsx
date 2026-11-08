@@ -181,7 +181,7 @@ function StickerLink({
         {/* Always at least two lines tall, so places side by side stay level even when
             only one link wraps (audit #4). */}
         <p
-          className="min-h-[4.5rem] border border-border bg-muted p-3 font-mono text-base [overflow-wrap:anywhere]"
+          className="min-h-[calc(2lh+1.5rem+2px)] border border-border bg-muted p-3 font-mono text-base [overflow-wrap:anywhere]"
           aria-label={`Sticker link for ${location.name}`}
         >
           {url}
