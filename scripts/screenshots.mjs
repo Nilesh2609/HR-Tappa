@@ -99,7 +99,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // `next dev` rewrites tsconfig.json (adds the .next-local type folders) and AGENTS.md on start.
 // Those are shared project files, so we put them back exactly as they were.
-const touchedByNext = ["tsconfig.json", "AGENTS.md"].map((f) => path.join(ROOT, f));
+const touchedByNext = ["tsconfig.json", "AGENTS.md"].map((f) =>
+  path.join(ROOT, f),
+);
 const originals = new Map();
 function snapshotProjectFiles() {
   for (const f of touchedByNext) {
@@ -183,11 +185,15 @@ async function backendBinary() {
   if (process.platform !== "linux" && process.platform !== "darwin") {
     throw new Error("Only Linux and macOS are supported.");
   }
-  const res = await fetch("https://version.convex.dev/v1/local_backend_version");
+  const res = await fetch(
+    "https://version.convex.dev/v1/local_backend_version",
+  );
   const { version } = await res.json();
   const arch = process.arch === "arm64" ? "aarch64" : "x86_64";
   const target =
-    process.platform === "linux" ? `${arch}-unknown-linux-gnu` : `${arch}-apple-darwin`;
+    process.platform === "linux"
+      ? `${arch}-unknown-linux-gnu`
+      : `${arch}-apple-darwin`;
   const zipUrl = `https://github.com/get-convex/convex-backend/releases/download/${version}/convex-local-backend-${target}.zip`;
   log(`downloading Convex local backend ${version} (~65 MB) …`);
   const zip = await fetch(zipUrl);
@@ -277,16 +283,24 @@ function deployFunctions(backend) {
       "--typecheck",
       "disable",
     ],
-    { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CONVEX_DEPLOY_KEY: "" } },
+    {
+      cwd: ROOT,
+      stdio: ["ignore", "pipe", "pipe"],
+      env: { ...process.env, CONVEX_DEPLOY_KEY: "" },
+    },
   );
 }
 
 async function runSeed(backend, args = {}) {
+  return await runInternal(backend, "localSeed:seed", args);
+}
+
+async function runInternal(backend, name, args = {}) {
   const { ConvexHttpClient } = await import("convex/browser");
   const client = new ConvexHttpClient(backend.url);
   client.setAdminAuth(backend.adminKey);
   // Internal mutation: callable here only because we hold the local backend's admin key.
-  return await client.mutation("localSeed:seed", args);
+  return await client.mutation(name, args);
 }
 
 /**
@@ -299,7 +313,12 @@ async function startIssuer() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", {
     modulusLength: 2048,
   });
-  const jwk = { ...publicKey.export({ format: "jwk" }), kid: "local", alg: "RS256", use: "sig" };
+  const jwk = {
+    ...publicKey.export({ format: "jwk" }),
+    kid: "local",
+    alg: "RS256",
+    use: "sig",
+  };
   const issuer = `http://127.0.0.1:${ISSUER_PORT}`;
   const docs = {
     "/.well-known/openid-configuration": {
@@ -325,7 +344,9 @@ async function startIssuer() {
   log(`local sign-in issuer at ${issuer}`);
 
   const tokenFor = (email, name) => {
-    const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "local" }));
+    const header = b64url(
+      JSON.stringify({ alg: "RS256", typ: "JWT", kid: "local" }),
+    );
     const nowSec = Math.floor(Date.now() / 1000);
     const payload = b64url(
       JSON.stringify({
@@ -368,7 +389,12 @@ async function startNext(backendUrl) {
   );
   // "localhost", not 127.0.0.1: next dev only serves its dev scripts to localhost by default.
   const url = `http://localhost:${NEXT_PORT}`;
-  await waitFor(`${url}/not-registered`, "next dev", 180_000, (r) => r.status < 500);
+  await waitFor(
+    `${url}/not-registered`,
+    "next dev",
+    180_000,
+    (r) => r.status < 500,
+  );
   restoreProjectFiles();
   log(`app at ${url}`);
   return url;
@@ -380,7 +406,10 @@ function loadPlaywright() {
   const candidates = [
     "playwright",
     "/opt/node-tools/node_modules/playwright",
-    ...(process.env.NODE_PATH ?? "").split(":").filter(Boolean).map((p) => path.join(p, "playwright")),
+    ...(process.env.NODE_PATH ?? "")
+      .split(":")
+      .filter(Boolean)
+      .map((p) => path.join(p, "playwright")),
   ];
   try {
     const globalRoot = execFileSync("npm", ["root", "-g"]).toString().trim();
@@ -395,7 +424,9 @@ function loadPlaywright() {
       // try the next one
     }
   }
-  throw new Error("Playwright not found (install it globally: npm i -g playwright).");
+  throw new Error(
+    "Playwright not found (install it globally: npm i -g playwright).",
+  );
 }
 
 /** Waits until the page shows real content: no "Loading…" placeholders, no "loading…" text. */
@@ -403,11 +434,13 @@ async function settle(page) {
   await page
     .waitForFunction(
       () => {
-        const busy = [...document.querySelectorAll('[role="status"]')].some((el) =>
-          /loading/i.test(el.textContent ?? ""),
+        const busy = [...document.querySelectorAll('[role="status"]')].some(
+          (el) => /loading/i.test(el.textContent ?? ""),
         );
         const text = document.body?.innerText ?? "";
-        return !busy && !/^\s*loading…?\s*$/im.test(text) && text.trim().length > 0;
+        return (
+          !busy && !/^\s*loading…?\s*$/im.test(text) && text.trim().length > 0
+        );
       },
       undefined,
       { timeout: 45_000 },
@@ -422,27 +455,46 @@ async function settle(page) {
  * Selectors are Playwright selectors, e.g. "role=button[name='Not coming today']" or "text=Undo".
  *   {"click": sel, "nth": 0} | {"fill": sel, "value": "…"} | {"check": sel}
  *   {"waitFor": sel} | {"wait": ms} | {"press": "Escape"} | {"scrollTo": sel}
+ *   {"mutate": "localSeed:nudge", "args": {…}}  change data behind the page's back
+ *   {"newTab": "/tap?t={token:Hotel}"}           open a page in a second tab (same sign-in),
+ *                                                 let it load, close it
  */
-async function runStep(page, step) {
+async function runStep(page, step, env) {
   const loc = (sel) => {
     const l = page.locator(sel);
     return step.nth === undefined ? l.first() : l.nth(step.nth);
   };
   if (step.click) await loc(step.click).click({ timeout: 15_000 });
-  else if (step.fill) await loc(step.fill).fill(step.value ?? "", { timeout: 15_000 });
+  else if (step.fill)
+    await loc(step.fill).fill(step.value ?? "", { timeout: 15_000 });
   else if (step.check) await loc(step.check).check({ timeout: 15_000 });
   else if (step.waitFor) await loc(step.waitFor).waitFor({ timeout: 20_000 });
-  else if (step.scrollTo) await loc(step.scrollTo).scrollIntoViewIfNeeded({ timeout: 15_000 });
+  else if (step.scrollTo)
+    await loc(step.scrollTo).scrollIntoViewIfNeeded({ timeout: 15_000 });
   else if (step.press) await page.keyboard.press(step.press);
   else if (step.wait) await sleep(step.wait);
-  else throw new Error(`Unknown step ${JSON.stringify(step)}`);
+  else if (step.mutate)
+    await runInternal(env.backend, step.mutate, step.args ?? {});
+  else if (step.newTab) {
+    const other = await page.context().newPage();
+    await other.goto(env.appUrl + env.route(step.newTab), {
+      waitUntil: "load",
+    });
+    await settle(other);
+    await sleep(1500);
+    await other.close();
+  } else throw new Error(`Unknown step ${JSON.stringify(step)}`);
   await sleep(step.wait && Object.keys(step).length === 1 ? 0 : 400);
 }
 
 function fileName(shot, viewport) {
   const slug =
     shot.name ??
-    (shot.path.split("?")[0].replace(/^\/|\/$/g, "").replace(/\//g, "-") || "home");
+    (shot.path
+      .split("?")[0]
+      .replace(/^\/|\/$/g, "")
+      .replace(/\//g, "-") ||
+      "home");
   return `${shot.role}_${slug}_${viewport}.png`;
 }
 
@@ -462,14 +514,19 @@ async function main() {
 
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
-  const names = { admin: "Katharina Berg", manager: "Stefan Maier", worker: "Sabrina Wolf" };
+  const names = {
+    admin: "Katharina Berg",
+    manager: "Stefan Maier",
+    worker: "Sabrina Wolf",
+  };
   const problems = [];
 
   for (const shot of shots) {
     for (const vpName of viewports) {
       if (shot.viewports && !shot.viewports.includes(vpName)) continue;
       const vp = VIEWPORTS[vpName];
-      if (shot.reseed || shot.seed) seed = await runSeed(backend, shot.seed ?? {});
+      if (shot.reseed || shot.seed)
+        seed = await runSeed(backend, shot.seed ?? {});
       const context = await browser.newContext({
         viewport: { width: vp.width, height: vp.height },
         deviceScaleFactor: 2,
@@ -481,7 +538,10 @@ async function main() {
       if (shot.role !== "public") {
         // role "stranger" = signed in with an email that isn't on the staff list.
         const email =
-          shot.email ?? (shot.role === "stranger" ? "new.person@example.com" : seed.emails[shot.role]);
+          shot.email ??
+          (shot.role === "stranger"
+            ? "new.person@example.com"
+            : seed.emails[shot.role]);
         if (!email) throw new Error(`Unknown role ${shot.role}`);
         const token = keys.tokenFor(email, names[shot.role] ?? "New Person");
         await context.addInitScript((t) => {
@@ -495,27 +555,51 @@ async function main() {
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (e) => errors.push(e.message));
-      const route = shot.path.replace(/\{token:(\w+)\}/g, (_, place) => seed.tokens[place]);
+      const fill = (p) =>
+        p.replace(/\{token:(\w+)\}/g, (_, place) => seed.tokens[place]);
+      const route = fill(shot.path);
+      // "dropAnswers": n = the first n mutations reach the server, but their answers are lost
+      // on the way back (a weak signal), e.g. to show "Try again" → "Already saved".
+      let drop = shot.dropAnswers ?? 0;
+      if (drop > 0) {
+        await page.route(`${backend.url}/api/mutation*`, async (r) => {
+          if (drop <= 0) return r.continue();
+          drop--;
+          await r.fetch();
+          await r.abort("failed");
+        });
+      }
       await page.goto(appUrl + route, { waitUntil: "load", timeout: 180_000 });
       await settle(page);
       try {
-        for (const step of shot.steps ?? []) await runStep(page, step);
+        for (const step of shot.steps ?? [])
+          await runStep(page, step, { backend, appUrl, route: fill });
       } catch (e) {
-        problems.push(`${shot.role} ${route} ${vpName}: step failed: ${e.message.split("\n")[0]}`);
+        problems.push(
+          `${shot.role} ${route} ${vpName}: step failed: ${e.message.split("\n")[0]}`,
+        );
       }
+      // The dev-only "Issues" badge (e.g. after an expected error message) isn't part of the app.
+      await page.evaluate(() =>
+        document.querySelectorAll("nextjs-portal").forEach((e) => e.remove()),
+      );
       const file = path.join(out, fileName(shot, vpName));
       // Grow the window to the page's full height instead of `fullPage`, so fixed parts
       // (the laptop sidebar) reach the bottom of the picture like on a real screen.
-      const fullHeight = await page.evaluate(() => document.documentElement.scrollHeight);
+      const fullHeight = await page.evaluate(
+        () => document.documentElement.scrollHeight,
+      );
       if (shot.fullPage !== false && fullHeight > vp.height) {
         await page.setViewportSize({ width: vp.width, height: fullHeight });
         await sleep(400);
       }
       await page.screenshot({ path: file });
       const landed = new URL(page.url()).pathname;
-      const note = landed !== route.split("?")[0] ? ` (landed on ${landed})` : "";
+      const note =
+        landed !== route.split("?")[0] ? ` (landed on ${landed})` : "";
       log(`${path.relative(process.cwd(), file)}${note}`);
-      if (errors.length) problems.push(`${shot.role} ${route} ${vpName}: ${errors.join(" | ")}`);
+      if (errors.length)
+        problems.push(`${shot.role} ${route} ${vpName}: ${errors.join(" | ")}`);
       await context.close();
     }
   }
