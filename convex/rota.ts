@@ -460,11 +460,11 @@ async function calendarFor(
     upcoming: upcoming
       .filter((p) => p.absence === undefined)
       .map((p) => ({
-      start: p.start,
-      end: p.end,
-      locationName: places.get(p.locationId),
-      jobName: p.jobId ? jobs.get(p.jobId) : undefined,
-    })),
+        start: p.start,
+        end: p.end,
+        locationName: places.get(p.locationId),
+        jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+      })),
   };
 }
 
