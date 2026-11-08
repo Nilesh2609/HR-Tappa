@@ -75,7 +75,13 @@ function NoteForm({
     setSaving(true);
     setError(null);
     try {
-      await save({ id: person._id, status, note });
+      // Only what was changed here, so someone else's change to the other field (made
+      // while this was open) isn't overwritten with the old value.
+      await save({
+        id: person._id,
+        ...(status !== person.status ? { status } : {}),
+        ...(note.trim() !== (person.note ?? "").trim() ? { note } : {}),
+      });
       toast.success(`Saved ${person.name}'s status and note`);
       onDone();
     } catch (err) {

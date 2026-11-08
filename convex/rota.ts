@@ -652,7 +652,12 @@ export const removeMany = mutation({
  * half saved. Used by the Schedule's "Status & note" dialog (managers and admins).
  */
 export const setStatusAndNote = mutation({
-  args: { id: v.id("employees"), status: staffStatus, note: v.string() },
+  // Each left out = unchanged (the dialog sends only what was edited).
+  args: {
+    id: v.id("employees"),
+    status: v.optional(staffStatus),
+    note: v.optional(v.string()),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     await requirePlanner(ctx);
@@ -660,13 +665,15 @@ export const setStatusAndNote = mutation({
     if (employee === null)
       throw new ConvexError("This person isn't on the list any more");
     // Same rules as employees.setNote: trimmed, max 500 characters, empty = no note.
-    const note = args.note.trim();
-    if (note.length > 500)
-      throw new ConvexError("Keep the note under 500 characters");
-    await ctx.db.patch(employee._id, {
-      status: args.status,
-      note: note === "" ? undefined : note,
-    });
+    const patch: Partial<Doc<"employees">> = {};
+    if (args.status !== undefined) patch.status = args.status;
+    if (args.note !== undefined) {
+      const note = args.note.trim();
+      if (note.length > 500)
+        throw new ConvexError("Keep the note under 500 characters");
+      patch.note = note === "" ? undefined : note;
+    }
+    await ctx.db.patch(employee._id, patch);
     return null;
   },
 });
