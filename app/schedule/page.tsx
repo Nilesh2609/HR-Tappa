@@ -203,6 +203,8 @@ export default function SchedulePage() {
   // Status has no dates yet ("sick from now until changed back"), so only shifts from today
   // on are flagged; past days stay as they were.
   const flagFor = (plan: Plan) => {
+    // Marked "Not coming" on the dashboard: this shift needs cover (any day, it's a fact).
+    if (plan.absenceReason) return `Not coming · ${plan.absenceReason}`;
     if (plan.date < (today ?? "")) return null;
     const person = people.find((x) => x._id === plan.employeeId);
     return person ? shiftFlag(person.status, person.active) : null;
@@ -286,7 +288,8 @@ export default function SchedulePage() {
     view === "week" ? shownWeek === thisWeek : shownMonth === thisMonth;
   // Jump to any date: shows the week (or month) that contains it.
   const jumpTo = (date: string) => {
-    if (!date) return;
+    // While a year is being typed the field briefly holds years like 0002 or 0020: ignore.
+    if (!date || date < "2000") return;
     setWeekStart(weekDateKeys(date)[0]);
     setMonthStart(monthRange(date).from);
   };
@@ -814,7 +817,10 @@ export default function SchedulePage() {
                                     >
                                       {timeRange(p)}
                                       {flag && (
-                                        <span className="label-mono block text-xs font-bold">
+                                        <span
+                                          className="label-mono block max-w-[10rem] truncate text-xs font-bold"
+                                          title={flag}
+                                        >
                                           {flag}
                                         </span>
                                       )}
