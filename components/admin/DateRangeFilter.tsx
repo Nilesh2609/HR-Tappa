@@ -64,7 +64,7 @@ export function DateRangeFilter({
   return (
     <div className="contents">
       <div className="grid gap-1">
-        <Label htmlFor="range-period" className="label-mono text-xs">
+        <Label htmlFor="range-period">
           Period
         </Label>
         <Select
@@ -95,7 +95,7 @@ export function DateRangeFilter({
       {showDates && (
         <>
           <div className="grid gap-1">
-            <Label htmlFor="range-from" className="label-mono text-xs">
+            <Label htmlFor="range-from">
               From
             </Label>
             <Input
@@ -110,7 +110,7 @@ export function DateRangeFilter({
             />
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="range-to" className="label-mono text-xs">
+            <Label htmlFor="range-to">
               To
             </Label>
             <Input

@@ -340,7 +340,7 @@ export default function SchedulePage() {
               />
             )}
             <div className="grid gap-1">
-              <Label htmlFor="schedule-person" className="label-mono text-xs">
+              <Label htmlFor="schedule-person">
                 Person
               </Label>
               <Select
@@ -429,7 +429,7 @@ export default function SchedulePage() {
               </Button>
             </div>
             <div className="grid gap-1">
-              <Label htmlFor="schedule-jump" className="label-mono text-xs">
+              <Label htmlFor="schedule-jump">
                 Go to date
               </Label>
               <Input

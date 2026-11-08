@@ -143,7 +143,7 @@ export default function EmployeesPage() {
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <div className="grid w-full max-w-sm gap-1">
-              <Label htmlFor="employee-search" className="label-mono text-xs">
+              <Label htmlFor="employee-search">
                 Search
               </Label>
               <Input

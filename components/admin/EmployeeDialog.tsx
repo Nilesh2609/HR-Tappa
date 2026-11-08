@@ -252,7 +252,7 @@ function EmployeeForm({
 
       {places.length > 0 && (
         <fieldset className="grid gap-2">
-          <legend className="mb-2 text-sm font-medium">Works at</legend>
+          <legend className="label-mono mb-2 text-xs">Works at</legend>
           <div className="flex flex-wrap gap-2">
             {places.map((p) => {
               const on = chosen.includes(p._id);

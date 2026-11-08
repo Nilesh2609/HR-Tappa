@@ -292,7 +292,7 @@ function HoursView({
             />
           )}
           <div className="grid gap-1">
-            <Label htmlFor="employee-filter" className="label-mono text-xs">
+            <Label htmlFor="employee-filter">
               Person
             </Label>
             <Select
