@@ -496,19 +496,19 @@ describe("rule 11: days over 10 hours are flagged, never cut", () => {
   });
 });
 
-describe("known bugs (it.fails = the bug is still there; remove .fails once fixed)", () => {
-  // BUG (found 2026-11-08, Low): shifts.longDays loads a UTC window that starts at noon UTC
-  // on the day 31 days back (utcWindowForDates(today-30, today) reaches one day further), but
-  // never filters the rows back to the 31 dates. That oldest day is then judged on only its
-  // shifts after 14:00 Berlin (summer): with 06:00–08:00 + 14:30–01:30 it shows "11h" although the day
-  // is 13h, and "Review day" can never confirm it (confirmLongDay sees 13h → "changed while
-  // you were looking"). Fix: skip dates before addDays(today, -30), like shifts.list does.
-  it("longDays shows each day with its full total (oldest day of the window)", async () => {
-    const old = "2026-10-11"; // today (2026-11-11) minus 31 days
-    await insertShift(t, s.worker, s.gasthaus, berlin(old, "06:00"), berlin(old, "08:00"));
-    await insertShift(t, s.worker, s.gasthaus, berlin(old, "14:30"), berlin("2026-10-12", "01:30"));
+describe("longDays window (bug fixed 2026-11-08)", () => {
+  // Before the fix, longDays loaded a UTC window reaching one day further back than its 31
+  // Berlin dates and judged that extra day on a partial set of shifts (wrong total, and
+  // "Review day" could never confirm it). Now only the 31 dates count, each with its full total.
+  it("leaves out the day before the window and lists the first day with its full total", async () => {
+    const outside = "2026-10-11"; // today (2026-11-11) minus 31 days
+    const first = "2026-10-12"; // today minus 30 days = first day of the window
+    await insertShift(t, s.worker, s.gasthaus, berlin(outside, "06:00"), berlin(outside, "08:00"));
+    await insertShift(t, s.worker, s.gasthaus, berlin(outside, "14:30"), berlin(first, "01:30"));
+    await insertShift(t, s.other, s.gasthaus, berlin(first, "06:00"), berlin(first, "17:30"));
     const days = await admin().query(api.shifts.longDays, { now: NOW });
-    expect(days.length).toBeGreaterThan(0); // listed (the bug), so check the total…
+    expect(days.map((d) => d.date)).not.toContain(outside);
+    expect(days.map((d) => d.date)).toContain(first);
     for (const d of days) {
       const detail = await admin().query(api.shifts.dayDetail, { employeeId: d.employeeId, date: d.date });
       expect(d.totalMs).toBe(detail?.totalMs);
