@@ -98,3 +98,13 @@ lib/time helpers were run with tsx for DST/year-end inputs.
 3. "Not coming" isn't shown on the Schedule, so managers can't see that a shift needs cover (Medium).
 4. A night-shift no-show alert vanishes at midnight (Medium).
 5. A tap for a split day's first shift marks the second plan "tapped in" (RISK Medium). Also "Not coming" and "In now" can show together (Medium).
+
+## Fix status (2026-11-08)
+- Fixed: rota.today takes `date` from the page (rolls over at midnight); yesterday's night shifts stay listed today ("Yesterday 23:00–07:00");
+  `update` clears "Not coming" when the person or start changes; "Not coming · reason" on Schedule week chips, phone list, Month view and
+  in the plan dialog; tapped in + Not coming shows "Came after all … Clear" instead of both; tap matching moved to `convex/lib/planTaps.ts`
+  (a shift must still be running at the planned start; an open shift from an earlier plan that ended ≥ 1h before doesn't count);
+  "Planned today" / per-place counts = unique people at active places; In now badge only on the row it belongs to; Go to date ignores
+  years < 2000; worker calendar leaves out "Not coming" shifts; `update` works on plans at a deactivated place; status & note dialog sends
+  only the changed field.
+- Not changed: myCalendar `upcoming` staleness, archived-job select label, deactivated person's later-week plans.
