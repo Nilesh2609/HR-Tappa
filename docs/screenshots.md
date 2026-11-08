@@ -45,8 +45,12 @@ npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.js
 1. Starts a **fresh, throwaway Convex backend** on `127.0.0.1:3218` (data in
    `~/.cache/hr-tappa-screenshots`, wiped every run). It never talks to the live or dev cloud
    databases: the Convex CLI is called with `--env-file` pointing only at this local backend.
-2. Makes a one-off signing key and tells the local backend to trust it (`LOCAL_AUTH_JWKS`,
-   read by `convex/auth.config.ts`), pushes the functions, and runs `localSeed:seed`.
+2. Makes a one-off signing key, copies `convex/` and `lib/` into `~/.cache/hr-tappa-screenshots/push/`,
+   writes a local-only `auth.config.ts` into that **copy** (trusting the key), and pushes the copy.
+   The tracked `convex/auth.config.ts` stays Clerk-only and is never touched (since 2026-11-08; before
+   that it read `LOCAL_AUTH_JWKS`, which broke the production deploy, see `7ae7086`). It also sets
+   `LOCAL_AUTH_JWKS` on the local backend, only as the "this is local" guard `localSeed:seed` checks,
+   then runs `localSeed:seed`.
 3. Starts `next dev` with `NEXT_PUBLIC_LOCAL_AUTH=1`: `next.config.ts` then swaps Clerk for
    `scripts/local/clerk-shim.tsx` (signed in = a test token in the browser), builds into
    `.next-local/` and hides the dev badge. No Clerk keys are needed.
@@ -72,6 +76,6 @@ can't touch real data.
 ## Why the live site is unaffected
 
 - `NEXT_PUBLIC_LOCAL_AUTH` is never set on Vercel, so `next.config.ts` is unchanged there.
-- `LOCAL_AUTH_JWKS` is never set on the cloud Convex deployments, so `convex/auth.config.ts`
-  still trusts only Clerk.
+- `convex/auth.config.ts` in the repo trusts only Clerk; the local provider exists only in the
+  throwaway copy the harness pushes to its own local backend.
 - `localSeed:seed` is internal (browsers can't call it) and refuses outside a local backend.
