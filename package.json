@@ -8,7 +8,9 @@
     "start": "next start",
     "lint": "eslint",
     "check": "next typegen && tsc --noEmit && eslint .",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@base-ui/react": "^1.8.0",
