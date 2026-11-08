@@ -3,7 +3,7 @@
 // *.test.ts) is never deployed. Only imported by tests.
 
 import { convexTest } from "convex-test";
-import { vi } from "vitest";
+import { expect, vi } from "vitest";
 import schema from "./schema";
 import type { Id } from "./_generated/dataModel";
 import { berlinToUtc } from "../lib/time";
@@ -86,6 +86,15 @@ export function setNow(ms: number) {
 /** Move the frozen clock forward. */
 export function advance(ms: number) {
   vi.setSystemTime(Date.now() + ms);
+}
+
+/**
+ * "This server time, give or take a few ms". convex-test (like Convex) never lets a
+ * transaction's clock go back before the last commit, so with a frozen clock a later call can
+ * see `now + 1 ms` after several writes in the same millisecond.
+ */
+export function aboutNow(ms: number) {
+  return expect.closeTo(ms, -2); // within 50 ms
 }
 
 /** UTC ms of a Berlin date + "HH:mm" (for setting up times in tests). */
