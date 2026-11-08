@@ -7,3 +7,7 @@
   Complexity lives under the hood, not on the surface.
 
 Related: [ux-audit-2026-11-07](ux-audit-2026-11-07.md)
+
+- 2026-11-08: Nilesh changed the rule above for the visual design pass: "best we push it to live, I will point out any
+  problem when using". Finished, checked work (`npm run check` clean, no `convex/` changes) can go live without a
+  separate review step; he reports issues from real use. Supersedes the 2026-11-07 "without pushing" claim for UI work.
