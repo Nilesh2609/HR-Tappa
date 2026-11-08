@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "check": "next typegen && tsc --noEmit && eslint .",
+    "check": "next typegen && tsc --noEmit && eslint . && vitest run",
     "screenshots": "node scripts/screenshots.mjs",
     "test": "vitest run",
     "test:watch": "vitest"

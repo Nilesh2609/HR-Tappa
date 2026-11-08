@@ -495,3 +495,23 @@ describe("rule 11: days over 10 hours are flagged, never cut", () => {
     expect(await longDays()).toEqual([]);
   });
 });
+
+describe("known bugs (it.fails = the bug is still there; remove .fails once fixed)", () => {
+  // BUG (found 2026-11-08, Low): shifts.longDays loads a UTC window that starts at noon UTC
+  // on the day 31 days back (utcWindowForDates(today-30, today) reaches one day further), but
+  // never filters the rows back to the 31 dates. That oldest day is then judged on only its
+  // shifts after 14:00 Berlin (summer): with 06:00–08:00 + 14:30–01:30 it shows "11h" although the day
+  // is 13h, and "Review day" can never confirm it (confirmLongDay sees 13h → "changed while
+  // you were looking"). Fix: skip dates before addDays(today, -30), like shifts.list does.
+  it.fails("longDays shows each day with its full total (oldest day of the window)", async () => {
+    const old = "2026-10-11"; // today (2026-11-11) minus 31 days
+    await insertShift(t, s.worker, s.gasthaus, berlin(old, "06:00"), berlin(old, "08:00"));
+    await insertShift(t, s.worker, s.gasthaus, berlin(old, "14:30"), berlin("2026-10-12", "01:30"));
+    const days = await admin().query(api.shifts.longDays, { now: NOW });
+    expect(days.length).toBeGreaterThan(0); // listed (the bug), so check the total…
+    for (const d of days) {
+      const detail = await admin().query(api.shifts.dayDetail, { employeeId: d.employeeId, date: d.date });
+      expect(d.totalMs).toBe(detail?.totalMs);
+    }
+  });
+});
