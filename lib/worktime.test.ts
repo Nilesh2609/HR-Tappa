@@ -4,6 +4,8 @@ import {
   DAILY_WARN_MS,
   dailyLimitNote,
   dayTotalMs,
+  dayWords,
+  timeWords,
   workedMs,
 } from "./worktime";
 
@@ -53,6 +55,28 @@ describe("10-hour note", () => {
   it("over the limit: flagged, manager checks (not cut)", () => {
     expect(dailyLimitNote(10 * H + 20 * M)).toBe(
       "You've already worked 10h 20m today, over the 10-hour limit. Your manager will check it.",
+    );
+  });
+});
+
+describe("night shifts after midnight (rule 3: the day is the start date)", () => {
+  // Sat 07.11.2026 21:15 Berlin (UTC+1) → Sun 08.11. 00:22 Berlin.
+  const start = Date.UTC(2026, 10, 7, 20, 15);
+  const afterMidnight = Date.UTC(2026, 10, 7, 23, 22);
+  it("the day is named by its start date, not 'today'", () => {
+    expect(dayWords(start, afterMidnight)).toBe("on Sat 07.11.2026");
+    expect(dayWords(start, start + 2 * H)).toBe("today");
+  });
+  it("a time on another day gets its weekday", () => {
+    expect(timeWords(start + 2 * H, afterMidnight)).toBe("Sat 23:15");
+    expect(timeWords(afterMidnight, afterMidnight)).toBe("00:22");
+  });
+  it("the worker's note names that day", () => {
+    expect(dailyLimitNote(12 * H + 7 * M, "on Sat 07.11.2026")).toBe(
+      "You've already worked 12h 7m on Sat 07.11.2026, over the 10-hour limit. Your manager will check it.",
+    );
+    expect(dailyLimitNote(9 * H + 40 * M, "on Sat 07.11.2026")).toBe(
+      "So far on Sat 07.11.2026: 9h 40m. You can work 0h 20m more (10-hour limit).",
     );
   });
 });

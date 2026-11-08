@@ -29,7 +29,7 @@ import {
   formatTime,
   formatWeekday,
 } from "@/lib/time";
-import { DAILY_LIMIT_MS, dailyLimitNote } from "@/lib/worktime";
+import { DAILY_LIMIT_MS, dailyLimitNote, dayWords } from "@/lib/worktime";
 
 type TapArgs = FunctionArgs<typeof api.shifts.tap>;
 type TapResult = FunctionReturnType<typeof api.shifts.tap>;
@@ -360,10 +360,7 @@ export function TapScreen() {
     }
     case "clocked_out": {
       // A night shift belongs to the day it started (rule 3): don't call that day "today".
-      const startDay =
-        berlinDateKey(r.clockIn) === berlinDateKey(r.at)
-          ? "today"
-          : `on ${dayAndDate(r.clockIn)}`;
+      const startDay = dayWords(r.clockIn, r.at);
       return (
         <Screen
           tone="out"

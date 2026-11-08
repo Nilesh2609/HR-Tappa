@@ -36,7 +36,12 @@ import {
   formatWeekday,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
-import { DAILY_LIMIT_MS, DAILY_WARN_MS } from "@/lib/worktime";
+import {
+  DAILY_LIMIT_MS,
+  DAILY_WARN_MS,
+  dayWords,
+  timeWords,
+} from "@/lib/worktime";
 import { LongDayDialog, type LongDay } from "@/components/admin/LongDayDialog";
 
 type OpenShift = FunctionReturnType<typeof api.shifts.openNow>[number];
@@ -418,16 +423,17 @@ export default function AdminDashboard() {
                           <span className="font-bold whitespace-nowrap tabular-nums">
                             {formatDuration(total)}
                           </span>{" "}
-                          today ·{" "}
+                          {/* Rule 3: a night shift's day is the day it started, not "today". */}
+                          {dayWords(s.clockIn, now)} ·{" "}
                           {over
-                            ? `over the limit since ${formatTime(at)}`
-                            : `reaches 10h at ${formatTime(at)}`}
+                            ? `over the limit since ${timeWords(at, now)}`
+                            : `reaches 10h at ${timeWords(at, now)}`}
                         </>
                       }
                       todo={
                         over
                           ? `Ask ${s.name} to finish now. After they clock out, the day comes back here to review.`
-                          : `Ask ${s.name} to finish by ${formatTime(at)}.`
+                          : `Ask ${s.name} to finish by ${timeWords(at, now)}.`
                       }
                     />
                   );

@@ -11,7 +11,12 @@ import {
   WorkerCalendar,
   calendarRange,
 } from "@/components/WorkerCalendar";
-import { DAILY_LIMIT_MS, DAILY_WARN_MS, dailyLimitNote } from "@/lib/worktime";
+import {
+  DAILY_LIMIT_MS,
+  DAILY_WARN_MS,
+  dailyLimitNote,
+  dayWords,
+} from "@/lib/worktime";
 import { SignOutButton } from "@clerk/nextjs";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,9 +72,12 @@ export function MyHoursView({
     api.rota.myCalendar,
     calendarRange(monthRange(todayKey).from),
   );
-  // Everything worked today (split days count together), for the 10-hour limit.
-  const todayMs = shifts
-    .filter((s) => berlinDateKey(s.clockIn) === todayKey)
+  // The 10-hour limit counts the whole day (split days together). The day is the date its
+  // shifts started (rule 3): after midnight on a night shift that's still yesterday.
+  const limitDayStart = current?.clockIn ?? now;
+  const limitDayKey = berlinDateKey(limitDayStart);
+  const dayMs = shifts
+    .filter((s) => berlinDateKey(s.clockIn) === limitDayKey)
     .reduce((sum, s) => sum + worked(s), 0);
   const week = weekDateKeys(todayKey);
   const thisMonth = monthKey(todayKey);
@@ -190,18 +198,20 @@ export function MyHoursView({
             {/* What people open this screen for most: when do I work next? */}
             <NextShift upcoming={calendar?.upcoming} now={now} />
 
-            {todayMs >= DAILY_WARN_MS && (
+            {dayMs >= DAILY_WARN_MS && (
               <p
                 role="note"
                 className="flex flex-col gap-1 border-l-4 border-brand bg-card p-4 text-base"
               >
                 <span className="label-mono text-xs font-bold text-brand">
-                  {todayMs > DAILY_LIMIT_MS
+                  {dayMs > DAILY_LIMIT_MS
                     ? "Over 10 hours"
                     : "Almost 10 hours"}
                 </span>
                 {/* Same words as on the tap screen. */}
-                <span>{dailyLimitNote(todayMs)}</span>
+                <span>
+                  {dailyLimitNote(dayMs, dayWords(limitDayStart, now))}
+                </span>
               </p>
             )}
 

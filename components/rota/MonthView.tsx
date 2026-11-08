@@ -14,7 +14,11 @@ import {
   weekDateKeys,
 } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { shiftFlag } from "@/components/admin/StaffStatus";
+import {
+  planFlagText,
+  shiftFlag,
+  type PlanFlag,
+} from "@/components/admin/StaffStatus";
 
 const DAY_HEADS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SHOWN_PER_DAY = 5; // more than this → "+3 more"
@@ -73,12 +77,12 @@ export function MonthView({
             : new Set(dayPlans.map((p) => p.employeeId)).size;
           // Status has no dates, so only today and later are flagged (sick, deactivated…).
           // "Not coming" (marked on the dashboard) shows on any day.
-          const flagOf = (p: (typeof dayPlans)[number]) =>
-            p.absenceReason
-              ? `Not coming · ${p.absenceReason}`
-              : d >= today
-                ? shiftFlag(p.status, p.active)
-                : null;
+          const flagOf = (p: (typeof dayPlans)[number]): PlanFlag | null => {
+            if (p.absenceReason)
+              return { label: "Not coming", reason: p.absenceReason };
+            const label = d >= today ? shiftFlag(p.status, p.active) : null;
+            return label ? { label } : null;
+          };
           const flagged = dayPlans.filter((p) => flagOf(p) !== null).length;
           const isToday = d === today;
           return (
@@ -119,23 +123,28 @@ export function MonthView({
                     <span
                       key={p._id}
                       className={cn(
-                        "truncate text-xs leading-4",
+                        "flex min-w-0 flex-col text-xs leading-4",
                         flag && "text-brand",
                       )}
-                      title={`${p.name} ${formatTime(p.start)}–${formatTime(p.end)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${flag}` : ""}`}
+                      title={`${p.name} ${formatTime(p.start)}–${formatTime(p.end)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag)}` : ""}`}
                     >
-                      <span
-                        className={cn(
-                          "tabular-nums",
-                          !flag && "text-muted-foreground",
-                        )}
-                      >
-                        {formatTime(p.start)}
-                        {employeeId && `–${formatTime(p.end)}`}
-                      </span>{" "}
-                      {employeeId ? p.jobName : p.name}
+                      <span className="truncate">
+                        <span
+                          className={cn(
+                            "tabular-nums",
+                            !flag && "text-muted-foreground",
+                          )}
+                        >
+                          {formatTime(p.start)}
+                          {employeeId && `–${formatTime(p.end)}`}
+                        </span>{" "}
+                        {employeeId ? p.jobName : p.name}
+                      </span>
+                      {/* Own line, label first: "NOT COMING · SICK" vs "SICK" stay apart. */}
                       {flag && (
-                        <span className="label-mono font-bold"> · {flag}</span>
+                        <span className="label-mono truncate font-bold">
+                          {planFlagText(flag)}
+                        </span>
                       )}
                     </span>
                   );

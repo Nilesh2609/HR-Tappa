@@ -24,7 +24,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { StatusTag, shiftFlag } from "@/components/admin/StaffStatus";
+import {
+  StatusTag,
+  planFlagText,
+  shiftFlag,
+  type PlanFlag,
+} from "@/components/admin/StaffStatus";
 import {
   addDays,
   berlinDateKey,
@@ -202,12 +207,14 @@ export default function SchedulePage() {
   );
   // Status has no dates yet ("sick from now until changed back"), so only shifts from today
   // on are flagged; past days stay as they were.
-  const flagFor = (plan: Plan) => {
+  const flagFor = (plan: Plan): PlanFlag | null => {
     // Marked "Not coming" on the dashboard: this shift needs cover (any day, it's a fact).
-    if (plan.absenceReason) return `Not coming · ${plan.absenceReason}`;
+    if (plan.absenceReason)
+      return { label: "Not coming", reason: plan.absenceReason };
     if (plan.date < (today ?? "")) return null;
     const person = people.find((x) => x._id === plan.employeeId);
-    return person ? shiftFlag(person.status, person.active) : null;
+    const label = person ? shiftFlag(person.status, person.active) : null;
+    return label ? { label } : null;
   };
   const emptyText = isAdmin
     ? "Nobody works here yet. Add people and set where they work under Staff."
@@ -541,26 +548,26 @@ export default function SchedulePage() {
                               flag && "border-l-4 border-brand pl-2",
                             )}
                           >
-                            <span className="flex flex-col">
+                            <span className="flex min-w-0 flex-col">
                               <span className="text-base font-medium">
                                 {people.find((x) => x._id === p.employeeId)
                                   ?.name ??
                                   week.staff.find((x) => x._id === p.employeeId)
                                     ?.name}
                               </span>
-                              {(jobName(p.jobId) || flag) && (
+                              {/* Own line, so the time on the right keeps its one line. */}
+                              {flag && (
+                                <span className="label-mono text-xs font-bold text-brand">
+                                  {planFlagText(flag)}
+                                </span>
+                              )}
+                              {jobName(p.jobId) && (
                                 <span className="label-mono text-xs text-muted-foreground">
-                                  {flag && (
-                                    <span className="font-bold text-brand">
-                                      {flag}
-                                      {jobName(p.jobId) && " · "}
-                                    </span>
-                                  )}
                                   {jobName(p.jobId)}
                                 </span>
                               )}
                             </span>
-                            <span className="text-base tabular-nums">
+                            <span className="shrink-0 text-base whitespace-nowrap tabular-nums">
                               {timeRange(p)}
                             </span>
                           </button>
@@ -808,7 +815,7 @@ export default function SchedulePage() {
                                       key={p._id}
                                       type="button"
                                       onClick={() => openEdit(p)}
-                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${flag}` : ""}. Change`}
+                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
                                       className={cn(
                                         "min-h-11 border border-foreground bg-card px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
                                         flag &&
@@ -816,12 +823,18 @@ export default function SchedulePage() {
                                       )}
                                     >
                                       {timeRange(p)}
+                                      {/* Label on its own line (never cut), the reason under it. */}
                                       {flag && (
                                         <span
-                                          className="label-mono block max-w-[10rem] truncate text-xs font-bold"
-                                          title={flag}
+                                          className="label-mono block text-xs font-bold"
+                                          title={planFlagText(flag)}
                                         >
-                                          {flag}
+                                          {flag.label}
+                                          {flag.reason && (
+                                            <span className="block max-w-[8rem] truncate font-normal">
+                                              {flag.reason}
+                                            </span>
+                                          )}
                                         </span>
                                       )}
                                       {/* Covering another job than usual: say which. */}
