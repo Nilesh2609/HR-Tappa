@@ -79,6 +79,10 @@ export default defineSchema({
         }),
       ),
     ),
+    // Id the /tap page made for the tap that clocked this shift in / out. A "Try again" after
+    // an answer got lost sends the same id, so the tap is never recorded twice.
+    tapInId: v.optional(v.string()),
+    tapOutId: v.optional(v.string()),
   })
     .index("by_employee_clockIn", ["employeeId", "clockIn"])
     .index("by_clockIn", ["clockIn"])
