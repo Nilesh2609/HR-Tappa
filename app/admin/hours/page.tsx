@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { api } from "@/convex/_generated/api";
@@ -47,6 +46,9 @@ import {
 import { VoidDialog } from "@/components/admin/VoidDialog";
 import {
   HoursCards,
+  withDayTotals,
+  historyLines,
+  type HoursRow,
   OutTime,
   ShiftNotes,
   STALE_OPEN_MS,
@@ -71,7 +73,7 @@ import { AdminPage } from "@/components/admin/AdminShell";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { toast } from "sonner";
 
-type Row = FunctionReturnType<typeof api.shifts.list>[number];
+type Row = HoursRow;
 
 const ALL = "all";
 const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
@@ -147,7 +149,7 @@ function HoursView({
     daysBetween(effective.from, effective.to) >= 0 &&
     daysBetween(effective.from, effective.to) < MAX_RANGE_DAYS;
 
-  const rows = useQuery(
+  const listed = useQuery(
     api.shifts.list,
     // Wait for the staff list when a person is chosen, so a bad link id never reaches the server.
     effective !== null && rangeOk && (employee === ALL || employees !== undefined)
@@ -163,6 +165,12 @@ function HoursView({
         }
       : "skip",
   );
+  const tooMany = listed?.tooMany === true;
+  // Day totals (10-hour flag) use the page's clock, so they move on while the page is open.
+  const rows =
+    listed !== undefined && now !== null
+      ? withDayTotals(listed.rows, now)
+      : undefined;
 
   // Labels for the employee picker (Base UI's Select shows these for the chosen value).
   const employeeItems: Record<string, string> = { [ALL]: "Everyone" };
@@ -207,12 +215,14 @@ function HoursView({
         from: effective.from,
         to: effective.to,
         employeeName:
-          employee === ALL ? null : (employeeItems[employee] ?? null),
+          employee === ALL
+            ? null
+            : (employees?.find((e) => e._id === employee)?.name ?? null),
         placeName:
           place === ALL_PLACES
             ? null
             : (places?.find((p) => p._id === place)?.name ?? null),
-        rows: visible,
+        rows: visible.map((r) => ({ ...r, historyLines: historyLines(r) })),
       });
     } catch {
       toast.error("Couldn't create the Excel file. Please try again.");
@@ -255,7 +265,11 @@ function HoursView({
                 setDialog({
                   kind: "add",
                   today,
-                  employees: employees.filter((e) => e.active),
+                  // Deactivated people too (e.g. a missing shift from their last week).
+                  employees: employees.map((e) => ({
+                    ...e,
+                    name: employeeItems[e._id] ?? e.name,
+                  })),
                   places,
                   defaultPlace:
                     place !== ALL_PLACES
@@ -337,7 +351,12 @@ function HoursView({
         )}
       </section>
 
-      {rows === undefined || now === null ? (
+      {tooMany ? (
+        <p role="alert" className="py-6 text-center text-lg">
+          Too many shifts to show at once. Pick a shorter period, one person or
+          one place.
+        </p>
+      ) : rows === undefined || now === null ? (
         rangeOk && <LoadingBlocks />
       ) : (
         // Very wide screens (≥1536px): table on the left, totals in a panel on the right that
