@@ -60,6 +60,25 @@ export default defineSchema({
     editedAt: v.optional(v.number()),
     editReason: v.optional(v.string()),
     voided: v.optional(v.boolean()), // never hard-delete shifts
+    // Every admin change, oldest first (added by hand / edited / removed), so earlier
+    // reasons and times aren't lost when editedBy/At/Reason show only the latest one.
+    // Times are the shift's times right after that change. Missing on older rows.
+    history: v.optional(
+      v.array(
+        v.object({
+          action: v.union(
+            v.literal("add"),
+            v.literal("edit"),
+            v.literal("remove"),
+          ),
+          by: v.id("employees"),
+          at: v.number(),
+          reason: v.string(),
+          clockIn: v.number(),
+          clockOut: v.optional(v.number()),
+        }),
+      ),
+    ),
   })
     .index("by_employee_clockIn", ["employeeId", "clockIn"])
     .index("by_clockIn", ["clockIn"])
@@ -74,6 +93,10 @@ export default defineSchema({
     reason: v.string(),
     confirmedBy: v.id("employees"),
     confirmedAt: v.number(),
+    // The day's finished total when it was confirmed. The check only counts while the day
+    // is still at most this long; if a later edit or shift makes it longer, it needs
+    // checking again. Missing on rows from before 2026-11-08 = needs checking again.
+    confirmedTotalMs: v.optional(v.number()),
   }).index("by_employee_date", ["employeeId", "date"]),
 
   // The rota: shifts a manager plans ahead. Separate from `shifts` (what was actually worked),

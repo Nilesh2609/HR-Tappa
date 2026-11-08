@@ -66,7 +66,12 @@ export default function AdminDashboard() {
     api.rota.today,
     todayKey === null ? "skip" : { date: todayKey },
   );
-  const longDays = useQuery(api.shifts.longDays);
+  // The page's clock, rounded to 5 minutes, so finished long days appear when a shift turns
+  // into a forgotten one or the 31-day window moves at midnight (a query doesn't re-run by itself).
+  const longDays = useQuery(
+    api.shifts.longDays,
+    now === null ? {} : { now: Math.floor(now / 300_000) * 300_000 },
+  );
   const [checkDay, setCheckDay] = useState<LongDay | null>(null);
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
   const [notComing, setNotComing] = useState<NotComingPlan | null>(null);

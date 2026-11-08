@@ -27,7 +27,7 @@ import { errorMessage } from "@/lib/errors";
 import {
   addDays,
   berlinDateKey,
-  berlinToUtc,
+  berlinWallToUtc,
   formatDateKey,
   formatDuration,
   formatTime,
@@ -133,10 +133,34 @@ function ShiftForm({
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // The night the clocks go back, 02:00–02:59 happens twice: which one (true = first).
+  const [inFirst, setInFirst] = useState<boolean | undefined>(undefined);
+  const [outFirst, setOutFirst] = useState<boolean | undefined>(undefined);
 
-  // Preview only; the server does the real conversion and checks.
-  const inMs = inTime ? berlinToUtc(inDate, inTime) : null;
-  const outMs = !stillWorking && outTime ? berlinToUtc(outDate, outTime) : null;
+  // Preview only; the server does the real conversion and checks. An unchanged field keeps
+  // the stored time (seconds and summer/winter time included), as on the server.
+  const toMs = (
+    date: string,
+    time: string,
+    keep: number | undefined,
+    first: boolean | undefined,
+  ) => {
+    const ms = berlinWallToUtc(date, time, { keep, first });
+    return typeof ms === "number" ? ms : null;
+  };
+  const inRepeated =
+    inTime !== "" &&
+    berlinWallToUtc(inDate, inTime, { keep: shift?.clockIn }) === "repeated";
+  const outRepeated =
+    !stillWorking &&
+    outTime !== "" &&
+    berlinWallToUtc(outDate, outTime, { keep: shift?.clockOut }) ===
+      "repeated";
+  const inMs = inTime ? toMs(inDate, inTime, shift?.clockIn, inFirst) : null;
+  const outMs =
+    !stillWorking && outTime
+      ? toMs(outDate, outTime, shift?.clockOut, outFirst)
+      : null;
   const preview =
     inMs !== null && outMs !== null
       ? outMs > inMs
@@ -171,14 +195,31 @@ function ShiftForm({
     if (!inTime) return setError("Enter the clock-in time");
     if (!stillWorking && !outTime)
       return setError("Enter the clock-out time, or tick “Still clocked in”");
+    if ((inRepeated && inFirst === undefined) || (outRepeated && outFirst === undefined))
+      return setError("Pick which of the two times you mean (the clocks go back that night)");
     setSaving(true);
-    const clockIn = { date: inDate, time: inTime };
+    const clockIn = {
+      date: inDate,
+      time: inTime,
+      ...(inRepeated ? { first: inFirst } : {}),
+    };
     const clockOut = stillWorking
       ? undefined
-      : { date: outDate, time: outTime };
+      : {
+          date: outDate,
+          time: outTime,
+          ...(outRepeated ? { first: outFirst } : {}),
+        };
     try {
       if (mode.kind === "edit") {
-        await edit({ shiftId: mode.shift._id, clockIn, clockOut, reason });
+        await edit({
+          shiftId: mode.shift._id,
+          clockIn,
+          clockOut,
+          reason,
+          // The times this dialog was opened with: refused if the shift changed meanwhile.
+          seen: { clockIn: mode.shift.clockIn, clockOut: mode.shift.clockOut },
+        });
         toast.success(`Saved ${mode.shift.name}'s shift`);
       } else {
         await addManual({
@@ -216,7 +257,7 @@ function ShiftForm({
               : "For when someone worked but couldn't tap. It shows as “Added by hand”."
             : noClockOut
               ? `Clocked in ${formatDateKey(startKey)} at ${formatTime(mode.shift.clockIn)} with no clock-out time yet. Enter the time they left. The original times are kept in the history.`
-              : `Recorded: ${formatDateKey(startKey)} ${formatTime(mode.shift.clockIn)} – ${formatTime(mode.shift.clockOut!)}. The original times are kept in the history.`}
+              : `Recorded: ${formatDateKey(startKey)} ${formatTime(mode.shift.clockIn)} – ${formatTime(mode.shift.clockOut!)}${berlinDateKey(mode.shift.clockOut!) !== startKey ? " next day" : ""}. The original times are kept in the history.`}
         </DialogDescription>
       </DialogHeader>
 
@@ -283,6 +324,8 @@ function ShiftForm({
             required
             onChange={(e) => {
               const next = e.target.value;
+              // A cleared date field sends "": nothing to move the clock-out by.
+              if (!next) return setInDate(next);
               // Keep the clock-out on the same day (or the next day for night shifts).
               if (outDate === inDate || outDate === addDays(inDate, 1)) {
                 setOutDate(outDate === inDate ? next : addDays(next, 1));
@@ -304,6 +347,14 @@ function ShiftForm({
             onChange={(e) => setInTime(e.target.value)}
           />
         </div>
+        {inRepeated && (
+          <RepeatedTimePick
+            name="in-which"
+            time={inTime}
+            value={inFirst}
+            onChange={setInFirst}
+          />
+        )}
       </fieldset>
 
       <fieldset className="grid grid-cols-2 gap-3" disabled={stillWorking}>
@@ -333,6 +384,14 @@ function ShiftForm({
             onChange={(e) => setOutTime(e.target.value)}
           />
         </div>
+        {outRepeated && (
+          <RepeatedTimePick
+            name="out-which"
+            time={outTime}
+            value={outFirst}
+            onChange={setOutFirst}
+          />
+        )}
       </fieldset>
 
       <label className="flex min-h-11 items-center gap-2 text-base">
@@ -377,6 +436,45 @@ function ShiftForm({
         </Button>
       </DialogFooter>
     </form>
+  );
+}
+
+/**
+ * The night the clocks go back (last Sunday of October), 02:00–02:59 happens twice. The
+ * admin picks which one; nothing is guessed, because a wrong guess changes the hours by 1h.
+ */
+function RepeatedTimePick({
+  name,
+  time,
+  value,
+  onChange,
+}: {
+  name: string;
+  time: string;
+  value: boolean | undefined;
+  onChange: (first: boolean) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label={`Which ${time}?`} className="col-span-2 grid gap-1">
+      <p className="text-sm">
+        {time} happens twice that night (the clocks go back). Which one?
+      </p>
+      {[
+        { first: true, label: `First ${time} (summer time, before the change)` },
+        { first: false, label: `Second ${time} (winter time, after the change)` },
+      ].map((o) => (
+        <label key={String(o.first)} className="flex min-h-11 items-center gap-2 text-base">
+          <input
+            type="radio"
+            name={name}
+            className="size-5 accent-foreground"
+            checked={value === o.first}
+            onChange={() => onChange(o.first)}
+          />
+          {o.label}
+        </label>
+      ))}
+    </div>
   );
 }
 

@@ -11,6 +11,7 @@ import {
 import { DAILY_LIMIT_MS } from "@/lib/worktime";
 
 export type ExportRow = {
+  employeeId: string; // groups totals by person (two staff can share a name)
   name: string;
   locationName?: string; // where the shift was tapped (or chosen, for manual shifts)
   date: string; // Berlin start date "YYYY-MM-DD" (rule 3)
@@ -24,7 +25,10 @@ export type ExportRow = {
   originalClockOut?: number;
   voided: boolean;
   dayTotalMs?: number; // the whole day of this person, for the 10-hour flag
+  dayRunning?: boolean; // a shift of that day is still running, so it can't be checked yet
   dayCheck?: { reason: string; byName: string };
+  // Every admin change, oldest first, as readable lines (see HoursCards `historyLines`).
+  historyLines?: string[];
 };
 
 export type ExportInput = {
@@ -58,10 +62,12 @@ function notes(r: ExportRow): string {
     parts.push("NO CLOCK-OUT TIME, not counted");
   if (!r.voided && (r.dayTotalMs ?? 0) > DAILY_LIMIT_MS)
     parts.push(
-      `OVER 10H (day ${formatDuration(r.dayTotalMs!)}) ${
-        r.dayCheck
-          ? `confirmed: ${r.dayCheck.reason} (${r.dayCheck.byName})`
-          : "not checked yet"
+      `OVER 10H (day ${formatDuration(r.dayTotalMs!)}${r.dayRunning ? " so far" : ""}) ${
+        r.dayRunning
+          ? "still clocked in"
+          : r.dayCheck
+            ? `confirmed: ${r.dayCheck.reason} (${r.dayCheck.byName})`
+            : "not checked yet"
       }`,
     );
   if (r.editReason) parts.push(`Reason: ${r.editReason}`);
@@ -70,11 +76,17 @@ function notes(r: ExportRow): string {
     r.originalClockIn !== undefined &&
     (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut)
   ) {
-    const was = `${formatTime(r.originalClockIn)}–${
+    const day =
+      berlinDateKey(r.originalClockIn) !== r.date
+        ? `${formatDateKey(berlinDateKey(r.originalClockIn))} `
+        : "";
+    const was = `${day}${formatTime(r.originalClockIn)}–${
       r.originalClockOut !== undefined ? formatTime(r.originalClockOut) : "no clock-out"
     }`;
     parts.push(`was ${was}`);
   }
+  if ((r.historyLines?.length ?? 0) > 1)
+    parts.push(`All changes: ${r.historyLines!.join("; ")}`);
   return parts.join(" · ");
 }
 
@@ -93,8 +105,9 @@ export function exportIssues<R extends ExportRow>(
   const live = rows.filter((r) => !r.voided);
   const days = new Map<string, { row: R; totalMs: number }>();
   for (const r of live) {
-    if ((r.dayTotalMs ?? 0) > DAILY_LIMIT_MS && !r.dayCheck)
-      days.set(`${r.name}|${r.date}`, { row: r, totalMs: r.dayTotalMs! });
+    // A day still running can't be checked yet (its shift is listed as "no clock-out").
+    if ((r.dayTotalMs ?? 0) > DAILY_LIMIT_MS && !r.dayCheck && !r.dayRunning)
+      days.set(`${r.employeeId}|${r.date}`, { row: r, totalMs: r.dayTotalMs! });
   }
   return {
     noClockOut: live.filter((r) => r.clockOut === undefined),
@@ -193,16 +206,25 @@ export async function buildHoursWorkbook(
   // ---- Totals ----
   // Everyone with a shift is listed, also someone whose only shift has no clock-out yet
   // (0 hours + a note), so nobody silently drops out of the file.
-  const totals = new Map<string, { ms: number; shifts: number; open: number }>();
+  // Grouped by person (not name), so two staff with the same name get separate rows.
+  const totals = new Map<
+    string,
+    { name: string; ms: number; shifts: number; open: number }
+  >();
   for (const r of input.rows) {
     if (r.voided) continue;
-    const t = totals.get(r.name) ?? { ms: 0, shifts: 0, open: 0 };
+    const t = totals.get(r.employeeId) ?? {
+      name: r.name,
+      ms: 0,
+      shifts: 0,
+      open: 0,
+    };
     if (r.clockOut === undefined) t.open += 1;
     else {
       t.ms += r.clockOut - r.clockIn;
       t.shifts += 1;
     }
-    totals.set(r.name, t);
+    totals.set(r.employeeId, t);
   }
   const sheet = wb.addWorksheet("Totals");
   sheet.addRow([`Totals · ${range} · ${who}`]).font = { bold: true };
@@ -222,12 +244,12 @@ export async function buildHoursWorkbook(
   };
   let allMs = 0;
   let allShifts = 0;
-  for (const [name, t] of [...totals.entries()].sort((a, b) =>
-    a[0].localeCompare(b[0]),
+  for (const t of [...totals.values()].sort((a, b) =>
+    a.name.localeCompare(b.name),
   )) {
     sheet
       .addRow([
-        name,
+        t.name,
         t.shifts,
         decimalHours(t.ms),
         formatDuration(t.ms),

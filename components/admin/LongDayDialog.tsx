@@ -24,6 +24,7 @@ import {
   formatTime,
   formatWeekday,
 } from "@/lib/time";
+import { useNow } from "@/lib/useNow";
 
 export type LongDay = {
   employeeId: Id<"employees">;
@@ -39,6 +40,8 @@ export type LongDay = {
 };
 
 const REASONS = ["Busy evening", "Private party", "Staff shortage", "Event"];
+/** Same "forgot to clock out" rule as everywhere else (rule 9). */
+const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 
 /**
  * The same check opened from the Hours page, where only the person and the date are known:
@@ -80,14 +83,26 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const now = useNow();
   const dayLabel = `${formatWeekday(berlinToUtc(day.date, "12:00") ?? 0)} ${formatDateKey(day.date)}`;
+  // A day still running can't be confirmed yet (the server refuses too): its total will grow.
+  const running =
+    now !== null &&
+    day.shifts.some(
+      (s) => s.clockOut === undefined && now - s.clockIn <= STALE_OPEN_MS,
+    );
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setSaving(true);
     setError(null);
     try {
-      await confirm({ employeeId: day.employeeId, date: day.date, reason });
+      await confirm({
+        employeeId: day.employeeId,
+        date: day.date,
+        reason,
+        seenTotalMs: day.totalMs, // refused if the day changed meanwhile
+      });
       toast.success(`Confirmed ${day.name}'s long day`);
       onDone();
     } catch (err) {
@@ -103,8 +118,9 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
           {day.name}: {formatDuration(day.totalMs)} on {dayLabel}
         </DialogTitle>
         <DialogDescription>
-          Over the 10-hour daily limit. Check the times below. If they are
-          right, write why it happened and confirm. Nothing is cut or changed.
+          {running
+            ? "Still clocked in, so this day isn't finished yet. Check it after they clock out."
+            : "Over the 10-hour daily limit. Check the times below. If they are right, write why it happened and confirm. Nothing is cut or changed."}
         </DialogDescription>
       </DialogHeader>
 
@@ -134,14 +150,18 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
           </li>
         ))}
         <li className="flex items-baseline justify-between gap-3 py-2">
-          <span className="font-bold">Total</span>
+          <span className="font-bold">
+            {running ? "Finished so far" : "Total"}
+          </span>
           <span className="font-bold tabular-nums">
             {formatDuration(day.totalMs)}
           </span>
         </li>
       </ul>
 
-      <ReasonField value={reason} onChange={setReason} suggestions={REASONS} />
+      {!running && (
+        <ReasonField value={reason} onChange={setReason} suggestions={REASONS} />
+      )}
       <p className="text-sm text-muted-foreground">
         A time is wrong (e.g. forgot to clock out)? Don&apos;t confirm:{" "}
         <Link
@@ -170,9 +190,15 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
         >
           Cancel
         </Button>
-        <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
-          {saving ? "Saving…" : "Times are right, confirm"}
-        </Button>
+        {!running && (
+          <Button
+            type="submit"
+            className="h-11 px-5 text-base"
+            disabled={saving}
+          >
+            {saving ? "Saving…" : "Times are right, confirm"}
+          </Button>
+        )}
       </DialogFooter>
     </form>
   );
