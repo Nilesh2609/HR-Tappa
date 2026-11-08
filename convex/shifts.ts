@@ -740,7 +740,8 @@ export const longDays = query({
     await requireAdmin(ctx);
     const now = args.now ?? Date.now(); // only picks the window and what's still running
     const today = berlinDateKey(now);
-    const { start, end } = utcWindowForDates(addDays(today, -30), today);
+    const firstDay = addDays(today, -30);
+    const { start, end } = utcWindowForDates(firstDay, today);
     const all = await ctx.db
       .query("shifts")
       .withIndex("by_clockIn", (q) =>
@@ -751,7 +752,11 @@ export const longDays = query({
     const byDay = new Map<string, Doc<"shifts">[]>();
     for (const s of all) {
       if (s.voided) continue;
-      const key = `${s.employeeId}|${berlinDateKey(s.clockIn)}`;
+      // The UTC window is generous; keep only days inside the 31 Berlin dates, or the oldest
+      // day would be counted from a partial set of its shifts (wrong total).
+      const day = berlinDateKey(s.clockIn);
+      if (day < firstDay || day > today) continue;
+      const key = `${s.employeeId}|${day}`;
       byDay.set(key, [...(byDay.get(key) ?? []), s]);
     }
     const rows = [];
