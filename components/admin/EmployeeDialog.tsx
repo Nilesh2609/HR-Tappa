@@ -151,15 +151,20 @@ function EmployeeForm({
     const jobId = job === NO_JOB ? undefined : (job as Id<"jobs">);
     try {
       if (editing) {
+        // Send only what changed here, so a status or note a manager set on the Schedule
+        // while this dialog was open isn't overwritten with the old value (omitted = keep).
+        const samePlaces =
+          locationIds.length === (employee.locationIds ?? []).length &&
+          locationIds.every((id, i) => employee.locationIds?.[i] === id);
         await update({
           id: employee._id,
           name,
           email,
           role,
-          locationIds,
-          status,
-          jobId,
-          note,
+          ...(samePlaces ? {} : { locationIds }),
+          ...(status === (employee.status ?? "working") ? {} : { status }),
+          ...(jobId === employee.jobId ? {} : { jobId: jobId ?? null }),
+          ...(note.trim() === (employee.note ?? "").trim() ? {} : { note }),
         });
         toast.success(`Saved ${name.trim()}`);
       } else {
@@ -215,7 +220,17 @@ function EmployeeForm({
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="off"
           required
+          disabled={editing && employee.isMe}
+          aria-describedby={
+            editing && employee.isMe ? "employee-email-hint" : undefined
+          }
         />
+        {editing && employee.isMe && (
+          <p id="employee-email-hint" className="text-sm text-muted-foreground">
+            To change your own email, ask another admin. A new email signs you
+            out of the app.
+          </p>
+        )}
         {emailChanged && (
           <p className="text-sm text-muted-foreground">
             They&apos;ll need to sign in again with the new email.

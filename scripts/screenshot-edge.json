@@ -1,0 +1,21 @@
+[
+  {"role": "worker", "path": "/tap?t={token:Hotel}", "name": "tap-long-same", "viewports": ["phone"], "seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 750}}, "steps": [{"wait": 1500}]},
+  {"role": "worker", "path": "/tap?t={token:Gasthaus}", "name": "tap-long-other", "viewports": ["phone"], "seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 750}}, "steps": [{"wait": 1500}]},
+  {"role": "worker", "path": "/tap?t={token:Hotel}", "name": "tap-lost-answer", "viewports": ["phone"], "reseed": true, "dropAnswers": 1, "steps": [{"waitFor": "button:has-text('Try again')"}]},
+  {"role": "worker", "path": "/tap?t={token:Hotel}", "name": "tap-already-saved", "viewports": ["phone"], "reseed": true, "dropAnswers": 1, "steps": [{"waitFor": "button:has-text('Try again')"}, {"click": "button:has-text('Try again')"}, {"wait": 3000}]},
+  {"role": "worker", "path": "/tap?t={token:Hotel}", "name": "tap-stale-answer", "viewports": ["phone"], "seed": {"workerOpenAt": {"place": "Gasthaus", "minutesAgo": 95}}, "steps": [{"waitFor": "button:has-text('Just clock out')"}, {"newTab": "/tap?t={token:Gasthaus}"}, {"click": "button:has-text('Just clock out')"}, {"wait": 3000}]},
+  {"role": "worker", "path": "/tap?t={token:Hotel}", "name": "tap-planned-break", "viewports": ["phone"], "seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 540}, "workerPlans": [{"startMin": -540, "endMin": -300}, {"startMin": -120, "endMin": 120}]}, "steps": [{"wait": 1500}]},
+
+  {"role": "admin", "path": "/admin/hours", "name": "hours-running-day", "viewports": ["laptop"], "seed": {"managerOpenMinutes": 640}, "steps": [{"click": "#employee-filter"}, {"click": "role=option[name='Stefan Maier']"}, {"wait": 2500}]},
+  {"role": "admin", "path": "/admin", "name": "dashboard-running-day", "viewports": ["laptop"], "seed": {"managerOpenMinutes": 640}},
+  {"role": "admin", "path": "/admin/hours", "name": "hours-history", "viewports": ["laptop"], "seed": {"history": true}, "steps": [{"click": "#employee-filter"}, {"click": "role=option[name='Stefan Maier']"}, {"wait": 2500}, {"click": "summary:has-text('All changes'):visible"}]},
+  {"role": "admin", "path": "/admin/hours?from=2026-10-24&to=2026-10-25", "name": "hours-october", "viewports": ["laptop", "phone"], "fullPage": false, "seed": {"octoberNight": true}, "steps": [{"click": "button[aria-label^='Edit Leon']:visible"}, {"waitFor": "role=dialog"}, {"fill": "#out-time", "value": "02:30"}, {"wait": 800}]},
+  {"role": "admin", "path": "/admin/hours?from=2026-10-24&to=2026-10-25", "name": "hours-stale-edit", "viewports": ["laptop"], "fullPage": false, "seed": {"octoberNight": true}, "steps": [{"click": "button[aria-label^='Edit Leon']:visible"}, {"waitFor": "role=dialog"}, {"fill": "#out-time", "value": "05:00"}, {"fill": "#edit-reason", "value": "Stayed to close up"}, {"mutate": "localSeed:nudge", "args": {"date": "2026-10-24", "time": "22:00", "minutes": 7}}, {"wait": 1500}, {"click": "button[type=submit]"}, {"wait": 2500}]},
+
+  {"role": "admin", "path": "/admin", "name": "dashboard-edge", "seed": {"nightNoShow": true, "cameAfterAll": true, "splitDay": true}},
+
+  {"role": "admin", "path": "/schedule", "name": "schedule-not-coming", "seed": {"notComing": true}, "steps": [{"click": "[role=group] button:has-text('Hotel')"}, {"wait": 2000}]},
+  {"role": "admin", "path": "/schedule", "name": "schedule-not-coming-month", "seed": {"notComing": true}, "steps": [{"click": "[role=group] button:has-text('Hotel')"}, {"click": "button:has-text('Month')"}, {"wait": 2500}]},
+
+  {"role": "admin", "path": "/admin/employees", "name": "staff-own-email", "fullPage": false, "steps": [{"click": "button[aria-label='Edit Katharina Berg']"}, {"waitFor": "role=dialog"}, {"wait": 600}]}
+]

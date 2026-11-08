@@ -16,8 +16,7 @@ import Link from "next/link";
 import {
   useCallback,
   useEffect,
-  useRef,
-  useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { api } from "@/convex/_generated/api";
@@ -31,11 +30,11 @@ import {
   formatTime,
   formatWeekday,
 } from "@/lib/time";
-import { DAILY_LIMIT_MS, dailyLimitNote } from "@/lib/worktime";
+import { DAILY_LIMIT_MS, dailyLimitNote, dayWords } from "@/lib/worktime";
 
 type TapArgs = FunctionArgs<typeof api.shifts.tap>;
 type TapResult = FunctionReturnType<typeof api.shifts.tap>;
-type Choice = Omit<TapArgs, "token">;
+type Choice = Omit<TapArgs, "token" | "tapId">;
 type State =
   | { kind: "working"; slow: boolean }
   | { kind: "offline" } // the phone said it had no internet, so nothing was sent
@@ -48,8 +47,46 @@ type State =
 const SLOW_MS = 4_000;
 /** After this long we stop waiting and say the tap may not have been saved. */
 const GIVE_UP_MS = 10_000;
+/** Coming back to /tap (Back from My hours) shows the last result for this long. */
+const RESTORE_MS = 10 * 60_000;
 
 class TapTimeout extends Error {}
+class NoSignIn extends Error {}
+
+/**
+ * One tap of the sticker, kept outside React so it survives the screen being unmounted and
+ * mounted again (Back from My hours, RoleGate reloading the sign-in). Only a fresh `?t=` in the
+ * address bar starts a new tap; the token then lives only here, in memory.
+ */
+type Session = {
+  token: string;
+  tapId: string; // sent with every try of this tap, so the server never records it twice
+  startedAt: number; // phone clock, only to decide whether to show the result again
+  state: State;
+  lastChoice: Choice; // answer to repeat on "Try again"
+};
+/** null = the address bar hasn't been read yet; "none" = no sticker token and no recent tap. */
+let store: Session | "none" | null = null;
+const listeners = new Set<() => void>();
+function setStore(next: Session | "none" | null) {
+  store = next;
+  listeners.forEach((l) => l());
+}
+function patchSession(tapId: string, patch: (s: Session) => Partial<Session>) {
+  if (store === null || store === "none" || store.tapId !== tapId) return;
+  setStore({ ...store, ...patch(store) });
+}
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+function newTapId() {
+  return typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
 
 /**
  * Sends the tap over a plain HTTPS request instead of the live (WebSocket) connection.
@@ -59,8 +96,8 @@ class TapTimeout extends Error {}
  * time it arrives (rule 1: server time only), so a worker who walked off would get the wrong
  * time without knowing. A plain request either gets through now or fails, and we stop it
  * after GIVE_UP_MS, so a tap can never be saved later in the background. If a stopped
- * request did reach the server after all, "Try again" lands on the 2-minute double-tap
- * question, which says what happened, so nothing is toggled twice.
+ * request did reach the server after all, "Try again" sends the same tapId and the server
+ * answers "Already saved" instead of toggling a second time.
  */
 function useSendTap() {
   const { getToken, sessionClaims } = useAuth();
@@ -80,7 +117,7 @@ function useSendTap() {
           sessionClaims?.aud === "convex"
             ? await getToken()
             : await getToken({ template: "convex" });
-        if (!jwt) throw new Error("No sign-in token");
+        if (!jwt) throw new NoSignIn();
         const client = new ConvexHttpClient(
           process.env.NEXT_PUBLIC_CONVEX_URL!,
           {
@@ -104,20 +141,29 @@ function useSendTap() {
 
 // Full-screen confirmation after tapping the NFC sticker. Used one-handed at the door:
 // huge time, 56px buttons at the bottom, and every status has an icon and words, not just a colour.
-export function TapScreen({ token }: { token: string | null }) {
+export function TapScreen() {
   const sendTap = useSendTap();
   // Already loaded by RoleGate, so this costs nothing. Shown so a wrong account is spotted.
   const person = useQuery(api.employees.me)?.name;
-  const [state, setState] = useState<State>({ kind: "working", slow: false });
-  const started = useRef(false);
-  const lastChoice = useRef<Choice>({});
+  const session = useSyncExternalStore(
+    subscribe,
+    () => store,
+    () => null,
+  );
 
   const run = useCallback(
     async (choice: Choice) => {
-      if (token === null) return;
-      // "Try again" never repeats a "Yes, do it anyway": if the first try did get through,
-      // the double-tap question shows up instead of toggling a second time.
-      lastChoice.current = { otherPlace: choice.otherPlace };
+      if (store === null || store === "none") return;
+      const { token, tapId } = store;
+      const setState = (state: State | ((s: State) => State)) =>
+        patchSession(tapId, (s) => ({
+          state: typeof state === "function" ? state(s.state) : state,
+        }));
+      // "Try again" repeats an answer ("Clock out of Hotel…") but never a "Yes, do it anyway".
+      // Repeating is safe: the same tapId is sent, so a try that did get through isn't redone.
+      patchSession(tapId, () => ({
+        lastChoice: { otherPlace: choice.otherPlace, long: choice.long },
+      }));
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         setState({ kind: "offline" });
         return;
@@ -129,30 +175,60 @@ export function TapScreen({ token }: { token: string | null }) {
         SLOW_MS,
       );
       try {
-        const result = await sendTap({ token, ...choice });
+        const result = await sendTap({ token, tapId, ...choice });
         setState({ kind: "done", result });
-        // Drop ?t= from the address bar, so reopening or refreshing this tab later can't
-        // clock the worker in or out again by accident.
-        window.history.replaceState(null, "", "/tap");
       } catch (err) {
         if (err instanceof ConvexError && typeof err.data === "string")
           setState({ kind: "error", message: err.data });
+        else if (err instanceof NoSignIn)
+          setState({
+            kind: "error",
+            message:
+              "Your sign-in has run out. Sign out, sign in again, then tap the sticker.",
+          });
         else setState({ kind: "no_answer" });
       } finally {
         clearTimeout(slowTimer);
       }
     },
-    [sendTap, token],
+    [sendTap],
   );
-  const retry = () => void run(lastChoice.current);
+  const retry = () => {
+    if (store !== null && store !== "none") void run(store.lastChoice);
+  };
+  const keep = (clockedIn: boolean) => {
+    if (store !== null && store !== "none")
+      patchSession(store.tapId, () => ({
+        state: { kind: "kept", clockedIn },
+      }));
+  };
 
   useEffect(() => {
-    if (started.current || token === null) return;
-    started.current = true; // React may run effects twice in dev; tap only once
-    void run({});
-  }, [run, token]);
+    const token = new URLSearchParams(window.location.search).get("t");
+    if (token) {
+      // Clear ?t= BEFORE sending: a reload, a restored tab or Back can then never send this
+      // tap again (a later reload shows "Tap the sticker"). The token stays in memory.
+      window.history.replaceState(null, "", "/tap");
+      setStore({
+        token,
+        tapId: newTapId(),
+        startedAt: Date.now(),
+        state: { kind: "working", slow: false },
+        lastChoice: {},
+      });
+      void run({});
+      return;
+    }
+    // Mounted again without a token (Back from My hours, sign-in reload): show the recent
+    // result, never send. An old one is dropped so a stale "Clocked in" can't mislead.
+    if (
+      store === null ||
+      (store !== "none" && Date.now() - store.startedAt > RESTORE_MS)
+    )
+      setStore("none");
+  }, [run]);
 
-  if (token === null) {
+  if (session === "none") {
     return (
       <Screen
         tone="neutral"
@@ -165,6 +241,9 @@ export function TapScreen({ token }: { token: string | null }) {
       </Screen>
     );
   }
+  if (session === null) return <TapWaiting />;
+
+  const state = session.state;
 
   if (state.kind === "working") return <TapWaiting slow={state.slow} />;
 
@@ -198,7 +277,7 @@ export function TapScreen({ token }: { token: string | null }) {
           again.
         </p>
         <p className="text-lg opacity-80">
-          If it did go through, we&apos;ll ask before changing anything.
+          If it did go through, Try again won&apos;t record it twice.
         </p>
       </Screen>
     );
@@ -210,6 +289,7 @@ export function TapScreen({ token }: { token: string | null }) {
         tone="neutral"
         icon={<CircleAlert aria-hidden className="size-7" />}
         title="That didn't work"
+        person={person}
         actions={<BigButton onClick={retry}>Try again</BigButton>}
       >
         <p className="text-xl">{state.message}</p>
@@ -279,7 +359,9 @@ export function TapScreen({ token }: { token: string | null }) {
         </Screen>
       );
     }
-    case "clocked_out":
+    case "clocked_out": {
+      // A night shift belongs to the day it started (rule 3): don't call that day "today".
+      const startDay = dayWords(r.clockIn, r.at);
       return (
         <Screen
           tone="out"
@@ -304,15 +386,101 @@ export function TapScreen({ token }: { token: string | null }) {
           {/* Over the daily limit: never cut, but flagged for the manager. */}
           {r.dayTotalMs > DAILY_LIMIT_MS ? (
             <Note label="Over 10 hours">
-              You worked {formatDuration(r.dayTotalMs)} today, over the 10-hour
-              limit. Your manager will check it.
+              You worked {formatDuration(r.dayTotalMs)} {startDay}, over the
+              10-hour limit. Your manager will check it.
             </Note>
           ) : (
             r.dayTotalMs > r.at - r.clockIn + 60_000 && (
-              <Note label="Today in total">{formatDuration(r.dayTotalMs)}</Note>
+              <Note
+                label={
+                  startDay === "today"
+                    ? "Today in total"
+                    : `In total ${startDay}`
+                }
+              >
+                {formatDuration(r.dayTotalMs)}
+              </Note>
             )
           )}
+          {/* Clocked in over a planned break? Maybe they forgot to clock out at the break. */}
+          {r.plannedBreak && (
+            <Note label="Planned break">
+              Your schedule had a break from {formatTime(r.plannedBreak.from)}{" "}
+              to {formatTime(r.plannedBreak.to)}. If you left during it, tell
+              your manager what time. To start your next shift, tap the sticker
+              again.
+            </Note>
+          )}
           <AllDone />
+        </Screen>
+      );
+    }
+    case "long_shift":
+      // Open 12–16h: a long event day or a forgotten clock-out. Clocking out is the usual case.
+      return (
+        <Screen
+          tone="neutral"
+          icon={<Clock aria-hidden className="size-7" />}
+          title="Clock out now?"
+          person={person}
+          hoursLink={false}
+          actions={
+            <>
+              <BigButton onClick={() => void run({ long: "clockOut" })}>
+                {r.samePlace
+                  ? "Yes, clock out"
+                  : `Yes, clock out of ${r.openPlaceName}`}
+              </BigButton>
+              <BigButton
+                variant="outline"
+                onClick={() => void run({ long: "newShift" })}
+              >
+                I forgot to clock out – start a new shift
+              </BigButton>
+            </>
+          }
+        >
+          <p className="text-xl">
+            You&apos;ve been clocked in
+            {!r.samePlace && ` at the ${r.openPlaceName}`} since{" "}
+            {formatTime(r.openSince)}
+            {berlinDateKey(r.openSince) !== berlinDateKey(r.at) &&
+              ` on ${dayAndDate(r.openSince)}`}{" "}
+            ({formatDuration(r.at - r.openSince)}).
+            {!r.samePlace && ` This sticker is the ${r.hereName}.`}
+          </p>
+          <p className="text-base opacity-80">
+            Nothing changes until you press a button. If you forgot to clock
+            out, start a new shift and tell your manager what time you left.
+          </p>
+        </Screen>
+      );
+    case "unchanged":
+      return (
+        <Screen
+          tone="neutral"
+          icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
+          title={
+            r.why === "already_saved" ? "Already saved" : "Nothing changed"
+          }
+          person={person}
+          recorded={r.why === "already_saved"}
+        >
+          <p className="text-xl">
+            {r.why === "already_saved"
+              ? "Your tap had already gone through, so nothing was recorded twice."
+              : "Your shift was already changed (for example by your manager), so nothing was recorded."}
+          </p>
+          <p className="text-xl">
+            {r.clockedInSince !== undefined
+              ? `You're clocked in${r.placeName ? ` at the ${r.placeName}` : ""} since ${formatTime(r.clockedInSince)}.`
+              : "You're clocked out."}
+          </p>
+          {r.why === "changed" && (
+            <p className="text-lg opacity-80">
+              Tap the sticker again if you want to clock in or out.
+            </p>
+          )}
         </Screen>
       );
     case "other_place":
@@ -367,11 +535,7 @@ export function TapScreen({ token }: { token: string | null }) {
           hoursLink={false}
           actions={
             <>
-              <BigButton
-                onClick={() =>
-                  setState({ kind: "kept", clockedIn: clockingOut })
-                }
-              >
+              <BigButton onClick={() => keep(clockingOut)}>
                 {clockingOut ? "No, stay clocked in" : "No, stay clocked out"}
               </BigButton>
               <BigButton

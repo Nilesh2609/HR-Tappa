@@ -24,7 +24,7 @@ few minutes; later runs are faster.
 | Config: `steps` | `[{"click": "button:has-text('Add person')"}, {"waitFor": "role=dialog"}]` | Small Playwright steps before the shot: `click`, `fill` + `value`, `check`, `waitFor`, `scrollTo`, `press`, `wait` (ms) |
 | Config: `fullPage`, `viewports`, `email` | `"fullPage": false` | Only the visible window (for dialogs); only some viewports; sign in with another email. Role `stranger` = signed in with an email that isn't on the staff list |
 | `--keep-running` | | Leave the app running afterwards (http://localhost:3123) to click around; Ctrl+C stops it |
-| `--port`, `--backend-port` | | Change ports (defaults 3123 and 3218/3219) |
+| `--port`, `--backend-port`, `--issuer-port` | | Change ports (defaults 3123, 3218/3219 and 3220) |
 
 The default list: `/admin`, `/admin/hours`, `/admin/employees`, `/admin/sticker`, `/schedule`,
 `/me` (admin); `/schedule`, `/me` (manager); `/me`, `/tap?t=…` (worker; the tap clocks Sabrina
@@ -45,12 +45,11 @@ npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.js
 1. Starts a **fresh, throwaway Convex backend** on `127.0.0.1:3218` (data in
    `~/.cache/hr-tappa-screenshots`, wiped every run). It never talks to the live or dev cloud
    databases: the Convex CLI is called with `--env-file` pointing only at this local backend.
-2. Makes a one-off signing key, copies `convex/` and `lib/` into `~/.cache/hr-tappa-screenshots/push/`,
-   writes a local-only `auth.config.ts` into that **copy** (trusting the key), and pushes the copy.
-   The tracked `convex/auth.config.ts` stays Clerk-only and is never touched (since 2026-11-08; before
-   that it read `LOCAL_AUTH_JWKS`, which broke the production deploy, see `7ae7086`). It also sets
-   `LOCAL_AUTH_JWKS` on the local backend, only as the "this is local" guard `localSeed:seed` checks,
-   then runs `localSeed:seed`.
+2. Starts a tiny **local sign-in issuer** on `127.0.0.1:3220` (stands in for Clerk: it serves
+   `/.well-known/openid-configuration` and `/jwks` with a one-off RSA key made for this run)
+   and sets the local backend's `CLERK_JWT_ISSUER_DOMAIN` to it. The unchanged
+   `convex/auth.config.ts` then trusts test tokens signed with that key (`aud: "convex"`).
+   Then it pushes the functions and runs `localSeed:seed`.
 3. Starts `next dev` with `NEXT_PUBLIC_LOCAL_AUTH=1`: `next.config.ts` then swaps Clerk for
    `scripts/local/clerk-shim.tsx` (signed in = a test token in the browser), builds into
    `.next-local/` and hides the dev badge. No Clerk keys are needed.
@@ -70,12 +69,15 @@ Times are relative to the moment you run it, so the dashboard always shows the s
   (open ~20h); Noha **over 10 hours** yesterday (needs check); Mandala **planned but not
   clocked in**; Angie **Sick** and planned; Sabrina planned later today.
 
-The seed refuses to run unless the backend is on localhost and `LOCAL_AUTH_JWKS` is set, so it
-can't touch real data.
+The seed refuses to run unless the backend is on localhost/127.0.0.1 **and** its
+`CLERK_JWT_ISSUER_DOMAIN` is a localhost/127.0.0.1 address (the script's issuer), so it can't
+touch real data.
 
 ## Why the live site is unaffected
 
 - `NEXT_PUBLIC_LOCAL_AUTH` is never set on Vercel, so `next.config.ts` is unchanged there.
-- `convex/auth.config.ts` in the repo trusts only Clerk; the local provider exists only in the
-  throwaway copy the harness pushes to its own local backend.
+- `convex/auth.config.ts` is not touched by the harness: it only reads `CLERK_JWT_ISSUER_DOMAIN`,
+  which the cloud deployments set to Clerk and only the throwaway local backend sets to the
+  script's issuer. Never put local-only env vars in that file: `convex deploy` refuses an auth
+  config that reads an unset variable (see `docs/wiki/agent-workflow.md`, Live build failure).
 - `localSeed:seed` is internal (browsers can't call it) and refuses outside a local backend.

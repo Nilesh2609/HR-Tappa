@@ -27,3 +27,8 @@
 - Review method (2026-11-08): before/after screenshots at 390 and 1440px, compared pair by pair; not checked on live.
 
 Related: [ux-audit-2026-11-07](ux-audit-2026-11-07.md), [agent-workflow](agent-workflow.md)
+
+## Harness: superseded on merge (2026-11-08)
+- 2026-11-08: When merging the design pass into live, the live branch already had its own harness fix (PR 45: a local
+  sign-in issuer that sets `CLERK_JWT_ISSUER_DOMAIN` on the throwaway backend). Kept that one; the staged-copy approach from
+  `96b8f2c` was dropped in the merge. `docs/screenshots.md` describes the kept approach.

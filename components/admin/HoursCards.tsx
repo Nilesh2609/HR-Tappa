@@ -13,10 +13,50 @@ import {
 } from "@/lib/time";
 import { DAILY_LIMIT_MS } from "@/lib/worktime";
 
-export type HoursRow = FunctionReturnType<typeof api.shifts.list>[number];
+type ListRow = FunctionReturnType<typeof api.shifts.list>["rows"][number];
+
+/** A row of the Hours list with its day total worked out on the page's clock. */
+export type HoursRow = ListRow & {
+  dayTotalMs: number; // all of that person's shifts that day, a running one up to now
+  dayRunning: boolean; // a shift of that day is still running (≤ 12h), so it can't be checked yet
+};
 
 /** Same "forgot to clock out" rule as the tap, My hours and the dashboard (rule 9). */
 export const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
+
+/**
+ * Adds the running part of each day on the page (the server query doesn't depend on the
+ * time, so it doesn't go stale on a quiet evening). A confirmation doesn't count while the
+ * day is still running: its total is still growing.
+ */
+export function withDayTotals(rows: ListRow[], now: number): HoursRow[] {
+  return rows.map((r) => {
+    const running =
+      r.dayOpenSince !== undefined && now - r.dayOpenSince <= STALE_OPEN_MS;
+    return {
+      ...r,
+      dayTotalMs: r.dayFinishedMs + (running ? Math.max(0, now - r.dayOpenSince!) : 0),
+      dayRunning: running,
+      dayCheck: running ? undefined : r.dayCheck,
+    };
+  });
+}
+
+const ACTION_WORD = { add: "Added", edit: "Edited", remove: "Removed" } as const;
+
+/** One line per admin change, oldest first: "Added 05.11.2026 by Maya: “Phone battery dead” (08:00–16:00)". */
+export function historyLines(r: Pick<ListRow, "history" | "date">): string[] {
+  return (r.history ?? []).map((h) => {
+    const times = `${formatTime(h.clockIn)}–${
+      h.clockOut === undefined
+        ? "no clock-out"
+        : `${formatTime(h.clockOut)}${berlinDateKey(h.clockOut) !== berlinDateKey(h.clockIn) ? " next day" : ""}`
+    }`;
+    const day =
+      berlinDateKey(h.clockIn) !== r.date ? `${formatDateKey(berlinDateKey(h.clockIn))} ` : "";
+    return `${ACTION_WORD[h.action]} ${formatDateKey(berlinDateKey(h.at))} by ${h.byName}: “${h.reason}” (${day}${times})`;
+  });
+}
 
 /** "03:20 next day" for a night shift (it ends the next Berlin day but belongs to its start date). */
 export function OutTime({ row: r }: { row: HoursRow }) {
@@ -72,12 +112,15 @@ export function ShiftNotes({
         <>
           <StateTag tone={r.dayCheck ? "info" : "action"}>Over 10h</StateTag>
           <span className="text-xs text-muted-foreground">
-            Day {formatDuration(r.dayTotalMs)} ·{" "}
-            {r.dayCheck
-              ? `confirmed: “${r.dayCheck.reason}” · ${r.dayCheck.byName}`
-              : "needs check"}
+            Day {formatDuration(r.dayTotalMs)}
+            {r.dayRunning ? " so far" : ""} ·{" "}
+            {r.dayRunning
+              ? "still clocked in, check it after they clock out"
+              : r.dayCheck
+                ? `confirmed: “${r.dayCheck.reason}” · ${r.dayCheck.byName}`
+                : "needs check"}
           </span>
-          {!r.dayCheck && onReviewDay && (
+          {!r.dayCheck && !r.dayRunning && onReviewDay && (
             <Button
               variant="outline"
               className="h-11 px-3 text-sm"
@@ -104,13 +147,29 @@ export function ShiftNotes({
           {wasChanged && (
             <>
               {" "}
-              · was {formatTime(r.originalClockIn!)}–
+              · was{" "}
+              {berlinDateKey(r.originalClockIn!) !== r.date &&
+                `${formatDateKey(berlinDateKey(r.originalClockIn!))} `}
+              {formatTime(r.originalClockIn!)}–
               {r.originalClockOut !== undefined
                 ? formatTime(r.originalClockOut)
                 : "no clock-out"}
             </>
           )}
         </span>
+      )}
+      {/* Every change, oldest first (the line above shows only the latest one). */}
+      {(r.history?.length ?? 0) > 1 && (
+        <details className="w-full text-xs text-muted-foreground">
+          <summary className="flex min-h-11 cursor-pointer items-center">
+            All changes ({r.history!.length})
+          </summary>
+          <ol className="grid gap-1 pb-1">
+            {historyLines(r).map((line, i) => (
+              <li key={i}>{line}</li>
+            ))}
+          </ol>
+        </details>
       )}
     </div>
   );

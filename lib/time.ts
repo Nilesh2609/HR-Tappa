@@ -169,19 +169,70 @@ export function isTimeString(time: string): boolean {
 }
 
 /**
- * UTC milliseconds for a Berlin date + "HH:mm" (used for manual entries typed by a manager).
- * Intl tells us how far Berlin's clock is from the guess, and we correct until they match,
- * so summer/winter time is handled without hard-coded offsets. Returns null for a time that
- * doesn't exist in Berlin (the hour skipped when clocks go forward in March).
+ * Every UTC moment that reads as this Berlin date + "HH:mm", earliest first:
+ * none (the hour skipped when clocks go forward in March, or invalid input), one (normal),
+ * or two (the hour repeated when clocks go back in October: first summer time, then winter
+ * time). Berlin's offset a day before and a day after comes from Intl, so there are no
+ * hard-coded offsets; each candidate is checked against Intl again.
  */
-export function berlinToUtc(date: string, time: string): number | null {
-  if (!isDateKey(date) || !isTimeString(time)) return null;
+export function berlinToUtcOptions(date: string, time: string): number[] {
+  if (!isDateKey(date) || !isTimeString(time)) return [];
   const [y, m, d] = date.split("-").map(Number);
   const [hh, mm] = time.split(":").map(Number);
   const target = Date.UTC(y, m - 1, d, hh, mm);
-  let guess = target;
-  for (let i = 0; i < 3; i++) guess += target - berlinWallAsUtc(guess);
-  return berlinDateKey(guess) === date && formatTime(guess) === time
-    ? guess
-    : null;
+  const offsets = [target - 86_400_000, target + 86_400_000].map(
+    (t) => berlinWallAsUtc(t) - t,
+  );
+  const found = new Set(
+    offsets.map((o) => target - o).filter((c) => berlinWallAsUtc(c) === target),
+  );
+  return [...found].sort((a, b) => a - b);
+}
+
+/**
+ * UTC milliseconds for a Berlin date + "HH:mm" (used for times typed by a manager).
+ * Returns null for a time that doesn't exist in Berlin (the hour skipped in March). For the
+ * repeated hour in October it returns the second one (winter time) unless `first` is true;
+ * the Hours dialog asks which one (see `berlinWallToUtc`).
+ */
+export function berlinToUtc(
+  date: string,
+  time: string,
+  first = false,
+): number | null {
+  const options = berlinToUtcOptions(date, time);
+  if (options.length === 0) return null;
+  return first ? options[0] : options[options.length - 1];
+}
+
+/** Does this Berlin date + time happen twice (the night the clocks go back)? */
+export function isRepeatedBerlinTime(date: string, time: string): boolean {
+  return berlinToUtcOptions(date, time).length === 2;
+}
+
+/**
+ * A typed Berlin date + "HH:mm" as UTC ms, for editing a stored time:
+ * - `keep`: the stored time. If the typed date + minute is what `keep` shows, `keep` is
+ *   returned unchanged, so an untouched field keeps its seconds and its summer/winter
+ *   time (an edit never moves a time the admin didn't change).
+ * - `first`: for the repeated October hour, true = first (summer time), false = second
+ *   (winter time), undefined = not chosen → "repeated".
+ * Returns null for a time that doesn't exist (March) or isn't valid.
+ */
+export function berlinWallToUtc(
+  date: string,
+  time: string,
+  opts: { keep?: number; first?: boolean } = {},
+): number | null | "repeated" {
+  if (
+    opts.keep !== undefined &&
+    berlinDateKey(opts.keep) === date &&
+    formatTime(opts.keep) === time
+  )
+    return opts.keep;
+  const options = berlinToUtcOptions(date, time);
+  if (options.length === 0) return null;
+  if (options.length === 1) return options[0];
+  if (opts.first === undefined) return "repeated";
+  return opts.first ? options[0] : options[1];
 }
