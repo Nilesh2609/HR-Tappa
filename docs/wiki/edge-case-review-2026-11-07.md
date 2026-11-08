@@ -22,3 +22,10 @@ Related: [ux-audit-2026-11-07](ux-audit-2026-11-07.md), [agent-workflow](agent-w
 - Open shift 12–16h old + tap → ask the worker ("Clock out now?" / "I forgot – start a new shift"); over 16h → new shift as before.
 - Remove `setup:resetForPilot` now.
 - Add dev-only test tools `vitest` + `convex-test` for regression tests of the core rules (first new dependencies since exceljs).
+
+## Outcome (2026-11-08)
+- 2026-11-08: All High + Medium fixes, two display fixes and 159 tests went live via `Nilesh2609/HR-Tappa#45`
+  (merge `8638bed`); Vercel production deploy READY. Before merging, the Convex push was verified on a local backend
+  (test files with two dots in the name aren't bundled), per the 2026-11-07 build-failure lesson.
+- Skipped Lows (later): `rota.checkJob` accepts archived jobs; `myCalendar` "Next shift" staleness; dayCheck history;
+  stale check on Remove; deactivated person's plans in later weeks.
