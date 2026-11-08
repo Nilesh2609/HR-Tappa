@@ -1,12 +1,13 @@
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import type { Id } from "./_generated/dataModel";
+import type { Doc, Id } from "./_generated/dataModel";
 import { addDays, berlinDateKey, berlinToUtc } from "../lib/time";
 
 // Sample data for LOCAL SCREENSHOTS ONLY (scripts/screenshots.mjs, docs/screenshots.md).
 // It wipes every table and refills it, so it refuses to run anywhere but a throwaway local
-// backend: the deployment must be on this machine (127.0.0.1 / localhost) AND have
-// LOCAL_AUTH_JWKS set (which only the screenshot script sets). Internal: browsers can't call it.
+// backend: the deployment must be on this machine (127.0.0.1 / localhost) AND trust only a
+// sign-in issuer on this machine (the screenshot script's own; on the cloud deployments
+// CLERK_JWT_ISSUER_DOMAIN is Clerk's https address). Internal: browsers can't call it.
 //
 // Times are relative to "now", so the dashboard always shows the same situations:
 // people in now, a forgotten clock-out, an over-10h day, someone planned but not clocked in,
@@ -52,16 +53,107 @@ const JOBS: { name: string; place: Place }[] = [
 
 // Emails are made up (@example.com); sign-in in local mode uses `local:<email>` as the id.
 const PEOPLE: Person[] = [
-  { key: "admin", name: "Katharina Berg", role: "admin", places: ["Gasthaus", "Hotel"], job: "Office", start: "09:00", end: "17:00", daysOff: [5, 6] },
-  { key: "manager", name: "Stefan Maier", role: "manager", places: ["Gasthaus"], job: "Head Chef", start: "10:00", end: "18:30", daysOff: [0, 1] },
-  { key: "leon", name: "Leon Fischer", role: "worker", places: ["Gasthaus"], job: "Chef", start: "11:00", end: "19:30", daysOff: [1, 2] },
-  { key: "noha", name: "Noha Haddad", role: "worker", places: ["Gasthaus"], job: "Support Chef", start: "08:00", end: "16:00", daysOff: [2, 3] },
-  { key: "mandala", name: "Mandala Rai", role: "worker", places: ["Gasthaus", "Hotel"], job: "Dish Washing", start: "16:00", end: "23:00", daysOff: [3, 4] },
-  { key: "dev", name: "Dev Patel", role: "worker", places: ["Gasthaus"], job: "Dish Washing", start: "17:00", end: "23:30", daysOff: [0, 4] },
-  { key: "quina", name: "Quina Santos", role: "worker", places: ["Gasthaus"], job: "Service", start: "16:00", end: "23:15", daysOff: [1, 5] },
-  { key: "renn", name: "Renn Weber", role: "worker", places: ["Hotel"], job: "Breakfast service", start: "06:30", end: "14:30", daysOff: [2, 6] },
-  { key: "sabrina", name: "Sabrina Wolf", role: "worker", places: ["Hotel"], job: "Reception", start: "14:00", end: "22:00", daysOff: [3, 6] },
-  { key: "angie", name: "Angie Braun", role: "worker", places: ["Hotel"], job: "Housekeeping", status: "sick", start: "08:00", end: "15:00", daysOff: [0, 6] },
+  {
+    key: "admin",
+    name: "Katharina Berg",
+    role: "admin",
+    places: ["Gasthaus", "Hotel"],
+    job: "Office",
+    start: "09:00",
+    end: "17:00",
+    daysOff: [5, 6],
+  },
+  {
+    key: "manager",
+    name: "Stefan Maier",
+    role: "manager",
+    places: ["Gasthaus"],
+    job: "Head Chef",
+    start: "10:00",
+    end: "18:30",
+    daysOff: [0, 1],
+  },
+  {
+    key: "leon",
+    name: "Leon Fischer",
+    role: "worker",
+    places: ["Gasthaus"],
+    job: "Chef",
+    start: "11:00",
+    end: "19:30",
+    daysOff: [1, 2],
+  },
+  {
+    key: "noha",
+    name: "Noha Haddad",
+    role: "worker",
+    places: ["Gasthaus"],
+    job: "Support Chef",
+    start: "08:00",
+    end: "16:00",
+    daysOff: [2, 3],
+  },
+  {
+    key: "mandala",
+    name: "Mandala Rai",
+    role: "worker",
+    places: ["Gasthaus", "Hotel"],
+    job: "Dish Washing",
+    start: "16:00",
+    end: "23:00",
+    daysOff: [3, 4],
+  },
+  {
+    key: "dev",
+    name: "Dev Patel",
+    role: "worker",
+    places: ["Gasthaus"],
+    job: "Dish Washing",
+    start: "17:00",
+    end: "23:30",
+    daysOff: [0, 4],
+  },
+  {
+    key: "quina",
+    name: "Quina Santos",
+    role: "worker",
+    places: ["Gasthaus"],
+    job: "Service",
+    start: "16:00",
+    end: "23:15",
+    daysOff: [1, 5],
+  },
+  {
+    key: "renn",
+    name: "Renn Weber",
+    role: "worker",
+    places: ["Hotel"],
+    job: "Breakfast service",
+    start: "06:30",
+    end: "14:30",
+    daysOff: [2, 6],
+  },
+  {
+    key: "sabrina",
+    name: "Sabrina Wolf",
+    role: "worker",
+    places: ["Hotel"],
+    job: "Reception",
+    start: "14:00",
+    end: "22:00",
+    daysOff: [3, 6],
+  },
+  {
+    key: "angie",
+    name: "Angie Braun",
+    role: "worker",
+    places: ["Hotel"],
+    job: "Housekeeping",
+    status: "sick",
+    start: "08:00",
+    end: "15:00",
+    daysOff: [0, 6],
+  },
 ];
 
 function emailOf(p: Person) {
@@ -96,6 +188,41 @@ function roundToQuarter(ms: number) {
   return Math.floor(ms / (15 * MINUTE)) * 15 * MINUTE;
 }
 
+function assertLocal() {
+  const local = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/;
+  const backendIsLocal = local.test(process.env.CONVEX_CLOUD_URL ?? "");
+  const issuerIsLocal = local.test(process.env.CLERK_JWT_ISSUER_DOMAIN ?? "");
+  if (!backendIsLocal || !issuerIsLocal) {
+    throw new Error(
+      "localSeed only runs on a local screenshot backend (scripts/screenshots.mjs).",
+    );
+  }
+}
+
+/**
+ * Changes a shift behind the page's back (as if the person tapped or another admin saved),
+ * for the "changed while you were editing" screenshot: the shift that started at this
+ * Berlin date + time gets a clock-out `minutes` later. Local screenshot backend only.
+ */
+export const nudge = internalMutation({
+  args: { date: v.string(), time: v.string(), minutes: v.number() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    assertLocal();
+    const clockIn = at(args.date, args.time);
+    const shift = await ctx.db
+      .query("shifts")
+      .withIndex("by_clockIn", (q) => q.eq("clockIn", clockIn))
+      .first();
+    if (!shift || shift.clockOut === undefined)
+      throw new Error("No such closed shift");
+    await ctx.db.patch(shift._id, {
+      clockOut: shift.clockOut + args.minutes * MINUTE,
+    });
+    return null;
+  },
+});
+
 export const seed = internalMutation({
   args: {
     // Optional extra state for one screenshot: the signed-in worker (Sabrina) already has an
@@ -106,19 +233,34 @@ export const seed = internalMutation({
         minutesAgo: v.number(),
       }),
     ),
+    // Replace the worker's plans today with these (minutes from now; negative = in the past),
+    // e.g. a split day with a break, for the "planned break" note when clocking out.
+    workerPlans: v.optional(
+      v.array(v.object({ startMin: v.number(), endMin: v.number() })),
+    ),
+    // Stefan (manager) has been in this many minutes instead of 9h 40m (e.g. 640 = over 10h).
+    managerOpenMinutes: v.optional(v.number()),
+    // Edge cases for the dashboard and Schedule (edge-case review 2026-11-08):
+    nightNoShow: v.optional(v.boolean()), // Noha planned yesterday 23:00–07:00 at the Hotel, no tap
+    cameAfterAll: v.optional(v.boolean()), // Mandala marked "Not coming" but tapped in anyway
+    notComing: v.optional(v.boolean()), // Angie's plans today and in 2 days marked "Not coming: Sick"
+    splitDay: v.optional(v.boolean()), // Renn has two plans today (Hotel morning, Gasthaus evening)
+    // Leon worked 24.10.2026 22:00 – 25.10.2026 04:00 (the night the clocks go back).
+    octoberNight: v.optional(v.boolean()),
+    // The "Phone battery dead" manual shift gets a change history (added, then edited).
+    // Only for code that has `shifts.history` (2026-11-08 and later).
+    history: v.optional(v.boolean()),
   },
   returns: v.object({
     tokens: v.object({ Gasthaus: v.string(), Hotel: v.string() }),
-    emails: v.object({ admin: v.string(), manager: v.string(), worker: v.string() }),
+    emails: v.object({
+      admin: v.string(),
+      manager: v.string(),
+      worker: v.string(),
+    }),
   }),
   handler: async (ctx, args) => {
-    const url = process.env.CONVEX_CLOUD_URL ?? "";
-    const isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(url);
-    if (!isLocal || !process.env.LOCAL_AUTH_JWKS) {
-      throw new Error(
-        "localSeed only runs on a local screenshot backend (scripts/screenshots.mjs).",
-      );
-    }
+    assertLocal();
 
     // Wipe everything (throwaway local database).
     for (const table of [
@@ -195,7 +337,8 @@ export const seed = internalMutation({
       for (const p of PEOPLE) {
         if (p.daysOff.includes(weekdayOf(date))) continue;
         if (date === today) continue; // today's plans are below
-        if (date === yesterday && (p.key === "dev" || p.key === "noha")) continue;
+        if (date === yesterday && (p.key === "dev" || p.key === "noha"))
+          continue;
         const start = at(date, p.start);
         const end = at(date, p.end);
         const employeeId = ids.get(p.key)!;
@@ -210,7 +353,10 @@ export const seed = internalMutation({
           updatedAt: now,
         });
         if (skipWorked.has(`${p.key}|${date}`)) continue;
-        if (date < today && !(p.status === "sick" && date >= addDays(today, -2))) {
+        if (
+          date < today &&
+          !(p.status === "sick" && date >= addDays(today, -2))
+        ) {
           await ctx.db.insert("shifts", {
             employeeId,
             locationId,
@@ -222,9 +368,23 @@ export const seed = internalMutation({
       }
     }
 
-    const plan = async (key: string, place: Place, start: number, end: number) => {
+    // Hand-made rows below. Run after midnight, some of them start yesterday and would overlap
+    // that person's regular shift from the loop above; the loop's row is dropped at the end.
+    const handMade: {
+      table: "shifts" | "plannedShifts";
+      key: string;
+      from: number;
+      to: number;
+    }[] = [];
+    const plan = async (
+      key: string,
+      place: Place,
+      start: number,
+      end: number,
+    ) => {
       const p = PEOPLE.find((x) => x.key === key)!;
-      await ctx.db.insert("plannedShifts", {
+      handMade.push({ table: "plannedShifts", key, from: start, to: end });
+      return await ctx.db.insert("plannedShifts", {
         employeeId: ids.get(key)!,
         locationId: placeIds[place],
         start,
@@ -239,14 +399,21 @@ export const seed = internalMutation({
       place: Place,
       clockIn: number,
       clockOut?: number,
-    ) =>
-      await ctx.db.insert("shifts", {
+    ) => {
+      handMade.push({
+        table: "shifts",
+        key,
+        from: clockIn,
+        to: clockOut ?? now,
+      });
+      return await ctx.db.insert("shifts", {
         employeeId: ids.get(key)!,
         locationId: placeIds[place],
         clockIn,
         clockOut,
         source: "nfc",
       });
+    };
 
     // In now: Leon and Quina at the Gasthaus, Renn at the Hotel (planned and tapped in).
     for (const [key, place, hoursAgo, length] of [
@@ -261,8 +428,13 @@ export const seed = internalMutation({
 
     // Heads-up: Stefan has been in at the Gasthaus for 9h 40m (live warning from 9h 30m).
     {
-      const start = now - (9 * 60 + 40) * MINUTE;
-      await plan("manager", "Gasthaus", roundToQuarter(start), roundToQuarter(start) + 10 * HOUR);
+      const start = now - (args.managerOpenMinutes ?? 9 * 60 + 40) * MINUTE;
+      await plan(
+        "manager",
+        "Gasthaus",
+        roundToQuarter(start),
+        roundToQuarter(start) + 10 * HOUR,
+      );
       await work("manager", "Gasthaus", start);
     }
 
@@ -274,19 +446,69 @@ export const seed = internalMutation({
     }
 
     // Over 10 hours yesterday: Noha worked 07:55–19:10 (11h 15m), not confirmed yet.
-    await plan("noha", "Gasthaus", at(yesterday, "08:00"), at(yesterday, "16:00"));
-    await work("noha", "Gasthaus", at(yesterday, "07:55"), at(yesterday, "19:10"));
+    await plan(
+      "noha",
+      "Gasthaus",
+      at(yesterday, "08:00"),
+      at(yesterday, "16:00"),
+    );
+    await work(
+      "noha",
+      "Gasthaus",
+      at(yesterday, "07:55"),
+      at(yesterday, "19:10"),
+    );
 
     // Planned but not clocked in: Mandala's Hotel shift started 40 minutes ago, no tap.
+    const absence = (reason: string) => ({
+      reason,
+      markedBy: adminId,
+      markedAt: now - 30 * MINUTE,
+    });
     {
       const start = roundToQuarter(now - 40 * MINUTE);
-      await plan("mandala", "Hotel", start, start + 6 * HOUR);
+      const planId = await plan("mandala", "Hotel", start, start + 6 * HOUR);
+      if (args.cameAfterAll) {
+        // Marked "Not coming", then she turned up and tapped in after all.
+        await ctx.db.patch(planId, { absence: absence("Sick") });
+        await work("mandala", "Hotel", start + 25 * MINUTE);
+      }
     }
 
     // Sick: Angie is marked Sick and was planned today (shows as "Marked Sick").
     {
       const start = roundToQuarter(now - 1 * HOUR);
-      await plan("angie", "Hotel", start, start + 7 * HOUR);
+      const planId = await plan("angie", "Hotel", start, start + 7 * HOUR);
+      if (args.notComing) {
+        await ctx.db.patch(planId, { absence: absence("Sick") });
+        const later = await ctx.db
+          .query("plannedShifts")
+          .withIndex("by_employee_start", (q) =>
+            q.eq("employeeId", ids.get("angie")!).gt("start", now + 24 * HOUR),
+          )
+          .first();
+        if (later) await ctx.db.patch(later._id, { absence: absence("Sick") });
+      }
+    }
+
+    // A night shift planned yesterday that nobody tapped in for (still running after midnight).
+    if (args.nightNoShow) {
+      await plan("noha", "Hotel", at(yesterday, "23:00"), at(today, "07:00"));
+    }
+
+    // Split day today: Renn at the Hotel in the morning and the Gasthaus in the evening.
+    if (args.splitDay) {
+      await plan("renn", "Hotel", at(today, "06:30"), at(today, "10:30"));
+      await plan("renn", "Gasthaus", at(today, "17:00"), at(today, "21:00"));
+    }
+
+    if (args.octoberNight) {
+      await work(
+        "leon",
+        "Gasthaus",
+        at("2026-10-24", "22:00"),
+        at("2026-10-25", "04:00"),
+      );
     }
 
     // Later today: Sabrina at reception (or, for one screenshot, already clocked in).
@@ -297,13 +519,27 @@ export const seed = internalMutation({
         now - args.workerOpenAt.minutesAgo * MINUTE,
       );
     }
-    {
+    if (args.workerPlans) {
+      for (const p of args.workerPlans) {
+        await plan(
+          "sabrina",
+          "Hotel",
+          now + p.startMin * MINUTE,
+          now + p.endMin * MINUTE,
+        );
+      }
+    } else {
       const start = roundToQuarter(now + 2 * HOUR);
       await plan("sabrina", "Hotel", start, start + 8 * HOUR);
     }
 
     // An edited and a manual shift from earlier this week or last week, for the audit notes.
-    const edited = await work("sabrina", "Hotel", at(someDay, "14:02"), at(someDay, "22:10"));
+    const edited = await work(
+      "sabrina",
+      "Hotel",
+      at(someDay, "14:02"),
+      at(someDay, "22:10"),
+    );
     await ctx.db.patch(edited, {
       originalClockIn: at(someDay, "14:02"),
       originalClockOut: at(someDay, "23:58"),
@@ -311,7 +547,7 @@ export const seed = internalMutation({
       editedAt: now - 2 * 24 * HOUR,
       editReason: "Forgot to clock out",
     });
-    await ctx.db.insert("shifts", {
+    const manual = await ctx.db.insert("shifts", {
       employeeId: ids.get("manager")!,
       locationId: placeIds.Gasthaus,
       clockIn: at(manualDay, "10:00"),
@@ -321,11 +557,90 @@ export const seed = internalMutation({
       editedAt: now - 3 * 24 * HOUR,
       editReason: "Phone battery dead",
     });
+    if (args.history) {
+      // Added by hand, later corrected: two entries, so "All changes (2)" shows.
+      await ctx.db.patch(manual, {
+        originalClockIn: at(manualDay, "10:00"),
+        originalClockOut: at(manualDay, "18:00"),
+        editedAt: now - 2 * 24 * HOUR,
+        editReason: "Stayed for the delivery",
+        history: [
+          {
+            action: "add",
+            by: adminId,
+            at: now - 3 * 24 * HOUR,
+            reason: "Phone battery dead",
+            clockIn: at(manualDay, "10:00"),
+            clockOut: at(manualDay, "18:00"),
+          },
+          {
+            action: "edit",
+            by: adminId,
+            at: now - 2 * 24 * HOUR,
+            reason: "Stayed for the delivery",
+            clockIn: at(manualDay, "10:00"),
+            clockOut: at(manualDay, "18:30"),
+          },
+        ],
+      } as Partial<Doc<"shifts">>); // `history` exists from 2026-11-08 on
+    }
+
+    // Drop loop rows that overlap a hand-made row of the same person (see `handMade`).
+    for (const h of handMade) {
+      const employeeId = ids.get(h.key)!;
+      if (h.table === "shifts") {
+        const rows = await ctx.db
+          .query("shifts")
+          .withIndex("by_employee_clockIn", (q) =>
+            q
+              .eq("employeeId", employeeId)
+              .gte("clockIn", h.from - 20 * HOUR)
+              .lt("clockIn", h.to),
+          )
+          .collect();
+        for (const r of rows) {
+          const isHandMade = handMade.some(
+            (o) =>
+              o.table === "shifts" && o.key === h.key && o.from === r.clockIn,
+          );
+          if (isHandMade) continue;
+          if (
+            (r.clockOut ?? now) > h.from &&
+            r.source === "nfc" &&
+            r.editedBy === undefined
+          )
+            await ctx.db.delete(r._id);
+        }
+      } else {
+        const rows = await ctx.db
+          .query("plannedShifts")
+          .withIndex("by_employee_start", (q) =>
+            q
+              .eq("employeeId", employeeId)
+              .gte("start", h.from - 20 * HOUR)
+              .lt("start", h.to),
+          )
+          .collect();
+        for (const r of rows) {
+          const isHandMade = handMade.some(
+            (o) =>
+              o.table === "plannedShifts" &&
+              o.key === h.key &&
+              o.from === r.start,
+          );
+          if (!isHandMade && r.end > h.from) await ctx.db.delete(r._id);
+        }
+      }
+    }
 
     const byKey = (k: string) => emailOf(PEOPLE.find((p) => p.key === k)!);
     return {
       tokens: { ...LOCAL_TOKENS },
-      emails: { admin: byKey("admin"), manager: byKey("manager"), worker: byKey("sabrina") },
+      emails: {
+        admin: byKey("admin"),
+        manager: byKey("manager"),
+        worker: byKey("sabrina"),
+      },
     };
   },
 });

@@ -75,6 +75,7 @@ export type PlanDialogMode =
         start: number;
         end: number;
         jobId?: Id<"jobs">;
+        absenceReason?: string; // marked "Not coming" on the dashboard
       };
     };
 
@@ -361,6 +362,15 @@ function PlanForm({
         </p>
       </div>
 
+      {plan?.absenceReason && (
+        <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
+          <span className="label-mono text-xs font-bold text-brand">
+            Not coming
+          </span>{" "}
+          {plan.absenceReason}. Pick someone else to cover it; handing it over
+          or moving it to another day clears &ldquo;Not coming&rdquo;.
+        </p>
+      )}
       {chosenPerson?.active === false ? (
         <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
           <span className="label-mono text-xs font-bold text-brand">

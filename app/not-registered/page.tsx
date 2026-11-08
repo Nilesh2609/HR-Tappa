@@ -18,9 +18,13 @@ export default async function NotRegisteredPage({
   const user = await currentUser();
   const email = user?.primaryEmailAddress?.emailAddress;
 
-  // Only our own pages ("/tap?t=…"), never another site ("//evil.example").
+  // Only our own pages ("/tap?t=…"), never another site: browsers read "//evil.example" and
+  // "/\evil.example" as another host, and drop tabs/newlines first ("/\t/evil…" → "//evil…"),
+  // so: one "/" then a character that isn't "/" or "\", and no "\", spaces or control characters.
   const back =
-    typeof next === "string" && next.startsWith("/") && !next.startsWith("//")
+    typeof next === "string" &&
+    /^\/[^/\\]/.test(next) &&
+    !/[\\\u0000- \u007f]/.test(next)
       ? next
       : null;
   const signInAgain = back

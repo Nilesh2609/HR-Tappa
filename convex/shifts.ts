@@ -2,7 +2,7 @@ import { ConvexError, v } from "convex/values";
 import {
   addDays,
   berlinDateKey,
-  berlinToUtc,
+  berlinWallToUtc,
   daysBetween,
   formatDate,
   formatTime,
@@ -52,6 +52,47 @@ async function shiftsOnDay(
 const DOUBLE_TAP_WINDOW = 2 * MINUTE;
 /** An open shift older than this is treated as a forgotten clock-out (rule 9). */
 const STALE_OPEN_SHIFT = 12 * HOUR;
+/**
+ * Up to this age a tap on a 12h+ shift asks "Clock out now?" (long event day vs. forgot);
+ * older ones are certainly forgotten. Same 16h as the longest shift allowed (rule 10).
+ */
+const LONG_OPEN_SHIFT = 16 * HOUR;
+/** A gap this long between two planned shifts counts as a planned break. */
+const PLANNED_BREAK = HOUR;
+
+/**
+ * A planned break (gap between two of the person's planned shifts) that lies inside
+ * [from, to]. Used on clock-out: someone who forgot to clock out over a split-day break
+ * gets a note to tell their manager. Plans marked "Not coming" don't count.
+ */
+async function plannedBreakDuring(
+  ctx: QueryCtx,
+  employeeId: Id<"employees">,
+  from: number,
+  to: number,
+): Promise<{ from: number; to: number } | undefined> {
+  const plans = await ctx.db
+    .query("plannedShifts")
+    .withIndex("by_employee_start", (q) =>
+      q
+        .eq("employeeId", employeeId)
+        .gte("start", from - LONG_OPEN_SHIFT)
+        .lte("start", to),
+    )
+    .collect();
+  let endSoFar: number | undefined;
+  for (const p of plans) {
+    if (p.absence !== undefined || p.end <= from) continue;
+    if (
+      endSoFar !== undefined &&
+      endSoFar > from &&
+      p.start - endSoFar >= PLANNED_BREAK
+    )
+      return { from: endSoFar, to: p.start };
+    endSoFar = Math.max(endSoFar ?? p.end, p.end);
+  }
+  return undefined;
+}
 
 /**
  * Called by /tap when a worker taps the NFC sticker. Toggles their shift using server time.
@@ -60,17 +101,25 @@ const STALE_OPEN_SHIFT = 12 * HOUR;
  * - Clocked in at ANOTHER place (e.g. forgot to tap out at the Hotel, now taps the Gasthaus
  *   sticker) → returns "other_place" and changes nothing. The worker then picks
  *   `otherPlace: "switch"` (clock out there and in here) or `"clockOut"` (just clock out there).
- *   Both use server time at the moment they press the button (rule 1).
+ * - Open shift 12–16h old (a long event day, or a forgotten clock-out) → returns "long_shift"
+ *   and changes nothing. The worker picks `long: "clockOut"` (close it now) or `"newShift"`
+ *   (leave it open + flagged for the manager, start a new one here).
+ * - Open shift older than 16h → starts a new shift and leaves the old one open and flagged.
+ *   Never auto-closes it, so no fake 24h shift is recorded (rule 9).
  * - Last clock event < 2 min ago → returns "confirm"; the page calls again with confirm: true.
- * - Open shift older than 12h (forgot to clock out) → starts a new shift and leaves the old one
- *   open and flagged for the manager. Never auto-closes it, so no fake 24h shift is recorded.
+ * Answers always use server time at the moment the button is pressed (rule 1). If the situation
+ * changed before an answer arrived (shift already closed), nothing changes ("unchanged").
+ * `tapId` (made by the page, reused by "Try again") makes a repeated request a no-op.
  */
 export const tap = mutation({
   args: {
     token: v.string(),
+    tapId: v.optional(v.string()),
     confirm: v.optional(v.boolean()),
-    // Answer to "other_place". Ignored if they're no longer clocked in at another place.
+    // Answer to "other_place".
     otherPlace: v.optional(v.union(v.literal("switch"), v.literal("clockOut"))),
+    // Answer to "long_shift".
+    long: v.optional(v.union(v.literal("clockOut"), v.literal("newShift"))),
   },
   returns: v.union(
     v.object({
@@ -91,6 +140,8 @@ export const tap = mutation({
       locationName: v.string(), // where the shift started (not the sticker)
       stickerName: v.optional(v.string()), // set when they tapped out at another place
       dayTotalMs: v.number(), // all of that day's shifts, to flag days over 10 hours
+      // A planned break inside the shift: maybe they forgot to clock out over it.
+      plannedBreak: v.optional(v.object({ from: v.number(), to: v.number() })),
     }),
     v.object({
       status: v.literal("other_place"),
@@ -100,17 +151,33 @@ export const tap = mutation({
       hereName: v.string(), // the sticker they just tapped
     }),
     v.object({
+      status: v.literal("long_shift"),
+      at: v.number(), // server time of this tap
+      openSince: v.number(),
+      openPlaceName: v.string(), // where the long shift is
+      hereName: v.string(), // the sticker they just tapped
+      samePlace: v.boolean(),
+    }),
+    v.object({
       status: v.literal("confirm"),
       wouldClock: v.union(v.literal("in"), v.literal("out")),
       lastEventAt: v.number(),
       lastPlaceName: v.optional(v.string()),
       minutesAgo: v.number(), // from server time, so a wrong phone clock can't skew it
     }),
+    v.object({
+      status: v.literal("unchanged"),
+      // already_saved = this tapId was recorded before; changed = the answer no longer fits.
+      why: v.union(v.literal("already_saved"), v.literal("changed")),
+      clockedInSince: v.optional(v.number()),
+      placeName: v.optional(v.string()),
+    }),
     v.object({ status: v.literal("invalid_tag") }),
   ),
   handler: async (ctx, args) => {
     const employee = await requireEmployee(ctx); // signed in, linked, active
     const now = Date.now(); // server time only (rule 1)
+    const tapId = args.tapId;
 
     const location = await ctx.db
       .query("locations")
@@ -132,8 +199,128 @@ export const tap = mutation({
       openShifts
         .filter((s) => !s.voided)
         .sort((a, b) => b.clockIn - a.clockIn)[0] ?? null;
-    const currentShift =
-      open !== null && now - open.clockIn <= STALE_OPEN_SHIFT ? open : null;
+    const age = open === null ? Infinity : now - open.clockIn;
+    const currentShift = age <= STALE_OPEN_SHIFT ? open : null;
+    const longShift =
+      age > STALE_OPEN_SHIFT && age <= LONG_OPEN_SHIFT ? open : null;
+    const stillOpen = currentShift ?? longShift; // can still be closed by a tap
+
+    const unchanged = async (why: "already_saved" | "changed") => ({
+      status: "unchanged" as const,
+      why,
+      ...(stillOpen !== null
+        ? {
+            clockedInSince: stillOpen.clockIn,
+            placeName: await placeName(stillOpen.locationId),
+          }
+        : {}),
+    });
+
+    // Same tap sent again ("Try again" after the answer got lost)? Never record it twice.
+    if (tapId !== undefined) {
+      const recent = await ctx.db
+        .query("shifts")
+        .withIndex("by_employee_clockIn", (q) =>
+          q.eq("employeeId", employee._id).gte("clockIn", now - 2 * DAY),
+        )
+        .collect();
+      if (recent.some((s) => s.tapInId === tapId || s.tapOutId === tapId))
+        return await unchanged("already_saved");
+    }
+
+    const clockOut = async (shift: Doc<"shifts">) => {
+      await ctx.db.patch(shift._id, {
+        clockOut: now,
+        ...(tapId !== undefined ? { tapOutId: tapId } : {}),
+      });
+      const day = await shiftsOnDay(
+        ctx,
+        employee._id,
+        berlinDateKey(shift.clockIn),
+      );
+      const plannedBreak = await plannedBreakDuring(
+        ctx,
+        employee._id,
+        shift.clockIn,
+        now,
+      );
+      const elsewhere =
+        shift.locationId !== undefined && shift.locationId !== location._id;
+      return {
+        status: "clocked_out" as const,
+        at: now,
+        clockIn: shift.clockIn,
+        // The shift's own place (an old shift without a place counts as this sticker's).
+        locationName: (await placeName(shift.locationId)) ?? location.name,
+        ...(elsewhere ? { stickerName: location.name } : {}),
+        dayTotalMs: dayTotalMs(day, now),
+        ...(plannedBreak !== undefined ? { plannedBreak } : {}),
+      };
+    };
+
+    const clockIn = async (extra: {
+      forgotClockOutSince?: number;
+      closedElsewhere?: { locationName: string; clockIn: number };
+    }) => {
+      // Runs after any clock-out above, so a shift closed just now counts in today's total.
+      const earlier = await shiftsOnDay(ctx, employee._id, berlinDateKey(now));
+      await ctx.db.insert("shifts", {
+        employeeId: employee._id,
+        locationId: location._id,
+        clockIn: now,
+        source: "nfc",
+        ...(tapId !== undefined ? { tapInId: tapId } : {}),
+      });
+      return {
+        status: "clocked_in" as const,
+        at: now,
+        locationName: location.name,
+        earlierTodayMs: dayTotalMs(earlier, now),
+        ...extra,
+      };
+    };
+
+    // Answer to "Still clocked in at Hotel". Only if they're still clocked in somewhere else;
+    // otherwise (already closed by a manager, …) do nothing rather than toggle the other way.
+    if (args.otherPlace !== undefined) {
+      const elsewhere =
+        stillOpen !== null &&
+        stillOpen.locationId !== undefined &&
+        stillOpen.locationId !== location._id
+          ? stillOpen
+          : null;
+      if (elsewhere === null) return await unchanged("changed");
+      const closed = await clockOut(elsewhere);
+      if (args.otherPlace === "clockOut") return closed;
+      return await clockIn({
+        closedElsewhere: {
+          locationName: closed.locationName,
+          clockIn: elsewhere.clockIn,
+        },
+      });
+    }
+
+    // Answer to "Clock out now?" on a 12–16h shift. Same: only if that shift is still open.
+    if (args.long !== undefined) {
+      if (longShift === null) return await unchanged("changed");
+      if (args.long === "clockOut") return await clockOut(longShift);
+      // Left open and flagged for the manager (rule 9), as with any forgotten clock-out.
+      return await clockIn({ forgotClockOutSince: longShift.clockIn });
+    }
+
+    // Open for 12–16h: a long day or a forgotten clock-out. Only the worker knows, so ask.
+    if (longShift !== null) {
+      return {
+        status: "long_shift" as const,
+        at: now,
+        openSince: longShift.clockIn,
+        openPlaceName: (await placeName(longShift.locationId)) ?? location.name,
+        hereName: location.name,
+        samePlace:
+          longShift.locationId === undefined ||
+          longShift.locationId === location._id,
+      };
+    }
 
     // Clocked in at another place? Ask first instead of silently clocking out there.
     // (Old shifts without a place count as "here".) This comes before the double-tap
@@ -143,51 +330,13 @@ export const tap = mutation({
       currentShift.locationId !== undefined &&
       currentShift.locationId !== location._id
     ) {
-      const elsewhere = currentShift;
-      const elsewhereName =
-        (await placeName(elsewhere.locationId)) ?? "another place";
-      if (args.otherPlace === undefined) {
-        return {
-          status: "other_place" as const,
-          at: now,
-          openSince: elsewhere.clockIn,
-          openPlaceName: elsewhereName,
-          hereName: location.name,
-        };
-      }
-      await ctx.db.patch(elsewhere._id, { clockOut: now });
-      if (args.otherPlace === "clockOut") {
-        const day = await shiftsOnDay(
-          ctx,
-          employee._id,
-          berlinDateKey(elsewhere.clockIn),
-        );
-        return {
-          status: "clocked_out" as const,
-          at: now,
-          clockIn: elsewhere.clockIn,
-          locationName: elsewhereName,
-          stickerName: location.name,
-          dayTotalMs: dayTotalMs(day, now),
-        };
-      }
-      // "switch": the closed shift now has its clock-out, so it counts in today's total.
-      const earlier = await shiftsOnDay(ctx, employee._id, berlinDateKey(now));
-      await ctx.db.insert("shifts", {
-        employeeId: employee._id,
-        locationId: location._id,
-        clockIn: now,
-        source: "nfc",
-      });
       return {
-        status: "clocked_in" as const,
+        status: "other_place" as const,
         at: now,
-        locationName: location.name,
-        earlierTodayMs: dayTotalMs(earlier, now),
-        closedElsewhere: {
-          locationName: elsewhereName,
-          clockIn: elsewhere.clockIn,
-        },
+        openSince: currentShift.clockIn,
+        openPlaceName:
+          (await placeName(currentShift.locationId)) ?? "another place",
+        hereName: location.name,
       };
     }
 
@@ -212,39 +361,11 @@ export const tap = mutation({
       }
     }
 
-    if (currentShift !== null) {
-      await ctx.db.patch(currentShift._id, { clockOut: now });
-      const day = await shiftsOnDay(
-        ctx,
-        employee._id,
-        berlinDateKey(currentShift.clockIn),
-      );
-      return {
-        status: "clocked_out" as const,
-        at: now,
-        clockIn: currentShift.clockIn,
-        // The shift's own place (same as this sticker, or an old shift without a place).
-        locationName:
-          (await placeName(currentShift.locationId)) ?? location.name,
-        dayTotalMs: dayTotalMs(day, now),
-      };
-    }
-    const earlier = await shiftsOnDay(ctx, employee._id, berlinDateKey(now));
-
-    await ctx.db.insert("shifts", {
-      employeeId: employee._id,
-      locationId: location._id,
-      clockIn: now,
-      source: "nfc",
-    });
-    return {
-      status: "clocked_in" as const,
-      at: now,
-      locationName: location.name,
-      // Set when an old open shift was left for the manager to fix.
-      ...(open !== null ? { forgotClockOutSince: open.clockIn } : {}),
-      earlierTodayMs: dayTotalMs(earlier, now),
-    };
+    if (currentShift !== null) return await clockOut(currentShift);
+    // `open` here is older than 16h: left open and flagged for the manager.
+    return await clockIn(
+      open !== null ? { forgotClockOutSince: open.clockIn } : {},
+    );
   },
 });
 
@@ -363,12 +484,72 @@ export const openNow = query({
 
 /** Longest range the hours table loads at once (about 3 months). */
 const MAX_RANGE_DAYS = 93;
+/** Convex returns at most 8192 items in one array; stay clearly below it. */
+const MAX_ROWS = 8000;
+
+/** Finished time of a day's shifts (a shift without a clock-out time counts 0 here). */
+function finishedMs(list: Doc<"shifts">[]): number {
+  return list.reduce(
+    (sum, s) => (s.clockOut === undefined ? sum : sum + (s.clockOut - s.clockIn)),
+    0,
+  );
+}
+
+/**
+ * Does this long-day confirmation still cover the day? Only while the day's finished total
+ * is at most what was confirmed: a later edit or extra shift that makes the day longer needs
+ * a new check. Rows saved before the total was stored (no `confirmedTotalMs`) count as
+ * needing a new check, because we can't tell what they confirmed.
+ */
+function checkCovers(
+  check: Doc<"dayChecks"> | null,
+  finished: number,
+): check is Doc<"dayChecks"> {
+  return (
+    check !== null &&
+    check.confirmedTotalMs !== undefined &&
+    finished <= check.confirmedTotalMs
+  );
+}
+
+async function dayCheckFor(
+  ctx: QueryCtx,
+  employeeId: Id<"employees">,
+  date: string,
+): Promise<Doc<"dayChecks"> | null> {
+  return await ctx.db
+    .query("dayChecks")
+    .withIndex("by_employee_date", (q) =>
+      q.eq("employeeId", employeeId).eq("date", date),
+    )
+    .first();
+}
+
+const historyEntry = v.object({
+  action: v.union(v.literal("add"), v.literal("edit"), v.literal("remove")),
+  byName: v.string(),
+  at: v.number(),
+  reason: v.string(),
+  clockIn: v.number(),
+  clockOut: v.optional(v.number()),
+});
+
+type DayInfo = {
+  finished: number;
+  openSince?: number;
+  check?: { reason: string; byName: string };
+};
 
 /**
  * Manager hours table: shifts whose Berlin start date (rule 3) is between `from` and `to`
  * (inclusive, "YYYY-MM-DD"), optionally for one employee and/or one place (where the shift
  * was tapped or, for manual shifts, the place the manager chose). Includes voided shifts so the
  * page can show them on request; totals never count them.
+ *
+ * Nothing here depends on the current time (a query doesn't re-run as time passes): each row
+ * carries its day's finished total and when a still-open shift of that day started, and the
+ * page adds the running part with its own clock. `tooMany` = more rows than one answer can
+ * hold; the page then asks for a shorter period.
  */
 export const list = query({
   args: {
@@ -377,30 +558,37 @@ export const list = query({
     employeeId: v.optional(v.id("employees")),
     locationId: v.optional(v.id("locations")),
   },
-  returns: v.array(
-    v.object({
-      _id: v.id("shifts"),
-      employeeId: v.id("employees"),
-      name: v.string(),
-      locationId: v.optional(v.id("locations")),
-      locationName: v.optional(v.string()),
-      date: v.string(), // Berlin start date "YYYY-MM-DD"
-      clockIn: v.number(),
-      clockOut: v.optional(v.number()),
-      source: v.union(v.literal("nfc"), v.literal("manual")),
-      edited: v.boolean(),
-      editReason: v.optional(v.string()),
-      editedByName: v.optional(v.string()),
-      originalClockIn: v.optional(v.number()),
-      originalClockOut: v.optional(v.number()),
-      voided: v.boolean(),
-      // The whole day of this person (all places), for the 10-hour flag.
-      dayTotalMs: v.number(),
-      dayCheck: v.optional(
-        v.object({ reason: v.string(), byName: v.string() }),
-      ),
-    }),
-  ),
+  returns: v.object({
+    tooMany: v.boolean(),
+    rows: v.array(
+      v.object({
+        _id: v.id("shifts"),
+        employeeId: v.id("employees"),
+        name: v.string(),
+        locationId: v.optional(v.id("locations")),
+        locationName: v.optional(v.string()),
+        date: v.string(), // Berlin start date "YYYY-MM-DD"
+        clockIn: v.number(),
+        clockOut: v.optional(v.number()),
+        source: v.union(v.literal("nfc"), v.literal("manual")),
+        edited: v.boolean(),
+        editReason: v.optional(v.string()),
+        editedByName: v.optional(v.string()),
+        originalClockIn: v.optional(v.number()),
+        originalClockOut: v.optional(v.number()),
+        voided: v.boolean(),
+        history: v.optional(v.array(historyEntry)),
+        // The whole day of this person (all places), for the 10-hour flag: finished time,
+        // and the start of the latest shift that day without a clock-out time (if any).
+        dayFinishedMs: v.number(),
+        dayOpenSince: v.optional(v.number()),
+        // Only when the confirmation still covers the day's finished total.
+        dayCheck: v.optional(
+          v.object({ reason: v.string(), byName: v.string() }),
+        ),
+      }),
+    ),
+  }),
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     if (!isDateKey(args.from) || !isDateKey(args.to))
@@ -431,6 +619,13 @@ export const list = query({
             )
             .collect();
 
+    const inRange = candidates.filter((s) => {
+      const date = berlinDateKey(s.clockIn);
+      if (date < args.from || date > args.to) return false; // outside the Berlin dates asked for
+      return args.locationId === undefined || s.locationId === args.locationId;
+    });
+    if (inRange.length > MAX_ROWS) return { tooMany: true, rows: [] };
+
     const names = new Map<string, string>();
     const nameOf = async (id: Id<"employees">) => {
       if (!names.has(id))
@@ -440,36 +635,47 @@ export const list = query({
 
     const places = await placeNames(ctx);
     // Day totals per person (all places, before the place filter), for the 10-hour flag.
-    const now = Date.now(); // only to count a running shift so far; nothing is stored
     const byDay = new Map<string, Doc<"shifts">[]>();
     for (const s of candidates) {
       if (s.voided) continue;
       const key = `${s.employeeId}|${berlinDateKey(s.clockIn)}`;
       byDay.set(key, [...(byDay.get(key) ?? []), s]);
     }
-    const checks = new Map<string, { reason: string; byName: string }>();
+    const days = new Map<string, DayInfo>();
     for (const [key, list] of byDay) {
-      if (dayTotalMs(list, now) <= DAILY_LIMIT_MS) continue;
-      const [employeeId, date] = key.split("|") as [Id<"employees">, string];
-      const check = await ctx.db
-        .query("dayChecks")
-        .withIndex("by_employee_date", (q) =>
-          q.eq("employeeId", employeeId).eq("date", date),
-        )
-        .first();
-      if (check)
-        checks.set(key, {
-          reason: check.reason,
-          byName: await nameOf(check.confirmedBy),
-        });
+      const finished = finishedMs(list);
+      const open = list.filter((s) => s.clockOut === undefined);
+      const day: DayInfo = {
+        finished,
+        openSince:
+          open.length > 0 ? Math.max(...open.map((s) => s.clockIn)) : undefined,
+      };
+      if (finished > DAILY_LIMIT_MS) {
+        const [employeeId, date] = key.split("|") as [Id<"employees">, string];
+        const check = await dayCheckFor(ctx, employeeId, date);
+        if (checkCovers(check, finished))
+          day.check = {
+            reason: check.reason,
+            byName: await nameOf(check.confirmedBy),
+          };
+      }
+      days.set(key, day);
     }
+
     const rows = [];
-    for (const s of candidates) {
+    for (const s of inRange) {
       const date = berlinDateKey(s.clockIn);
-      if (date < args.from || date > args.to) continue; // outside the Berlin dates asked for
-      if (args.locationId !== undefined && s.locationId !== args.locationId)
-        continue;
-      const dayKey = `${s.employeeId}|${date}`;
+      const day = days.get(`${s.employeeId}|${date}`);
+      const history = [];
+      for (const h of s.history ?? [])
+        history.push({
+          action: h.action,
+          byName: await nameOf(h.by),
+          at: h.at,
+          reason: h.reason,
+          clockIn: h.clockIn,
+          clockOut: h.clockOut,
+        });
       rows.push({
         _id: s._id,
         employeeId: s.employeeId,
@@ -488,40 +694,54 @@ export const list = query({
         originalClockIn: s.originalClockIn,
         originalClockOut: s.originalClockOut,
         voided: s.voided === true,
-        dayTotalMs: dayTotalMs(byDay.get(dayKey) ?? [], now),
-        dayCheck: checks.get(dayKey),
+        history: history.length > 0 ? history : undefined,
+        dayFinishedMs: day?.finished ?? 0,
+        dayOpenSince: day?.openSince,
+        dayCheck: day?.check,
       });
     }
-    return rows.sort((a, b) => a.clockIn - b.clockIn);
+    return { tooMany: false, rows: rows.sort((a, b) => a.clockIn - b.clockIn) };
   },
 });
 
 // ---------- Days over the 10-hour limit (ArbZG §3) ----------
 // Never cut: the real times stay. An admin checks such a day and confirms it with a reason.
 
-/** Finished days over 10 hours in the last 31 days that nobody has confirmed yet. */
-export const longDays = query({
-  args: {},
-  returns: v.array(
+const longDayShape = v.object({
+  employeeId: v.id("employees"),
+  name: v.string(),
+  date: v.string(),
+  totalMs: v.number(), // finished time only
+  shifts: v.array(
     v.object({
-      employeeId: v.id("employees"),
-      name: v.string(),
-      date: v.string(),
-      totalMs: v.number(),
-      shifts: v.array(
-        v.object({
-          _id: v.id("shifts"),
-          clockIn: v.number(),
-          clockOut: v.optional(v.number()),
-          locationName: v.optional(v.string()),
-        }),
-      ),
+      _id: v.id("shifts"),
+      clockIn: v.number(),
+      clockOut: v.optional(v.number()),
+      locationName: v.optional(v.string()),
     }),
   ),
-  handler: async (ctx) => {
+});
+
+/** Is a shift without a clock-out time still running (not a forgotten one, rule 9)? */
+const isRunning = (s: Doc<"shifts">, now: number) =>
+  s.clockOut === undefined && now - s.clockIn <= STALE_OPEN_SHIFT;
+
+/**
+ * Finished days over 10 hours in the last 31 days whose check is missing or no longer covers
+ * the day. Days with a shift still running are left out (the dashboard warns about those
+ * live; they come back here once that person clocks out). `now` can come from the page
+ * (rounded), so the list follows the clock; without it the server's time at the last run is
+ * used.
+ */
+export const longDays = query({
+  args: { now: v.optional(v.number()) },
+  returns: v.array(longDayShape),
+  handler: async (ctx, args) => {
     await requireAdmin(ctx);
-    const today = berlinDateKey(Date.now()); // only picks the window
-    const { start, end } = utcWindowForDates(addDays(today, -30), today);
+    const now = args.now ?? Date.now(); // only picks the window and what's still running
+    const today = berlinDateKey(now);
+    const firstDay = addDays(today, -30);
+    const { start, end } = utcWindowForDates(firstDay, today);
     const all = await ctx.db
       .query("shifts")
       .withIndex("by_clockIn", (q) =>
@@ -532,24 +752,21 @@ export const longDays = query({
     const byDay = new Map<string, Doc<"shifts">[]>();
     for (const s of all) {
       if (s.voided) continue;
-      const key = `${s.employeeId}|${berlinDateKey(s.clockIn)}`;
+      // The UTC window is generous; keep only days inside the 31 Berlin dates, or the oldest
+      // day would be counted from a partial set of its shifts (wrong total).
+      const day = berlinDateKey(s.clockIn);
+      if (day < firstDay || day > today) continue;
+      const key = `${s.employeeId}|${day}`;
       byDay.set(key, [...(byDay.get(key) ?? []), s]);
     }
     const rows = [];
     for (const [key, list] of byDay) {
-      // Only finished time counts here; a day still running shows live on the dashboard.
-      const total = list
-        .filter((s) => s.clockOut !== undefined)
-        .reduce((sum, s) => sum + (s.clockOut! - s.clockIn), 0);
+      const total = finishedMs(list);
       if (total <= DAILY_LIMIT_MS) continue;
+      if (list.some((s) => isRunning(s, now))) continue;
       const [employeeId, date] = key.split("|") as [Id<"employees">, string];
-      const checked = await ctx.db
-        .query("dayChecks")
-        .withIndex("by_employee_date", (q) =>
-          q.eq("employeeId", employeeId).eq("date", date),
-        )
-        .first();
-      if (checked) continue;
+      if (checkCovers(await dayCheckFor(ctx, employeeId, date), total))
+        continue;
       rows.push({
         employeeId,
         name: (await ctx.db.get(employeeId))?.name ?? "Unknown",
@@ -571,27 +788,12 @@ export const longDays = query({
 
 /**
  * One person's day, for the long-day check opened from the Hours page (any date, so days
- * older than the dashboard's 31 days can be checked too). Same shape as a `longDays` row.
+ * older than the dashboard's 31 days can be checked too). Same shape as a `longDays` row;
+ * the dialog sees from the shifts whether one is still running.
  */
 export const dayDetail = query({
   args: { employeeId: v.id("employees"), date: v.string() },
-  returns: v.union(
-    v.null(),
-    v.object({
-      employeeId: v.id("employees"),
-      name: v.string(),
-      date: v.string(),
-      totalMs: v.number(),
-      shifts: v.array(
-        v.object({
-          _id: v.id("shifts"),
-          clockIn: v.number(),
-          clockOut: v.optional(v.number()),
-          locationName: v.optional(v.string()),
-        }),
-      ),
-    }),
-  ),
+  returns: v.union(v.null(), longDayShape),
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
@@ -605,10 +807,7 @@ export const dayDetail = query({
       employeeId: args.employeeId,
       name: employee.name,
       date: args.date,
-      // Finished time only, as in `longDays`.
-      totalMs: list
-        .filter((s) => s.clockOut !== undefined)
-        .reduce((sum, s) => sum + (s.clockOut! - s.clockIn), 0),
+      totalMs: finishedMs(list), // finished time only, as in `longDays`
       shifts: list.map((s) => ({
         _id: s._id,
         clockIn: s.clockIn,
@@ -619,24 +818,44 @@ export const dayDetail = query({
   },
 });
 
-/** Confirm a day over 10 hours after checking it: who confirmed, when and why (audit). */
+/**
+ * Confirm a day over 10 hours after checking it: who confirmed, when and why (audit), and the
+ * total that was confirmed. Refused while a shift of that day is still running, when the day
+ * isn't over 10 hours, or when its total changed since the dialog showed it (`seenTotalMs`).
+ */
 export const confirmLongDay = mutation({
-  args: { employeeId: v.id("employees"), date: v.string(), reason: v.string() },
+  args: {
+    employeeId: v.id("employees"),
+    date: v.string(),
+    reason: v.string(),
+    seenTotalMs: v.number(),
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const admin = await requireAdmin(ctx);
     if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
     const reason = cleanReason(args.reason);
-    const existing = await ctx.db
-      .query("dayChecks")
-      .withIndex("by_employee_date", (q) =>
-        q.eq("employeeId", args.employeeId).eq("date", args.date),
-      )
-      .first();
+    const list = await shiftsOnDay(ctx, args.employeeId, args.date);
+    const now = Date.now();
+    if (list.some((s) => isRunning(s, now)))
+      throw new ConvexError(
+        "They are still clocked in on this day. Check the day after they clock out.",
+      );
+    const total = finishedMs(list);
+    if (total <= DAILY_LIMIT_MS)
+      throw new ConvexError(
+        "This day isn't over 10 hours, so there's nothing to confirm.",
+      );
+    if (total !== args.seenTotalMs)
+      throw new ConvexError(
+        "The times of this day changed while you were looking. Close and look again.",
+      );
+    const existing = await dayCheckFor(ctx, args.employeeId, args.date);
     const fields = {
       reason,
       confirmedBy: admin._id,
-      confirmedAt: Date.now(),
+      confirmedAt: now,
+      confirmedTotalMs: total,
     };
     if (existing) await ctx.db.patch(existing._id, fields);
     else
@@ -652,13 +871,35 @@ export const confirmLongDay = mutation({
 // ---------- Manager edits (roadmap step 9) ----------
 // Every change keeps an audit trail (rule 7) and passes the same checks (rule 10).
 
-/** A Berlin wall-clock moment typed by a manager: date "YYYY-MM-DD" + time "HH:mm". */
-const wallClock = v.object({ date: v.string(), time: v.string() });
+/**
+ * A Berlin wall-clock moment typed by a manager: date "YYYY-MM-DD" + time "HH:mm".
+ * `first` only matters for the hour that happens twice when the clocks go back in October:
+ * true = the first one (summer time), false = the second (winter time).
+ */
+const wallClock = v.object({
+  date: v.string(),
+  time: v.string(),
+  first: v.optional(v.boolean()),
+});
 
 const MAX_SHIFT = 16 * HOUR;
 
-function toUtc(at: { date: string; time: string }, label: string): number {
-  const ms = berlinToUtc(at.date, at.time);
+/**
+ * Typed time → UTC ms. `keep` = the stored time of the field being edited: if the typed date
+ * and minute are what it shows, it is kept exactly (seconds and summer/winter time included),
+ * so saving an edit never moves a time the admin didn't touch.
+ */
+function toUtc(
+  at: { date: string; time: string; first?: boolean },
+  label: string,
+  keep?: number,
+): number {
+  const ms = berlinWallToUtc(at.date, at.time, { keep, first: at.first });
+  if (ms === "repeated") {
+    throw new ConvexError(
+      `${label}: ${at.time} happens twice that night (the clocks go back). Pick which one.`,
+    );
+  }
   if (ms === null) {
     throw new ConvexError(
       `${label}: that time doesn't exist (the clocks change that night) or isn't valid`,
@@ -675,6 +916,9 @@ function cleanReason(reason: string): string {
     throw new ConvexError("Keep the reason under 200 characters");
   return trimmed;
 }
+
+/** Whole minutes: typed times have no seconds, taps do (see the overlap check). */
+const minuteOf = (ms: number) => Math.floor(ms / MINUTE);
 
 /**
  * Rule 10: clock-out after clock-in, at most 16h, nothing in the future, no overlap with
@@ -724,9 +968,15 @@ async function assertValidShift(
   const others = [...nearby, ...open].filter(
     (s) => !s.voided && s._id !== exceptShiftId,
   );
+  // Compared in whole minutes: an admin types "13:00", but a tap-out in the same minute is
+  // stored as e.g. 13:00:30. Seconds would make "08:00–13:00" and "13:00–…" look like an
+  // overlap. At most a few seconds can then count twice, never a whole minute.
+  const inMin = minuteOf(clockIn);
+  const endMin = clockOut === undefined ? Number.POSITIVE_INFINITY : minuteOf(clockOut);
   for (const s of others) {
-    const sEnd = s.clockOut ?? Number.POSITIVE_INFINITY;
-    if (s.clockIn < end && clockIn < sEnd) {
+    const sEndMin =
+      s.clockOut === undefined ? Number.POSITIVE_INFINITY : minuteOf(s.clockOut);
+    if (minuteOf(s.clockIn) < endMin && inMin < sEndMin) {
       const when = `${formatDate(s.clockIn)} ${formatTime(s.clockIn)}`;
       throw new ConvexError(
         s.clockOut === undefined
@@ -754,25 +1004,70 @@ async function getEditableShift(
   return shift;
 }
 
-/** Change a shift's times. Leave clockOut out to keep it open (still working). */
+type HistoryItem = NonNullable<Doc<"shifts">["history"]>[number];
+
+/**
+ * The shift's change history with one more entry. A shift changed before the history
+ * existed starts with its last recorded change (editedBy/At/Reason), so that isn't lost.
+ */
+function withHistory(shift: Doc<"shifts">, entry: HistoryItem): HistoryItem[] {
+  const earlier = [...(shift.history ?? [])];
+  if (
+    earlier.length === 0 &&
+    shift.editedBy !== undefined &&
+    shift.editedAt !== undefined &&
+    shift.editReason !== undefined
+  ) {
+    earlier.push({
+      action:
+        shift.source === "manual" && shift.originalClockIn === undefined
+          ? "add"
+          : "edit",
+      by: shift.editedBy,
+      at: shift.editedAt,
+      reason: shift.editReason,
+      clockIn: shift.clockIn,
+      clockOut: shift.clockOut,
+    });
+  }
+  return [...earlier, entry];
+}
+
+/**
+ * Change a shift's times. Leave clockOut out to keep it open (still working). `seen` = the
+ * times the dialog was opened with: if the shift changed since (a tap, another admin), the
+ * edit is refused instead of overwriting it.
+ */
 export const edit = mutation({
   args: {
     shiftId: v.id("shifts"),
     clockIn: wallClock,
     clockOut: v.optional(wallClock),
     reason: v.string(),
+    seen: v.object({
+      clockIn: v.number(),
+      clockOut: v.optional(v.number()),
+    }),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
     const manager = await requireAdmin(ctx);
     const shift = await getEditableShift(ctx, args.shiftId);
+    if (
+      shift.clockIn !== args.seen.clockIn ||
+      shift.clockOut !== args.seen.clockOut
+    )
+      throw new ConvexError(
+        "This shift changed while you were editing (for example, they tapped out). Close and look again.",
+      );
     const reason = cleanReason(args.reason);
-    const clockIn = toUtc(args.clockIn, "Clock-in");
+    const clockIn = toUtc(args.clockIn, "Clock-in", shift.clockIn);
     const clockOut = args.clockOut
-      ? toUtc(args.clockOut, "Clock-out")
+      ? toUtc(args.clockOut, "Clock-out", shift.clockOut)
       : undefined;
     await assertValidShift(ctx, shift.employeeId, clockIn, clockOut, shift._id);
 
+    const at = Date.now();
     await ctx.db.patch(shift._id, {
       clockIn,
       clockOut,
@@ -781,8 +1076,16 @@ export const edit = mutation({
         ? { originalClockIn: shift.clockIn, originalClockOut: shift.clockOut }
         : {}),
       editedBy: manager._id,
-      editedAt: Date.now(),
+      editedAt: at,
       editReason: reason,
+      history: withHistory(shift, {
+        action: "edit",
+        by: manager._id,
+        at,
+        reason,
+        clockIn,
+        clockOut,
+      }),
     });
     return null;
   },
@@ -814,6 +1117,7 @@ export const addManual = mutation({
       : undefined;
     await assertValidShift(ctx, employee._id, clockIn, clockOut);
 
+    const at = Date.now();
     return await ctx.db.insert("shifts", {
       employeeId: employee._id,
       locationId: args.locationId,
@@ -821,8 +1125,11 @@ export const addManual = mutation({
       clockOut,
       source: "manual",
       editedBy: manager._id,
-      editedAt: Date.now(),
+      editedAt: at,
       editReason: reason,
+      history: [
+        { action: "add", by: manager._id, at, reason, clockIn, clockOut },
+      ],
     });
   },
 });
@@ -835,14 +1142,23 @@ export const voidShift = mutation({
     const manager = await requireAdmin(ctx);
     const shift = await getEditableShift(ctx, args.shiftId);
     const reason = cleanReason(args.reason);
+    const at = Date.now();
     await ctx.db.patch(shift._id, {
       voided: true,
       ...(shift.originalClockIn === undefined
         ? { originalClockIn: shift.clockIn, originalClockOut: shift.clockOut }
         : {}),
       editedBy: manager._id,
-      editedAt: Date.now(),
+      editedAt: at,
       editReason: reason,
+      history: withHistory(shift, {
+        action: "remove",
+        by: manager._id,
+        at,
+        reason,
+        clockIn: shift.clockIn,
+        clockOut: shift.clockOut,
+      }),
     });
     return null;
   },

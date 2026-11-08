@@ -3,7 +3,7 @@
 // LOCAL SCREENSHOTS ONLY. Stands in for `@clerk/nextjs` when NEXT_PUBLIC_LOCAL_AUTH=1
 // (see next.config.ts and scripts/screenshots.mjs). Never part of the live build.
 // "Signed in" = a test token in localStorage, signed by the screenshot script's own key and
-// trusted only by the local Convex backend (convex/auth.config.ts, LOCAL_AUTH_JWKS).
+// trusted only by the local Convex backend (its CLERK_JWT_ISSUER_DOMAIN points at the script).
 
 import { useRouter } from "next/navigation";
 import {

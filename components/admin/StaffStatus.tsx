@@ -50,6 +50,19 @@ export function shiftFlag(status: StaffStatus, active = true): string | null {
   return status === "working" ? null : STATUS_LABELS[status];
 }
 
+/**
+ * What a planned-shift chip says on the Schedule. "Not coming" (marked on the dashboard) and a
+ * status (Sick…) are different things, so the label always comes first and on its own line;
+ * the reason goes underneath (or after it where there's room). Kept apart so a narrow chip
+ * can cut the reason but never the label ("NOT COMING" vs "SICK" stay distinguishable).
+ */
+export type PlanFlag = { label: string; reason?: string };
+
+/** "Not coming · Sick", for titles and screen readers. */
+export function planFlagText(flag: PlanFlag): string {
+  return flag.reason ? `${flag.label} · ${flag.reason}` : flag.label;
+}
+
 // Places by name; any other place gets the next colour from the spare list.
 const PLACE_COLORS: Record<string, string> = {
   gasthaus: "border-[#C9A35A] bg-[#F3E4C8] text-[#6B4A0F]",
