@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Badge } from "@/components/ui/badge";
+import { StateTag } from "@/components/StateTag";
 import { errorMessage } from "@/lib/errors";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -24,7 +24,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { StatusTag, shiftFlag } from "@/components/admin/StaffStatus";
+import {
+  StatusTag,
+  placeColor,
+  shiftFlag,
+} from "@/components/admin/StaffStatus";
 import {
   addDays,
   berlinDateKey,
@@ -57,9 +61,7 @@ const EVERYONE = "everyone";
 /** Square maroon tag for someone who was deactivated but still has plans here. */
 function DeactivatedTag() {
   return (
-    <Badge variant="outline" className="border-brand text-brand">
-      Deactivated
-    </Badge>
+<StateTag tone="action">Deactivated</StateTag>
   );
 }
 
@@ -481,7 +483,9 @@ export default function SchedulePage() {
                 {people.length > 0 && (
                   <a
                     href="#schedule-people"
-                    className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
+                    // Own line (not inline in the sentence): a 44px-tall inline link
+                    // stretched the line spacing of the summary (audit #7).
+                    className="flex min-h-11 w-fit items-center underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
                   >
                     Status and notes
                   </a>
@@ -681,7 +685,7 @@ export default function SchedulePage() {
                   ))}
                   <th
                     scope="col"
-                    className="label-mono w-16 p-2 text-right text-xs font-normal"
+                    className="label-mono w-20 p-2 text-right text-xs font-normal"
                   >
                     Hours
                   </th>
@@ -828,11 +832,25 @@ export default function SchedulePage() {
                                   );
                                 })}
                                 {other.map((p) => (
+                                  // Planned at another place: a 1-letter place tint (as in the
+                                  // worker calendar) so the time fits on one line (audit #9).
                                   <span
                                     key={p._id}
-                                    className="label-mono border border-dashed border-border px-2 py-1 text-xs text-muted-foreground"
+                                    className="flex items-center gap-1 border border-dashed border-border px-1 py-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
                                   >
-                                    {p.locationName} {timeRange(p)}
+                                    <span
+                                      aria-hidden
+                                      className={cn(
+                                        "label-mono inline-flex size-4 shrink-0 items-center justify-center border text-[0.7rem] font-bold",
+                                        placeColor(p.locationName ?? ""),
+                                      )}
+                                    >
+                                      {(p.locationName ?? "?").charAt(0)}
+                                    </span>
+                                    <span className="sr-only">
+                                      {p.locationName}
+                                    </span>
+                                    {timeRange(p)}
                                   </span>
                                 ))}
                                 {cell.length === 0 && (
@@ -849,7 +867,7 @@ export default function SchedulePage() {
                             </td>
                           );
                         })}
-                        <td className="p-2 text-right font-semibold tabular-nums">
+                        <td className="p-2 text-right font-semibold whitespace-nowrap tabular-nums">
                           {total > 0 ? formatDuration(total) : "–"}
                         </td>
                       </tr>

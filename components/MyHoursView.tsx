@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { CheckCircle2, Clock, LogOut } from "lucide-react";
+import { Check, Clock, LogOut } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import Link from "next/link";
 import { BrandBar } from "@/components/BrandBar";
@@ -13,8 +13,8 @@ import {
 } from "@/components/WorkerCalendar";
 import { DAILY_LIMIT_MS, DAILY_WARN_MS, dailyLimitNote } from "@/lib/worktime";
 import { SignOutButton } from "@clerk/nextjs";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { StateTag } from "@/components/StateTag";
+import { Stamp } from "@/components/Stamp";
 import {
   berlinDateKey,
   formatDate,
@@ -143,29 +143,32 @@ export function MyHoursView({
         </div>
         <div className="grid gap-x-10 gap-y-4 md:grid-cols-2">
           <div className="flex min-w-0 flex-col gap-4">
-            {/* Status: icon + words, not just colour. */}
-            <Card
-              className={
-                current ? "bg-brand text-brand-foreground ring-brand" : ""
-              }
+            {/* Status: stamp + words, not just colour. One ruled receipt like the tap screen
+                (audit #10, #13): a maroon band when in, a paper band between ink rules when out. */}
+            <section
               aria-live="polite"
+              aria-label="Status"
+              className={
+                current
+                  ? "bg-brand p-4 text-brand-foreground"
+                  : "border-y border-foreground py-4"
+              }
             >
-              <CardContent className="flex items-center gap-4 py-2">
-                {current ? (
-                  <CheckCircle2 aria-hidden className="size-12 shrink-0" />
-                ) : (
-                  <Clock
-                    aria-hidden
-                    className="size-12 shrink-0 text-muted-foreground"
-                  />
-                )}
-                <div>
+              <div className="flex items-start gap-3">
+                <Stamp>
+                  {current ? (
+                    <Check className="size-7" strokeWidth={3} />
+                  ) : (
+                    <Clock className="size-7" />
+                  )}
+                </Stamp>
+                <div className="min-w-0">
                   <p
                     className={`label-mono text-sm ${current ? "" : "text-muted-foreground"}`}
                   >
                     {current ? "Status: In" : "Status: Out"}
                   </p>
-                  <p className="text-2xl font-bold">
+                  <p className="text-2xl leading-tight font-bold">
                     {current
                       ? `Clocked in since ${formatTime(current.clockIn)}`
                       : "Not clocked in"}
@@ -184,8 +187,8 @@ export function MyHoursView({
                           : "Tap the sticker to clock in"}
                   </p>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
+            </section>
 
             {/* What people open this screen for most: when do I work next? */}
             <NextShift upcoming={calendar?.upcoming} now={now} />
@@ -193,12 +196,14 @@ export function MyHoursView({
             {todayMs >= DAILY_WARN_MS && (
               <p
                 role="note"
-                className="flex flex-col gap-1 border-l-4 border-brand bg-card p-4 text-base"
+                className="flex flex-col gap-1 border-l-4 border-brand py-1 pl-4 text-base"
               >
-                <span className="label-mono text-xs font-bold text-brand">
-                  {todayMs > DAILY_LIMIT_MS
-                    ? "Over 10 hours"
-                    : "Almost 10 hours"}
+                <span>
+                  <StateTag tone="action">
+                    {todayMs > DAILY_LIMIT_MS
+                      ? "Over 10 hours"
+                      : "Almost 10 hours"}
+                  </StateTag>
                 </span>
                 {/* Same words as on the tap screen. */}
                 <span>{dailyLimitNote(todayMs)}</span>
@@ -209,10 +214,10 @@ export function MyHoursView({
               <p
                 key={s._id}
                 role="note"
-                className="flex flex-col gap-1 border-l-4 border-brand bg-card p-4 text-base"
+                className="flex flex-col gap-1 border-l-4 border-brand py-1 pl-4 text-base"
               >
-                <span className="label-mono text-xs font-bold text-brand">
-                  Forgot to clock out
+                <span>
+                  <StateTag tone="action">Forgot to clock out</StateTag>
                 </span>
                 <span>
                   You didn&apos;t clock out on {formatWeekday(s.clockIn)}{" "}
@@ -222,11 +227,12 @@ export function MyHoursView({
               </p>
             ))}
 
-            <p className="text-center text-base text-muted-foreground">
+            <p className="text-base text-muted-foreground">
               To clock in or out, tap your phone on the sticker at the entrance.
             </p>
 
-            <div className="grid grid-cols-2 gap-3">
+            {/* A ruled 2-up strip, like the dashboard numbers (no floating cards). */}
+            <dl className="grid grid-cols-2 border-y border-foreground">
               <TotalCard
                 title="This week"
                 subtitle={`${formatDateShort(week[0])} – ${formatDateShort(week[6])}`}
@@ -239,9 +245,9 @@ export function MyHoursView({
                 total={sum(inMonth)}
                 days={daysWorked(inMonth)}
               />
-            </div>
+            </dl>
             {current && (
-              <p className="-mt-2 text-center text-sm text-muted-foreground">
+              <p className="-mt-2 text-sm text-muted-foreground">
                 Totals include your current shift so far.
               </p>
             )}
@@ -306,20 +312,22 @@ function TotalCard({
   days: number;
 }) {
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle className="text-base">{title}</CardTitle>
-        <p className="text-sm text-muted-foreground">{subtitle}</p>
-      </CardHeader>
-      <CardContent>
-        <p className="text-3xl font-bold tabular-nums">
+    <div className="flex flex-col gap-1 border-foreground py-3 pr-3 not-first:border-l not-first:pl-4">
+      <dt className="flex flex-col">
+        <span className="label-mono text-xs">{title}</span>
+        <span className="label-mono text-xs text-muted-foreground">
+          {subtitle}
+        </span>
+      </dt>
+      <dd>
+        <span className="block text-3xl font-bold tabular-nums">
           {formatDuration(total)}
-        </p>
-        <p className="text-sm text-muted-foreground">
+        </span>
+        <span className="text-sm text-muted-foreground">
           {days} {days === 1 ? "day" : "days"}
-        </p>
-      </CardContent>
-    </Card>
+        </span>
+      </dd>
+    </div>
   );
 }
 
@@ -358,12 +366,12 @@ function ShiftRow({
       </div>
       {(isCurrent || shift.source === "manual" || shift.changedByManager) && (
         <div className="flex flex-wrap items-center gap-2">
-          {isCurrent && <Badge>Clocked in</Badge>}
+          {isCurrent && <StateTag tone="live">Clocked in</StateTag>}
           {shift.source === "manual" ? (
-            <Badge variant="outline">Added by manager</Badge>
+            <StateTag tone="info">Added by manager</StateTag>
           ) : (
             shift.changedByManager && (
-              <Badge variant="outline">Changed by manager</Badge>
+              <StateTag tone="info">Changed by manager</StateTag>
             )
           )}
           {shift.changeReason && (

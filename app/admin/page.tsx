@@ -16,7 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { errorMessage } from "@/lib/errors";
-import { Badge } from "@/components/ui/badge";
+import { StateTag } from "@/components/StateTag";
 import { Button } from "@/components/ui/button";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { AdminPage } from "@/components/admin/AdminShell";
@@ -127,7 +127,8 @@ export default function AdminDashboard() {
     <AttentionItem
       key={`notin-${r._id}`}
       urgent={urgent}
-      label={`Not clocked in / ${r.locationName}${
+      state="Not clocked in"
+      where={`${r.locationName}${
         r.status !== "working" ? ` / Marked ${STATUS_LABELS[r.status]}` : ""
       }`}
       name={r.name}
@@ -222,40 +223,42 @@ export default function AdminDashboard() {
                   Nobody here right now.
                 </p>
               ) : (
-                <ul className="flex flex-col divide-y divide-border">
+                // One grid for the whole list (rows are subgrids), so the SINCE column
+                // starts at the same x on every row and names stay on one line (audit #2).
+                <ul className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 divide-y divide-border">
                   {g.people.map((s) => (
                     <li
                       key={s.shiftId}
-                      className="flex items-baseline justify-between gap-3 py-3"
+                      className="col-span-3 grid grid-cols-subgrid items-center py-2"
                     >
-                      <span className="flex flex-col">
-                        <span className="text-lg font-medium">{s.name}</span>
+                      <span className="flex min-w-0 flex-col">
+                        <span className="truncate text-lg font-medium">
+                          {s.name}
+                        </span>
                         {/* Helping out at another place than usual. */}
                         {s.homeLocationName && !s.worksHere && (
-                          <span className="label-mono text-xs text-muted-foreground">
+                          <span className="label-mono truncate text-xs text-muted-foreground">
                             Usually {s.homeLocationName}
                           </span>
                         )}
                       </span>
-                      <span className="flex items-baseline gap-2">
-                        <span className="text-base tabular-nums">
-                          <span className="label-mono text-xs text-muted-foreground">
-                            Since {formatTime(s.clockIn)}
-                          </span>{" "}
-                          <span className="font-bold whitespace-nowrap">
-                            {formatDuration(now - s.clockIn)}
-                          </span>
+                      <span className="flex flex-col tabular-nums">
+                        <span className="label-mono text-xs whitespace-nowrap text-muted-foreground">
+                          Since {formatTime(s.clockIn)}
                         </span>
-                        {/* Left without tapping out? Fix it here instead of on Hours. */}
-                        <Button
-                          variant="ghost"
-                          className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
-                          aria-label={`${s.name} left without clocking out? Add the clock-out time`}
-                          onClick={() => clockOutFor(s)}
-                        >
-                          Clocked out?
-                        </Button>
+                        <span className="text-base font-bold whitespace-nowrap">
+                          {formatDuration(now - s.clockIn)}
+                        </span>
                       </span>
+                      {/* Left without tapping out? Fix it here instead of on Hours. */}
+                      <Button
+                        variant="ghost"
+                        className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
+                        aria-label={`${s.name} left without clocking out? Add the clock-out time`}
+                        onClick={() => clockOutFor(s)}
+                      >
+                        Clocked out?
+                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -301,7 +304,9 @@ export default function AdminDashboard() {
               className="flex items-center gap-3 border-b border-foreground pb-2 text-xl font-bold"
             >
               Needs attention
-              {attentionCount > 0 && <Badge variant="brand">Urgent</Badge>}
+              {attentionCount > 0 && (
+                <StateTag tone="action">Urgent</StateTag>
+              )}
             </h2>
             {attentionCount + infoCount === 0 ? (
               <p className="py-4 text-base text-muted-foreground">
@@ -316,11 +321,12 @@ export default function AdminDashboard() {
                     <AttentionItem
                       key={s.shiftId}
                       urgent
-                      label={`${
+                      state={
                         forgot
                           ? "Forgot to clock out"
                           : "Still clocked in after being deactivated"
-                      }${s.locationName ? ` / ${s.locationName}` : ""}`}
+                      }
+                      where={s.locationName}
                       name={s.name}
                       detail={
                         <>
@@ -350,7 +356,8 @@ export default function AdminDashboard() {
                   <AttentionItem
                     key={`day-${d.employeeId}-${d.date}`}
                     urgent
-                    label="Over 10 hours / needs check"
+                    state="Over 10 hours"
+                    where="needs check"
                     name={d.name}
                     detail={
                       <>
@@ -381,9 +388,8 @@ export default function AdminDashboard() {
                     <AttentionItem
                       key={`limit-${s.shiftId}`}
                       urgent={false}
-                      label={`${over ? "Over 10 hours" : "Almost 10 hours"}${
-                        s.locationName ? ` / ${s.locationName}` : ""
-                      }`}
+                      state={over ? "Over 10 hours" : "Almost 10 hours"}
+                      where={s.locationName}
                       name={s.name}
                       detail={
                         <>
@@ -452,14 +458,26 @@ export default function AdminDashboard() {
                           Nothing planned here.
                         </p>
                       ) : (
-                        <ul className="flex flex-col divide-y divide-border">
-                          {rows.map((r) => (
-                            <li
-                              key={r._id}
-                              className="flex flex-wrap items-baseline justify-between gap-x-3 py-2"
-                            >
-                              <span className="flex items-baseline gap-2">
-                                <span className="flex flex-col">
+                        // Rows share one grid: name | state tag | time, so the tags form a
+                        // straight column instead of starting where each name ends (audit #3).
+                        <ul className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 divide-y divide-border">
+                          {rows.map((r) => {
+                            const isIn = inNow.some(
+                              (s) => s.employeeId === r.employeeId,
+                            );
+                            const notOut =
+                              !isIn &&
+                              attention.some(
+                                (s) =>
+                                  s.employeeId === r.employeeId &&
+                                  now - s.clockIn > STALE_OPEN_MS,
+                              );
+                            return (
+                              <li
+                                key={r._id}
+                                className="col-span-3 grid grid-cols-subgrid items-baseline py-2"
+                              >
+                                <span className="flex min-w-0 flex-col">
                                   <span className="text-base font-medium">
                                     {r.name}
                                   </span>
@@ -469,51 +487,44 @@ export default function AdminDashboard() {
                                     </span>
                                   )}
                                 </span>
-                                {inNow.some(
-                                  (s) => s.employeeId === r.employeeId,
-                                ) ? (
-                                  <Badge>In now</Badge>
-                                ) : (
-                                  attention.some(
-                                    (s) =>
-                                      s.employeeId === r.employeeId &&
-                                      now - s.clockIn > STALE_OPEN_MS,
-                                  ) && (
-                                    <Badge variant="brand">
+                                <span className="flex flex-col items-start gap-1">
+                                  {isIn && <StateTag tone="live">In now</StateTag>}
+                                  {notOut && (
+                                    <StateTag tone="action">
                                       Not clocked out
-                                    </Badge>
-                                  )
-                                )}
-                                {isLate(r) && (
-                                  <Badge variant="brand">Not in</Badge>
-                                )}
-                                {r.absence && (
-                                  <Badge variant="outline">Not coming</Badge>
-                                )}
-                              </span>
-                              <span className="text-base whitespace-nowrap tabular-nums">
-                                {formatTime(r.start)}–{formatTime(r.end)}
-                              </span>
-                              {r.absence && (
-                                <span className="flex basis-full items-center justify-between gap-3">
-                                  <span className="text-sm text-muted-foreground">
-                                    Not coming · {r.absence.reason} ·{" "}
-                                    {r.absence.byName}
-                                  </span>
-                                  <Button
-                                    variant="ghost"
-                                    className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
-                                    aria-label={`Undo: ${r.name} is coming after all`}
-                                    onClick={() =>
-                                      void undoAbsence(r._id, r.name)
-                                    }
-                                  >
-                                    Undo
-                                  </Button>
+                                    </StateTag>
+                                  )}
+                                  {isLate(r) && (
+                                    <StateTag tone="action">Not in</StateTag>
+                                  )}
+                                  {r.absence && (
+                                    <StateTag tone="info">Not coming</StateTag>
+                                  )}
                                 </span>
-                              )}
-                            </li>
-                          ))}
+                                <span className="text-right text-base whitespace-nowrap tabular-nums">
+                                  {formatTime(r.start)}–{formatTime(r.end)}
+                                </span>
+                                {r.absence && (
+                                  <span className="col-span-3 flex items-center justify-between gap-3">
+                                    <span className="text-sm text-muted-foreground">
+                                      Not coming · {r.absence.reason} ·{" "}
+                                      {r.absence.byName}
+                                    </span>
+                                    <Button
+                                      variant="ghost"
+                                      className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
+                                      aria-label={`Undo: ${r.name} is coming after all`}
+                                      onClick={() =>
+                                        void undoAbsence(r._id, r.name)
+                                      }
+                                    >
+                                      Undo
+                                    </Button>
+                                  </span>
+                                )}
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
                     </section>
@@ -582,37 +593,43 @@ function Stat({
 // Urgent rows have a maroon edge (counted in the number); heads-ups a grey one + "Heads-up".
 function AttentionItem({
   urgent,
-  label,
+  state,
+  where,
   name,
   detail,
   todo,
   actions,
 }: {
   urgent: boolean;
-  label: string;
+  /** The state word, shown as a StateTag (maroon = needs action, outline = heads-up). */
+  state: string;
+  /** Place or extra context after the tag, in mono. */
+  where?: string;
   name: string;
   detail: ReactNode;
   todo: string;
   actions?: ReactNode;
 }) {
+  // The left rule wraps the text AND the buttons, so each item reads as one unit (audit #5).
   return (
-    <li className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+    <li className="py-4">
       <div
-        className={`flex flex-col gap-1 border-l-4 pl-3 ${urgent ? "border-brand" : "border-muted-foreground"}`}
+        className={`flex flex-col gap-3 border-l-4 pl-3 sm:flex-row sm:items-center sm:justify-between ${urgent ? "border-brand" : "border-muted-foreground"}`}
       >
-        <span className="label-mono text-xs text-muted-foreground">
-          {!urgent && "Heads-up / "}
-          {label}
-        </span>
-        <span className="text-lg font-bold">{name}</span>
-        <span className="text-base">{detail}</span>
-        <span className="text-sm text-muted-foreground">{todo}</span>
-      </div>
-      {actions && (
-        <div className="flex flex-wrap gap-2 self-start sm:shrink-0 sm:self-center">
-          {actions}
+        <div className="flex flex-col gap-1">
+          <span className="label-mono flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+            {!urgent && <span>Heads-up /</span>}
+            <StateTag tone={urgent ? "action" : "info"}>{state}</StateTag>
+            {where && <span>/ {where}</span>}
+          </span>
+          <span className="text-lg font-bold">{name}</span>
+          <span className="text-base">{detail}</span>
+          <span className="text-sm text-muted-foreground">{todo}</span>
         </div>
-      )}
+        {actions && (
+          <div className="flex flex-wrap gap-2 sm:shrink-0">{actions}</div>
+        )}
+      </div>
     </li>
   );
 }

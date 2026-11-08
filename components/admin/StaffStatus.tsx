@@ -24,15 +24,24 @@ export const STATUS_ORDER: StaffStatus[] = [
 // the word is always written on the tag, so colour is never the only signal. Places and
 // statuses use different colours, so a place tag can't be mistaken for a status.
 const STATUS_COLORS: Record<StaffStatus, string> = {
-  working: "border-[#8DB58A] bg-[#DCEBD9] text-[#1E4D23]",
+  working: "", // quiet text, see StatusTag
   vacation: "border-[#8FA6CF] bg-[#DAE3F3] text-[#1F3B66]",
   sick: "border-[#D9A09A] bg-[#F6DAD7] text-[#720B03]",
   off: "border-[#B9B5AC] bg-[#E7E5E0] text-[#3A3A3A]",
   training: "border-[#DDA47A] bg-[#F8DFCC] text-[#7A3A0B]",
 };
 
-/** Small square status tag, colour-coded. */
+/**
+ * Small square status tag, colour-coded. Working is the normal case, so it is quiet text
+ * (still the word, same height as a tag); colour is kept for the exceptions (audit #21).
+ */
 export function StatusTag({ status }: { status: StaffStatus }) {
+  if (status === "working")
+    return (
+      <span className="label-mono inline-flex h-6 items-center text-[0.7rem] text-muted-foreground">
+        {STATUS_LABELS.working}
+      </span>
+    );
   return (
     <Badge variant="outline" className={STATUS_COLORS[status]}>
       {STATUS_LABELS[status]}

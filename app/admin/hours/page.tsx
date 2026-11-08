@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
+import { StateTag } from "@/components/StateTag";
+import { RowAction } from "@/components/admin/RowAction";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -384,7 +386,9 @@ function HoursView({
                   ))}
                 </ul>
                 {totalList.length > 1 && (
-                  <p className="flex items-baseline justify-between gap-3 border-t border-foreground py-2 sm:max-w-sm 2xl:max-w-none">
+                  // Full width: the rule runs under every column and the total lines up
+                  // with the right edge of the last column (audit #6).
+                  <p className="flex items-baseline justify-between gap-3 border-t border-foreground py-2">
                     <span className="text-base font-bold">Everyone</span>
                     <span className="text-base font-bold tabular-nums">
                       {formatDuration(grandTotal)}
@@ -536,22 +540,19 @@ function ShiftRow({
         {!r.voided && (
           // Quiet text buttons (still 44px tall), so a long table isn't a wall of buttons.
           <div className="flex justify-end">
-            <Button
-              variant="ghost"
-              className="h-11 px-3 text-muted-foreground hover:text-foreground"
+            <RowAction
               onClick={onEdit}
               aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
             >
               Edit
-            </Button>
-            <Button
-              variant="ghost"
-              className="h-11 px-3 text-muted-foreground hover:text-brand"
+            </RowAction>
+            <RowAction
+              tone="danger"
               onClick={onVoid}
               aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
             >
               Remove
-            </Button>
+            </RowAction>
           </div>
         )}
       </TableCell>
@@ -627,9 +628,7 @@ function ExportCheckDialog({
                       Add clock-out time
                     </Button>
                   ) : (
-                    <span className="label-mono text-xs text-muted-foreground">
-                      Still clocked in
-                    </span>
+                    <StateTag tone="live">Still clocked in</StateTag>
                   )}
                 </li>
               ))}

@@ -23,6 +23,7 @@ import {
 import { api } from "@/convex/_generated/api";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { Button } from "@/components/ui/button";
+import { Stamp } from "@/components/Stamp";
 import {
   berlinDateKey,
   formatDate,
@@ -496,10 +497,7 @@ function Screen({
         {/* The status region makes screen readers announce the result; the h1 stays a heading. */}
         <div role="status" className="flex flex-col gap-2">
           <div className="flex items-center gap-3">
-            {/* Square stamp, matching the print style (no round badges). */}
-            <span className="flex size-12 shrink-0 items-center justify-center border-2 border-current">
-              {icon}
-            </span>
+            <Stamp>{icon}</Stamp>
             <h1 className="text-3xl leading-tight font-bold tracking-tight uppercase">
               {title}
             </h1>
@@ -553,7 +551,8 @@ function Screen({
         )}
         {/* Shared or borrowed phone: say whose account it is and what to do. */}
         {person && (
-          <div className="flex flex-col items-center gap-0 text-center text-sm opacity-80">
+          // Left-aligned like the rest of the receipt (audit #8).
+          <div className="flex flex-col items-start gap-0 text-left text-sm opacity-80">
             <p>
               {recorded
                 ? `Not you? This was recorded for ${person}. Sign out, then tell your manager.`
@@ -562,7 +561,7 @@ function Screen({
             <SignOutButton>
               <button
                 type="button"
-                className="label-mono inline-flex h-11 items-center justify-center px-3 text-sm underline underline-offset-4 focus-visible:outline-current"
+                className="label-mono inline-flex h-11 items-center text-sm underline underline-offset-4 focus-visible:outline-current"
               >
                 Sign out
               </button>
@@ -587,7 +586,9 @@ function BigButton({
     <Button
       onClick={onClick}
       variant={variant}
-      className={`h-auto min-h-14 w-full rounded-none px-4 py-3 text-xl font-semibold whitespace-normal ${variant === "outline" ? "border-2 border-current" : ""}`}
+      // Long labels ("Clock out of Hotel and clock in here") may take two lines: left-aligned,
+      // like the receipt above, so the wrap reads as intended (audit #8).
+      className={`h-auto min-h-14 w-full justify-start rounded-none px-4 py-3 text-left text-xl leading-snug font-semibold whitespace-normal ${variant === "outline" ? "border-2 border-current" : ""}`}
     >
       {children}
     </Button>
