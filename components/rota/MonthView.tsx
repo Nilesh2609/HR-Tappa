@@ -72,8 +72,13 @@ export function MonthView({
             ? dayPlans.length
             : new Set(dayPlans.map((p) => p.employeeId)).size;
           // Status has no dates, so only today and later are flagged (sick, deactivated…).
+          // "Not coming" (marked on the dashboard) shows on any day.
           const flagOf = (p: (typeof dayPlans)[number]) =>
-            d >= today ? shiftFlag(p.status, p.active) : null;
+            p.absenceReason
+              ? `Not coming · ${p.absenceReason}`
+              : d >= today
+                ? shiftFlag(p.status, p.active)
+                : null;
           const flagged = dayPlans.filter((p) => flagOf(p) !== null).length;
           const isToday = d === today;
           return (
@@ -150,7 +155,8 @@ export function MonthView({
           ? "The number is how many shifts they have that day. Click a day to open its week and plan or change shifts."
           : "The number is how many people are planned that day. Click a day to open its week and plan or change shifts."}{" "}
         Shifts of people who are sick, on vacation or otherwise not working
-        right now are marked with their status.
+        right now are marked with their status; shifts marked &ldquo;Not
+        coming&rdquo; say so.
       </p>
     </div>
   );

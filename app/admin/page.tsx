@@ -58,24 +58,35 @@ function sinceText(ms: number): string {
 export default function AdminDashboard() {
   const open = useQuery(api.shifts.openNow);
   const places = useQuery(api.locations.list);
-  const planned = useQuery(api.rota.today);
+  const now = useNow();
+  // The page's own Berlin date: at midnight it changes, so the schedule moves on to the new
+  // day by itself (the query can't notice time passing).
+  const todayKey = now === null ? null : berlinDateKey(now);
+  const planned = useQuery(
+    api.rota.today,
+    todayKey === null ? "skip" : { date: todayKey },
+  );
   const longDays = useQuery(api.shifts.longDays);
   const [checkDay, setCheckDay] = useState<LongDay | null>(null);
-  const now = useNow();
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
   const [notComing, setNotComing] = useState<NotComingPlan | null>(null);
   const setAbsence = useMutation(api.rota.setAbsence);
 
-  async function undoAbsence(id: Id<"plannedShifts">, name: string) {
+  async function undoAbsence(id: Id<"plannedShifts">, message: string) {
     try {
       await setAbsence({ id });
-      toast.success(`${name} is expected again`);
+      toast.success(message);
     } catch (err) {
       toast.error(errorMessage(err));
     }
   }
 
-  if (open === undefined || places === undefined || now === null) {
+  if (
+    open === undefined ||
+    places === undefined ||
+    now === null ||
+    todayKey === null
+  ) {
     return <LoadingBlocks />;
   }
 
@@ -98,7 +109,16 @@ export default function AdminDashboard() {
   type Planned = NonNullable<typeof planned>[number];
   const isLate = (r: Planned) =>
     r.active && !r.tappedIn && !r.absence && now - r.start > LATE_MS;
-  const late = (planned ?? []).filter(isLate);
+  // Plans at places that are still active (the lists below are per active place). Rows also
+  // hold yesterday's night shifts that run past midnight (r.date = yesterday).
+  const plannedHere = (planned ?? []).filter((r) =>
+    places.some((p) => p._id === r.locationId),
+  );
+  // Counts people, not shifts: a split day is one person (same as the Schedule).
+  const plannedPeople = new Set(
+    plannedHere.filter((r) => r.date === todayKey).map((r) => r.employeeId),
+  ).size;
+  const late = plannedHere.filter(isLate);
   const notIn = late.filter((r) => r.status === "working");
   const notInInfo = late.filter((r) => r.status !== "working");
   const attentionCount =
@@ -133,7 +153,7 @@ export default function AdminDashboard() {
       name={r.name}
       detail={
         <>
-          Planned{" "}
+          Planned{r.date !== todayKey && " yesterday"}{" "}
           <span className="font-bold whitespace-nowrap tabular-nums">
             {formatTime(r.start)}–{formatTime(r.end)}
           </span>
@@ -288,7 +308,10 @@ export default function AdminDashboard() {
           value={attentionCount}
           urgent={attentionCount > 0}
         />
-        <Stat label="Planned today" value={planned?.length ?? "–"} />
+        <Stat
+          label="Planned today"
+          value={planned === undefined ? "–" : plannedPeople}
+        />
       </dl>
 
       {/* Desktop: the work (attention + who's in) on the left, today's plan on the right. */}
@@ -424,14 +447,17 @@ export default function AdminDashboard() {
                 Open schedule
               </Link>
             </h2>
-            {planned === undefined ? null : planned.length === 0 ? (
+            {planned === undefined ? null : plannedHere.length === 0 ? (
               <p className="py-4 text-base text-muted-foreground">
                 Nothing planned for today.
               </p>
             ) : (
               <div className="grid gap-x-8 md:grid-cols-2 xl:grid-cols-1">
                 {places.map((p) => {
-                  const rows = planned.filter((r) => r.locationId === p._id);
+                  const rows = plannedHere.filter(
+                    (r) => r.locationId === p._id,
+                  );
+                  const people = new Set(rows.map((r) => r.employeeId)).size;
                   return (
                     <section
                       key={p._id}
@@ -442,7 +468,7 @@ export default function AdminDashboard() {
                         <span className="label-mono text-sm">{p.name}</span>
                         <span className="label-mono text-sm">
                           <span className="text-lg font-bold tabular-nums">
-                            {rows.length}
+                            {people}
                           </span>{" "}
                           planned
                         </span>
@@ -469,8 +495,13 @@ export default function AdminDashboard() {
                                     </span>
                                   )}
                                 </span>
-                                {inNow.some(
-                                  (s) => s.employeeId === r.employeeId,
+                                {/* In now for this shift: tapped in for it and in at this place
+                                    (not on every row of someone with a split day). */}
+                                {r.tappedIn &&
+                                inNow.some(
+                                  (s) =>
+                                    s.employeeId === r.employeeId &&
+                                    s.locationId === r.locationId,
                                 ) ? (
                                   <Badge>In now</Badge>
                                 ) : (
@@ -487,28 +518,45 @@ export default function AdminDashboard() {
                                 {isLate(r) && (
                                   <Badge variant="brand">Not in</Badge>
                                 )}
-                                {r.absence && (
+                                {/* Marked Not coming but tapped in anyway: they came, so
+                                    don't say both; the line below offers to clear it. */}
+                                {r.absence && !r.tappedIn && (
                                   <Badge variant="outline">Not coming</Badge>
                                 )}
                               </span>
                               <span className="text-base whitespace-nowrap tabular-nums">
+                                {r.date !== todayKey && (
+                                  <span className="label-mono text-xs text-muted-foreground">
+                                    Yesterday{" "}
+                                  </span>
+                                )}
                                 {formatTime(r.start)}–{formatTime(r.end)}
                               </span>
                               {r.absence && (
                                 <span className="flex basis-full items-center justify-between gap-3">
                                   <span className="text-sm text-muted-foreground">
-                                    Not coming · {r.absence.reason} ·{" "}
-                                    {r.absence.byName}
+                                    {r.tappedIn
+                                      ? `Came after all · was marked Not coming (${r.absence.reason})`
+                                      : `Not coming · ${r.absence.reason} · ${r.absence.byName}`}
                                   </span>
                                   <Button
                                     variant="ghost"
                                     className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
-                                    aria-label={`Undo: ${r.name} is coming after all`}
+                                    aria-label={
+                                      r.tappedIn
+                                        ? `Clear "Not coming" for ${r.name}`
+                                        : `Undo: ${r.name} is coming after all`
+                                    }
                                     onClick={() =>
-                                      void undoAbsence(r._id, r.name)
+                                      void undoAbsence(
+                                        r._id,
+                                        r.tappedIn
+                                          ? `"Not coming" cleared for ${r.name}`
+                                          : `${r.name} is expected again`,
+                                      )
                                     }
                                   >
-                                    Undo
+                                    {r.tappedIn ? "Clear" : "Undo"}
                                   </Button>
                                 </span>
                               )}
