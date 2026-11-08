@@ -2,7 +2,7 @@
 
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
-import { Badge } from "@/components/ui/badge";
+import { StateTag } from "@/components/StateTag";
 import { Button } from "@/components/ui/button";
 import {
   berlinDateKey,
@@ -106,11 +106,11 @@ export function ShiftNotes({
 
   return (
     <div className="flex flex-wrap items-center gap-1.5 no-underline">
-      {r.voided && <Badge variant="outline">Removed</Badge>}
+      {r.voided && <StateTag tone="info">Removed</StateTag>}
       {/* 10-hour daily limit (all of that person's shifts that day). Never cut, only flagged. */}
       {overLimit && (
         <>
-          <Badge variant={r.dayCheck ? "outline" : "brand"}>Over 10h</Badge>
+          <StateTag tone={r.dayCheck ? "info" : "action"}>Over 10h</StateTag>
           <span className="text-xs text-muted-foreground">
             Day {formatDuration(r.dayTotalMs)}
             {r.dayRunning ? " so far" : ""} ·{" "}
@@ -132,13 +132,13 @@ export function ShiftNotes({
           )}
         </>
       )}
-      {open && !stale && !r.voided && <Badge>Still clocked in</Badge>}
+      {open && !stale && !r.voided && <StateTag tone="live">Still clocked in</StateTag>}
       {stale && !r.voided && (
-        <Badge variant="destructive">Forgot to clock out</Badge>
+        <StateTag tone="action">Forgot to clock out</StateTag>
       )}
-      {r.source === "manual" && <Badge variant="outline">Added by hand</Badge>}
+      {r.source === "manual" && <StateTag tone="info">Added by hand</StateTag>}
       {r.source === "nfc" && r.edited && !r.voided && (
-        <Badge variant="outline">Edited</Badge>
+        <StateTag tone="info">Edited</StateTag>
       )}
       {(r.editReason || wasChanged) && (
         <span className="text-xs text-muted-foreground">

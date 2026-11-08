@@ -5,7 +5,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
-import { Badge } from "@/components/ui/badge";
+import { StateTag } from "@/components/StateTag";
+import { RowAction } from "@/components/admin/RowAction";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -143,7 +144,7 @@ export default function EmployeesPage() {
         <div className="flex flex-col gap-6">
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
             <div className="grid w-full max-w-sm gap-1">
-              <Label htmlFor="employee-search" className="label-mono text-xs">
+              <Label htmlFor="employee-search">
                 Search
               </Label>
               <Input
@@ -266,36 +267,31 @@ export default function EmployeesPage() {
                             />
                           </TableCell>
                           <TableCell className="text-right">
-                            <div className="flex flex-col items-end gap-2 sm:flex-row sm:justify-end">
-                              <Button
-                                variant="outline"
-                                className="h-11 min-w-20 px-4"
+                            <div className="flex flex-col items-end sm:flex-row sm:justify-end">
+                              <RowAction
                                 onClick={() => openEdit(e)}
                                 aria-label={`Edit ${e.name}`}
                               >
                                 Edit
-                              </Button>
+                              </RowAction>
                               {e.active ? (
-                                <Button
-                                  variant="ghost"
-                                  className="h-11 min-w-20 px-4"
+                                <RowAction
+                                  tone="danger"
                                   onClick={() => setToDeactivate(e)}
                                   disabled={e.isMe}
                                   aria-label={`Deactivate ${e.name}`}
                                 >
                                   Deactivate
-                                </Button>
+                                </RowAction>
                               ) : (
-                                <Button
-                                  variant="ghost"
-                                  className="h-11 min-w-20 px-4"
+                                <RowAction
                                   onClick={() =>
                                     changeActive(e._id, e.name, true)
                                   }
                                   aria-label={`Reactivate ${e.name}`}
                                 >
                                   Reactivate
-                                </Button>
+                                </RowAction>
                               )}
                             </div>
                           </TableCell>
@@ -382,7 +378,7 @@ function StatusBadge({
       {active ? (
         <StatusTag status={status} />
       ) : (
-        <Badge variant="outline">Deactivated</Badge>
+        <StateTag tone="info">Deactivated</StateTag>
       )}
       {active && !signedIn && (
         <span className="text-xs text-muted-foreground">Not signed in yet</span>

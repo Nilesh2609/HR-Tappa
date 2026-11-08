@@ -60,7 +60,8 @@ export function NextShift({
     );
   }
   return (
-    <p className="border-l-4 border-foreground bg-card p-3 text-base">
+    // A ruled row on the paper (no filled panel), like the rest of the /me receipt (audit #10).
+    <p className="border-b border-foreground pb-3 text-base">
       <span className="label-mono block text-xs text-muted-foreground">
         Next shift
       </span>

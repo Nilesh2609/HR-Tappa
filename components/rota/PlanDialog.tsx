@@ -438,7 +438,7 @@ function PlanForm({
       </div>
 
       <div className="grid gap-2">
-        <span id="plan-presets" className="text-sm font-medium">
+        <span id="plan-presets" className="label-mono text-xs">
           Quick pick
         </span>
         <div

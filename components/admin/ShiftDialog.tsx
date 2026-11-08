@@ -311,7 +311,7 @@ function ShiftForm({
       )}
 
       <fieldset className="grid grid-cols-2 gap-3">
-        <legend className="mb-2 text-sm font-medium">Clock-in</legend>
+        <legend className="label-mono mb-2 text-xs">Clock-in</legend>
         <div className="grid gap-1">
           <Label htmlFor="in-date" className="text-muted-foreground">
             Date
@@ -358,7 +358,7 @@ function ShiftForm({
       </fieldset>
 
       <fieldset className="grid grid-cols-2 gap-3" disabled={stillWorking}>
-        <legend className="mb-2 text-sm font-medium">Clock-out</legend>
+        <legend className="label-mono mb-2 text-xs">Clock-out</legend>
         <div className="grid gap-1">
           <Label htmlFor="out-date" className="text-muted-foreground">
             Date
