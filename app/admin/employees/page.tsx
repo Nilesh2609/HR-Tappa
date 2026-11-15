@@ -169,18 +169,21 @@ export default function EmployeesPage() {
                 autoComplete="off"
               />
             </div>
-            {places !== undefined && places.length > 1 && (
-              <PlaceFilter
-                label="Works at"
-                places={places}
-                value={place}
-                onChange={setPlace}
-              />
-            )}
             {filtering && (
               <p role="status" className="pb-3 text-sm text-muted-foreground">
                 {shown.length} of {employees.length}
               </p>
+            )}
+            {/* Search at the left edge, Works at at the right edge (Nilesh, 2026-11-15). */}
+            {places !== undefined && places.length > 1 && (
+              <div className="sm:ml-auto">
+                <PlaceFilter
+                  label="Works at"
+                  places={places}
+                  value={place}
+                  onChange={setPlace}
+                />
+              </div>
             )}
           </div>
           {shown.length === 0 ? (
