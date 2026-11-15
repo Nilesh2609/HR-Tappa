@@ -41,7 +41,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const home = asManager ? "/schedule" : "/admin";
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
+    // data-density: compact sizes on a desk (see the compact block in app/globals.css).
+    <div data-density="compact" className="flex min-h-dvh flex-1 flex-col">
       <div className="flex flex-1">
         {/* Desktop: sidebar. */}
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-foreground bg-card lg:flex">

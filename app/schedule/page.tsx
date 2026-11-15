@@ -583,11 +583,11 @@ export default function SchedulePage() {
               {/* Column widths here: with table-fixed the first row decides them, and that is
                   now the summary row, not the day names. */}
               <colgroup>
-                <col className="w-36" />
+                <col className="w-[144px]" />
                 {days.map((d) => (
                   <col key={d} />
                 ))}
-                <col className="w-20" />
+                <col className="w-[84px]" />
               </colgroup>
               <thead>
                 {/* Day summary above the day names: at the Hotel, booked rooms that night
