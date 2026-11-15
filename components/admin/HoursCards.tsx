@@ -150,7 +150,9 @@ export function shiftFacts(r: HoursRow, now: number) {
   const overLimit = !r.voided && r.dayTotalMs > DAILY_LIMIT_MS;
   const needsCheck = overLimit && !r.dayCheck && !r.dayRunning;
   const onBreak = r.pay.openBreakSince !== undefined;
-  const hasBreak = r.pay.breakMs > 0;
+  // Tag only for breaks someone took or said (the legal minimum alone would tag nearly every
+  // row; it shows in the details instead).
+  const hasBreak = r.pay.tappedMs + r.pay.declaredMs > 0;
   // Breaks changed by an admin (compared with what was there before their first change).
   const breaksChanged =
     r.originalBreaks !== undefined &&

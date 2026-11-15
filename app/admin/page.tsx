@@ -308,7 +308,7 @@ export default function AdminDashboard() {
                             <span className="mt-1 flex flex-wrap items-center gap-1.5">
                               <StateTag tone="info">On break</StateTag>
                               <span className="label-mono text-xs text-muted-foreground tabular-nums">
-                                since {formatTime(s.onBreakSince)} ·{" "}
+                                from {formatTime(s.onBreakSince)} ·{" "}
                                 {formatDuration(now - s.onBreakSince)}
                               </span>
                             </span>

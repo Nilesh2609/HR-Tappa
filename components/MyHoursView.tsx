@@ -298,8 +298,9 @@ export function MyHoursView({
               </dl>
               <p className="mt-1 text-sm text-muted-foreground">
                 {current ? "Totals include your current shift so far. " : ""}
-                Breaks are not paid, so they are taken off (at least 30 min
-                over 6 hours, by law).
+                Breaks are not paid, so they are taken off. Over 6 hours the
+                law needs a 30-minute break: what you didn&apos;t take is
+                taken off too.
               </p>
             </div>
           </div>
@@ -457,7 +458,7 @@ function ShiftRow({
   ];
   const tags =
     onBreak ||
-    (pay?.breakMs ?? 0) > 0 ||
+    (pay?.tappedMs ?? 0) + (pay?.declaredMs ?? 0) > 0 ||
     isCurrent ||
     isForgotten ||
     overLimit ||
@@ -516,7 +517,7 @@ function ShiftRow({
         <div className="flex flex-wrap items-center gap-1.5">
           {isCurrent && !onBreak && <StateTag tone="live">Clocked in</StateTag>}
           {onBreak && <StateTag tone="live">On break</StateTag>}
-          {!onBreak && (pay?.breakMs ?? 0) > 0 && (
+          {!onBreak && (pay?.tappedMs ?? 0) + (pay?.declaredMs ?? 0) > 0 && (
             <StateTag tone="info">Break</StateTag>
           )}
           {isForgotten && (

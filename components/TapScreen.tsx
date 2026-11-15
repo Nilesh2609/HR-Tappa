@@ -758,7 +758,7 @@ function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
               ? "Saving…"
               : answer
                 ? `Saved: ${answer.minutes === 0 ? "no break" : `${answer.minutes} min`}. You can change it for 10 minutes.`
-                : "Minutes · at least 30 min are taken off by law over 6 hours"}
+                : "Minutes · over 6 hours the law needs a 30-min break; what's missing is taken off"}
           </p>
           {error && (
             <p role="alert" className="text-base font-semibold">
