@@ -179,18 +179,21 @@ describe("durations", () => {
 
 describe("date ranges (dd.MM.yyyy, shared parts once)", () => {
   it("same month", () => {
-    expect(formatDateRange("2026-11-09", "2026-11-15")).toBe("09.–15.11.2026");
+    expect(formatDateRange("2026-11-09", "2026-11-15")).toBe("9 – 15 Nov 2026");
   });
   it("across months", () => {
-    expect(formatDateRange("2026-11-30", "2026-12-06")).toBe("30.11.–06.12.2026");
+    expect(formatDateRange("2026-11-30", "2026-12-06")).toBe("30 Nov – 6 Dec 2026");
   });
   it("across years", () => {
     expect(formatDateRange("2026-12-28", "2027-01-03")).toBe(
-      "28.12.2026–03.01.2027",
+      "28 Dec 2026 – 3 Jan 2027",
+    );
+    expect(formatDateRange("2025-12-29", "2026-01-04")).toBe(
+      "29 Dec 2025 – 4 Jan 2026",
     );
   });
   it("one day", () => {
-    expect(formatDateRange("2026-11-09", "2026-11-09")).toBe("09.11.2026");
+    expect(formatDateRange("2026-11-09", "2026-11-09")).toBe("9 Nov 2026");
   });
 });
 
