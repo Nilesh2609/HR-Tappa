@@ -89,6 +89,9 @@ type Period = "week" | "month" | "custom";
 
 const ALL = "all";
 const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
+// Totals strip hidden for now (Nilesh, 2026-11-15). The sums are still worked out here and
+// the Excel export keeps its "Totals" sheet; set to true to show the strip again.
+const SHOW_TOTALS = false;
 
 export default function TimesheetPage() {
   // useSearchParams needs a Suspense boundary in the App Router.
@@ -541,7 +544,21 @@ function TimesheetView({
         // Very wide screens (≥1536px): table on the left, totals beside it, staying in view.
         // Otherwise totals sit above the table (names in columns), so the table keeps its
         // full width.
-        <div className="grid items-start gap-x-10 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div
+          className={
+            SHOW_TOTALS
+              ? "grid items-start gap-x-10 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_22rem]"
+              : "grid items-start gap-y-3"
+          }
+        >
+          {/* Strip hidden: the "not counted" hint stays as a quiet line, only when it matters. */}
+          {!SHOW_TOTALS && openCount > 0 && (
+            <p className="label-mono text-xs text-muted-foreground">
+              <span className="font-bold text-foreground">{openCount}</span>{" "}
+              without clock-out · not counted in the hours
+            </p>
+          )}
+          {SHOW_TOTALS && (
           <section
             aria-labelledby="totals-heading"
             className="border-t border-foreground 2xl:sticky 2xl:top-6 2xl:order-2"
@@ -597,6 +614,7 @@ function TimesheetView({
               </>
             )}
           </section>
+          )}
 
           <div className="min-w-0 2xl:order-1">
             {visible.length === 0 ? (
