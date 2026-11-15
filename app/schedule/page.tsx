@@ -15,6 +15,7 @@ import { PlaceFilter } from "@/components/admin/PlaceFilter";
 import { PlanDialog, type PlanDialogMode } from "@/components/rota/PlanDialog";
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import { MonthView } from "@/components/rota/MonthView";
+import { RoomsCell } from "@/components/rota/RoomsCell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -196,6 +197,9 @@ export default function SchedulePage() {
   const people = week?.people ?? [];
   const isAdmin = me?.role === "admin";
   const planned = (week?.plans ?? []).length;
+  // Booked rooms per night: only for a place with rooms (the Hotel).
+  const hasRooms = week?.hasRooms === true;
+  const roomsOn = (d: string) => week?.rooms.find((r) => r.date === d)?.rooms;
   // Counts people, not shifts: a split day (two shifts) is still one person.
   const uniquePeople = (plans: { employeeId: Id<"employees"> }[]) =>
     new Set(plans.map((p) => p.employeeId)).size;
@@ -523,19 +527,45 @@ export default function SchedulePage() {
                   aria-current={d === today ? "date" : undefined}
                   className="border-t border-foreground"
                 >
-                  <h2 className="flex items-baseline justify-between gap-2 px-1 pt-2">
-                    <span className="label-mono text-sm">
+                  <div className="flex min-h-11 items-center justify-between gap-2 px-1 pt-1">
+                    <h2 className="label-mono text-sm">
                       {dayName(d)} {shortDate(d)}
                       {d === today && (
                         <span className="text-brand"> · Today</span>
                       )}
-                    </span>
-                    <span className="label-mono text-xs text-muted-foreground">
-                      {chosen
-                        ? `${dayPlans.length} ${dayPlans.length === 1 ? "shift" : "shifts"}`
-                        : `${uniquePeople(dayPlans)} ${uniquePeople(dayPlans) === 1 ? "person" : "people"}`}
-                    </span>
-                  </h2>
+                    </h2>
+                    {/* Day summary: people planned (or the chosen person's shifts) and,
+                        at the Hotel, booked rooms that night (tap to change). */}
+                    <div className="flex items-center gap-3">
+                      <span className="label-mono text-xs whitespace-nowrap">
+                        {chosen ? (
+                          <>
+                            <span className="text-sm font-bold">
+                              {dayPlans.length}
+                            </span>{" "}
+                            {dayPlans.length === 1 ? "shift" : "shifts"}
+                          </>
+                        ) : (
+                          <>
+                            <span className="text-sm font-bold">
+                              {uniquePeople(dayPlans)}
+                            </span>{" "}
+                            {uniquePeople(dayPlans) === 1 ? "person" : "people"}
+                          </>
+                        )}
+                      </span>
+                      {hasRooms && placeId !== null && (
+                        <RoomsCell
+                          withWord
+                          locationId={placeId as Id<"locations">}
+                          date={d}
+                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
+                          rooms={roomsOn(d)}
+                          className="border-l border-border pl-3"
+                        />
+                      )}
+                    </div>
+                  </div>
                   <ul className="divide-y divide-border">
                     {dayPlans.map((p) => {
                       const flag = flagFor(p);
@@ -669,7 +699,72 @@ export default function SchedulePage() {
             {/* 58rem fits next to the sidebar on a 1280px laptop (Sunday and Hours stay in view);
                 narrower screens scroll sideways with the names pinned. */}
             <table className="w-full min-w-[58rem] table-fixed border-collapse text-sm">
+              {/* Column widths here: with table-fixed the first row decides them, and that is
+                  now the summary row, not the day names. */}
+              <colgroup>
+                <col className="w-36" />
+                {days.map((d) => (
+                  <col key={d} />
+                ))}
+                <col className="w-20" />
+              </colgroup>
               <thead>
+                {/* Day summary above the day names: people planned (unique, so a split day
+                    counts once; always everyone here, also with one person picked) and,
+                    at the Hotel, booked rooms that night (click to change). */}
+                <tr className="border-b border-border">
+                  <th
+                    scope="row"
+                    className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
+                  >
+                    People
+                    {chosen && (
+                      <span className="block text-muted-foreground">
+                        Everyone
+                      </span>
+                    )}
+                  </th>
+                  {days.map((d) => (
+                    <td
+                      key={d}
+                      className={cn(
+                        "p-2 text-base font-bold tabular-nums",
+                        d === today && "bg-muted",
+                      )}
+                    >
+                      {uniquePeople(week.plans.filter((p) => p.date === d))}
+                    </td>
+                  ))}
+                  <td />
+                </tr>
+                {hasRooms && placeId !== null && (
+                  <tr className="border-b border-border">
+                    <th
+                      scope="row"
+                      className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
+                    >
+                      Rooms
+                      <span className="block text-muted-foreground">
+                        Booked
+                      </span>
+                    </th>
+                    {days.map((d) => (
+                      <td
+                        key={d}
+                        className={cn("px-1 py-0", d === today && "bg-muted")}
+                      >
+                        <RoomsCell
+                          locationId={placeId as Id<"locations">}
+                          date={d}
+                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
+                          rooms={roomsOn(d)}
+                          className="w-full px-1"
+                        />
+                      </td>
+                    ))}
+                    <td />
+                  </tr>
+                )}
                 <tr className="border-b border-foreground">
                   <th
                     scope="col"
@@ -893,29 +988,6 @@ export default function SchedulePage() {
                   }),
                 ])}
               </tbody>
-              {/* People per day only makes sense for everyone. */}
-              <tfoot className={cn(chosen && "hidden")}>
-                <tr className="border-t border-foreground">
-                  <th
-                    scope="row"
-                    className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
-                  >
-                    People
-                  </th>
-                  {days.map((d) => (
-                    <td
-                      key={d}
-                      className={cn(
-                        "p-2 font-bold tabular-nums",
-                        d === today && "bg-muted",
-                      )}
-                    >
-                      {uniquePeople(week.plans.filter((p) => p.date === d))}
-                    </td>
-                  ))}
-                  <td />
-                </tr>
-              </tfoot>
             </table>
           </div>
         </>

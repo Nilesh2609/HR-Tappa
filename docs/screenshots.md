@@ -33,7 +33,7 @@ in at the Hotel); `/sign-in`, `/not-registered` (signed out).
 ## Dialogs and special states
 
 `scripts/screenshot-states.json` captures the dialogs and states a page visit alone doesn't show
-(Not coming today, export check, Remove, Add person, plan dialog and Who list, status list,
+(Not coming today, export check, Hotel rooms being typed in on the Schedule, Remove, Add person, plan dialog and Who list, status list,
 replace sticker link, tap at the other place, double tap, not registered with an email):
 
 ```bash
@@ -60,7 +60,7 @@ npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.js
 
 Times are relative to the moment you run it, so the dashboard always shows the same situations:
 
-- Places **Gasthaus** and **Hotel** (fixed local sticker tokens), the usual jobs.
+- Places **Gasthaus** and **Hotel** (fixed local sticker tokens; the Hotel has rooms, with booked rooms typed in for every night except the last few of next week), the usual jobs.
 - **Admin** Katharina Berg, **manager** Stefan Maier, **workers** Leon, Noha, Mandala, Dev,
   Quina, Renn, Sabrina (the worker you're signed in as) and Angie (all `@example.com`).
 - Planned shifts from last Monday to the end of next week; worked shifts on every planned day

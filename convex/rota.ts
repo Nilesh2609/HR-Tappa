@@ -116,6 +116,9 @@ export const week = query({
     elsewhere: v.array(
       v.object({ ...planRow.fields, locationName: v.string() }),
     ),
+    // Only places with rooms (the Hotel) show the Rooms line; rooms = booked that night.
+    hasRooms: v.boolean(),
+    rooms: v.array(v.object({ date: v.string(), rooms: v.number() })),
   }),
   handler: async (ctx, args) => {
     await requirePlanner(ctx);
@@ -129,6 +132,18 @@ export const week = query({
     );
     const all = await plansBetween(ctx, days[0], days[6]);
     const here = all.filter((p) => p.locationId === args.locationId);
+    const hasRooms = places.get(args.locationId)?.hasRooms === true;
+    const rooms = hasRooms
+      ? await ctx.db
+          .query("roomCounts")
+          .withIndex("by_location_date", (q) =>
+            q
+              .eq("locationId", args.locationId)
+              .gte("date", days[0])
+              .lte("date", days[6]),
+          )
+          .collect()
+      : [];
 
     const employees = await ctx.db.query("employees").collect(); // ~50 rows
     const plannedHere = new Set(here.map((p) => p.employeeId));
@@ -193,7 +208,53 @@ export const week = query({
           ...toRow(p),
           locationName: places.get(p.locationId)?.name ?? "Other place",
         })),
+      hasRooms,
+      rooms: rooms.map((r) => ({ date: r.date, rooms: r.rooms })),
     };
+  },
+});
+
+/**
+ * Booked rooms for one night at a place with rooms (the Hotel), typed in on the Schedule so
+ * housekeeping and breakfast can be planned against it. `rooms` left out or null = not set.
+ */
+export const setRooms = mutation({
+  args: {
+    locationId: v.id("locations"),
+    date: v.string(), // Berlin date "YYYY-MM-DD"
+    rooms: v.optional(v.union(v.number(), v.null())),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const me = await requirePlanner(ctx);
+    if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
+    const place = await ctx.db.get(args.locationId);
+    if (place === null || !place.active)
+      throw new ConvexError("That place doesn't exist any more");
+    if (place.hasRooms !== true)
+      throw new ConvexError(`${place.name} has no rooms to count`);
+    const rooms = args.rooms ?? null;
+    if (rooms !== null && (!Number.isInteger(rooms) || rooms < 0 || rooms > 999))
+      throw new ConvexError("Enter a whole number of rooms from 0 to 999");
+    const existing = await ctx.db
+      .query("roomCounts")
+      .withIndex("by_location_date", (q) =>
+        q.eq("locationId", place._id).eq("date", args.date),
+      )
+      .unique();
+    if (rooms === null) {
+      if (existing) await ctx.db.delete(existing._id);
+      return null;
+    }
+    const row = { rooms, updatedBy: me._id, updatedAt: Date.now() };
+    if (existing) await ctx.db.patch(existing._id, row);
+    else
+      await ctx.db.insert("roomCounts", {
+        locationId: place._id,
+        date: args.date,
+        ...row,
+      });
+    return null;
   },
 });
 

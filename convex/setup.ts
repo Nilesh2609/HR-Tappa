@@ -56,3 +56,23 @@ export const makeAdmin = internalMutation({
     return `${person.name} is now admin`;
   },
 });
+
+/**
+ * Turn on the "Rooms" line on the Schedule for one place (2026-11-15: the Hotel), or off
+ * again with `on: false`. Run once per database:
+ *   npx convex run setup:enableRooms '{"name":"Hotel"}' --prod
+ */
+export const enableRooms = internalMutation({
+  args: { name: v.string(), on: v.optional(v.boolean()) },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const name = args.name.trim().toLowerCase();
+    const place = (await ctx.db.query("locations").collect()).find(
+      (l) => l.active && l.name.toLowerCase() === name,
+    );
+    if (!place) throw new ConvexError(`No active place called ${args.name}`);
+    const on = args.on ?? true;
+    await ctx.db.patch(place._id, { hasRooms: on ? true : undefined });
+    return `${place.name}: rooms ${on ? "on" : "off"}`;
+  },
+});
