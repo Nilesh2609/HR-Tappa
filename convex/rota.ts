@@ -37,6 +37,7 @@ const planRow = v.object({
   start: v.number(),
   end: v.number(),
   jobId: v.optional(v.id("jobs")), // the job for this shift
+  openEnd: v.optional(v.boolean()), // end not fixed; `end` is the expected end
   absenceReason: v.optional(v.string()), // marked "Not coming" on the dashboard, with why
 });
 
@@ -49,6 +50,7 @@ function toRow(p: Doc<"plannedShifts">) {
     start: p.start,
     end: p.end,
     jobId: p.jobId,
+    ...(p.openEnd ? { openEnd: true } : {}),
     absenceReason: p.absence?.reason,
   };
 }
@@ -273,6 +275,7 @@ export const month = query({
       end: v.number(),
       name: v.string(),
       jobName: v.optional(v.string()),
+      openEnd: v.optional(v.boolean()),
       status: staffStatus, // the person's status now (it has no dates yet)
       active: v.boolean(),
       absenceReason: v.optional(v.string()), // marked "Not coming"
@@ -304,6 +307,7 @@ export const month = query({
         end: p.end,
         name: person?.name ?? "Unknown",
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+        ...(p.openEnd ? { openEnd: true } : {}),
         status: person?.status ?? ("working" as const),
         active: person?.active ?? false,
         absenceReason: p.absence?.reason,
@@ -428,6 +432,7 @@ const calendarResult = v.object({
       end: v.number(),
       locationName: v.optional(v.string()),
       jobName: v.optional(v.string()),
+      openEnd: v.optional(v.boolean()),
     }),
   ),
   worked: v.array(
@@ -447,6 +452,7 @@ const calendarResult = v.object({
       end: v.number(),
       locationName: v.optional(v.string()),
       jobName: v.optional(v.string()),
+      openEnd: v.optional(v.boolean()),
     }),
   ),
 });
@@ -508,6 +514,7 @@ async function calendarFor(
         end: p.end,
         locationName: places.get(p.locationId),
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+        ...(p.openEnd ? { openEnd: true } : {}),
       })),
     worked: shifts
       .filter((s) => !s.voided && inRange(s.clockIn))
@@ -525,6 +532,7 @@ async function calendarFor(
         end: p.end,
         locationName: places.get(p.locationId),
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+        ...(p.openEnd ? { openEnd: true } : {}),
       })),
   };
 }
@@ -551,6 +559,8 @@ const planInput = {
   start: v.string(), // "HH:mm"
   end: v.string(), // "HH:mm"; at or before start = ends the next day (night shift)
   jobId: v.optional(v.id("jobs")), // job for this shift; left out = no job
+  // End not fixed ("17:00–open"); `end` is then the expected end (planned hours, checks).
+  openEnd: v.optional(v.boolean()),
 };
 
 async function checkJob(ctx: MutationCtx, id: Id<"jobs"> | undefined) {
@@ -619,22 +629,62 @@ async function checkPlan(
   return { start, end };
 }
 
-/** Plan a shift for someone at a place. */
+/**
+ * Plan a shift for someone at a place. With `second`, a break shift: two shifts the same day
+ * (e.g. 10:00–14:00, then 17:00–21:00), both with the same job, saved together or not at all.
+ * Errors then start with "First part:" or "Second part:" so the dialog can show them there.
+ */
 export const add = mutation({
-  args: { ...planInput, locationId: v.id("locations") },
+  args: {
+    ...planInput,
+    locationId: v.id("locations"),
+    second: v.optional(
+      v.object({
+        start: v.string(), // "HH:mm", the same day as the first part
+        end: v.string(),
+        openEnd: v.optional(v.boolean()),
+      }),
+    ),
+  },
   returns: v.id("plannedShifts"),
   handler: async (ctx, args) => {
     const me = await requirePlanner(ctx);
-    const { start, end } = await checkPlan(ctx, args);
-    return await ctx.db.insert("plannedShifts", {
-      employeeId: args.employeeId,
-      locationId: args.locationId,
-      start,
-      end,
-      jobId: await checkJob(ctx, args.jobId),
-      updatedBy: me._id,
-      updatedAt: Date.now(),
-    });
+    const { second, ...first } = args;
+    const part = async (label: string, run: () => Promise<{ start: number; end: number }>) => {
+      try {
+        return await run();
+      } catch (err) {
+        if (second !== undefined && err instanceof ConvexError && typeof err.data === "string")
+          throw new ConvexError(`${label}: ${err.data}`);
+        throw err;
+      }
+    };
+    const a = await part("First part", () => checkPlan(ctx, first));
+    const b =
+      second === undefined
+        ? null
+        : await part("Second part", () =>
+            checkPlan(ctx, { ...first, start: second.start, end: second.end }),
+          );
+    if (b !== null && b.start < a.end)
+      throw new ConvexError(
+        "Second part: it has to start after the first part ends (after the break)",
+      );
+    const jobId = await checkJob(ctx, args.jobId);
+    const insert = (times: { start: number; end: number }, openEnd?: boolean) =>
+      ctx.db.insert("plannedShifts", {
+        employeeId: args.employeeId,
+        locationId: args.locationId,
+        start: times.start,
+        end: times.end,
+        jobId,
+        ...(openEnd ? { openEnd: true } : {}),
+        updatedBy: me._id,
+        updatedAt: Date.now(),
+      });
+    const id = await insert(a, args.openEnd);
+    if (b !== null) await insert(b, second?.openEnd);
+    return id;
   },
 });
 
@@ -662,6 +712,7 @@ export const update = mutation({
       employeeId: args.employeeId,
       start,
       end,
+      openEnd: args.openEnd ? true : undefined,
       ...(handedOverOrMoved ? { absence: undefined } : {}),
       jobId: await checkJob(ctx, args.jobId),
       updatedBy: me._id,
