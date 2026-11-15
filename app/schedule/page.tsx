@@ -403,9 +403,19 @@ export default function SchedulePage() {
                         <span className="text-brand"> · Today</span>
                       )}
                     </h2>
-                    {/* Day summary: people planned (or the chosen person's shifts) and,
-                        at the Hotel, booked rooms that night (tap to change). */}
+                    {/* Day summary: at the Hotel, booked rooms that night (tap to change),
+                        then people planned (or the chosen person's shifts). */}
                     <div className="flex items-center gap-3">
+                      {hasRooms && placeId !== null && (
+                        <RoomsCell
+                          withWord
+                          locationId={placeId as Id<"locations">}
+                          date={d}
+                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
+                          rooms={roomsOn(d)}
+                          className="border-r border-border pr-3"
+                        />
+                      )}
                       <span className="label-mono text-xs whitespace-nowrap">
                         {chosen ? (
                           <>
@@ -423,16 +433,6 @@ export default function SchedulePage() {
                           </>
                         )}
                       </span>
-                      {hasRooms && placeId !== null && (
-                        <RoomsCell
-                          withWord
-                          locationId={placeId as Id<"locations">}
-                          date={d}
-                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
-                          rooms={roomsOn(d)}
-                          className="border-l border-border pl-3"
-                        />
-                      )}
                     </div>
                   </div>
                   <ul className="flex flex-col gap-1">
@@ -566,34 +566,9 @@ export default function SchedulePage() {
                 <col className="w-20" />
               </colgroup>
               <thead>
-                {/* Day summary above the day names: people planned (unique, so a split day
-                    counts once; always everyone here, also with one person picked) and,
-                    at the Hotel, booked rooms that night (click to change). */}
-                <tr className="border-b border-border">
-                  <th
-                    scope="row"
-                    className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
-                  >
-                    People
-                    {chosen && (
-                      <span className="block text-muted-foreground">
-                        Everyone
-                      </span>
-                    )}
-                  </th>
-                  {days.map((d) => (
-                    <td
-                      key={d}
-                      className={cn(
-                        "p-2 text-base font-bold tabular-nums",
-                        d === today && "bg-muted",
-                      )}
-                    >
-                      {uniquePeople(week.plans.filter((p) => p.date === d))}
-                    </td>
-                  ))}
-                  <td />
-                </tr>
+                {/* Day summary above the day names: at the Hotel, booked rooms that night
+                    (click to change; first, Nilesh 2026-11-15), then people planned (unique,
+                    so a split day counts once; always everyone, also with one person picked). */}
                 {hasRooms && placeId !== null && (
                   <tr className="border-b border-border">
                     <th
@@ -622,6 +597,31 @@ export default function SchedulePage() {
                     <td />
                   </tr>
                 )}
+                <tr className="border-b border-border">
+                  <th
+                    scope="row"
+                    className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
+                  >
+                    People
+                    {chosen && (
+                      <span className="block text-muted-foreground">
+                        Everyone
+                      </span>
+                    )}
+                  </th>
+                  {days.map((d) => (
+                    <td
+                      key={d}
+                      className={cn(
+                        "p-2 text-base font-bold tabular-nums",
+                        d === today && "bg-muted",
+                      )}
+                    >
+                      {uniquePeople(week.plans.filter((p) => p.date === d))}
+                    </td>
+                  ))}
+                  <td />
+                </tr>
                 <tr className="border-b border-foreground">
                   <th
                     scope="col"
