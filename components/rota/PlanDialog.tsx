@@ -475,7 +475,15 @@ function PlanForm({
       {choosePlace && places.length > 1 && (
         <fieldset className="grid gap-2">
           <legend className="label-mono mb-2 text-xs">Place</legend>
-          <div className="flex flex-wrap gap-2">
+          {/* An even segmented pair: equal columns, same padding and weight; the tick has its
+              own fixed slot, so choosing a place never moves the word. Selected = ink outline
+              (inside, so no size change) + tick. */}
+          <div
+            className="grid gap-3"
+            style={{
+              gridTemplateColumns: `repeat(${Math.min(places.length, 3)}, minmax(0, 1fr))`,
+            }}
+          >
             {places.map((x) => {
               const on = x._id === placeId;
               return (
@@ -484,12 +492,12 @@ function PlanForm({
                   type="button"
                   aria-pressed={on}
                   onClick={() => setPlaceId(x._id)}
-                  className={`inline-flex h-11 items-center gap-2 border px-3 text-base focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none ${placeColor(x.name)} ${on ? "font-bold outline-2 outline-offset-[-2px] outline-foreground" : "opacity-80 hover:opacity-100"}`}
+                  className={`inline-flex h-11 min-w-0 items-center gap-2 border px-3 text-base font-medium focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none ${placeColor(x.name)} ${on ? "outline-2 outline-offset-[-2px] outline-foreground" : ""}`}
                 >
-                  <span aria-hidden className="w-3">
+                  <span aria-hidden className="w-4 shrink-0 text-center">
                     {on ? "✓" : ""}
                   </span>
-                  {x.name}
+                  <span className="truncate">{x.name}</span>
                 </button>
               );
             })}
