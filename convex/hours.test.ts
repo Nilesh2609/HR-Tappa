@@ -9,8 +9,8 @@ import {
   HOUR,
   insertShift,
   MINUTE,
-  newBackend,
   seed,
+  seededAt,
   setNow,
   type Backend,
 } from "./test.helpers";
@@ -29,9 +29,7 @@ const wall = (time: string, date = D, first?: boolean) =>
 const get = (id: Id<"shifts">) => t.run((ctx) => ctx.db.get(id));
 
 beforeEach(async () => {
-  t = newBackend();
-  s = await seed(t);
-  setNow(NOW);
+  ({ t, s } = await seededAt(NOW));
 });
 afterEach(() => vi.useRealTimers());
 

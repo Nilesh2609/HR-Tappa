@@ -16,9 +16,8 @@ import {
   HOUR,
   insertPlan,
   insertShift,
-  newBackend,
   seed,
-  setNow,
+  seededAt,
   TOKENS,
   type Backend,
 } from "./test.helpers";
@@ -33,9 +32,7 @@ let shiftId: Id<"shifts">;
 const NOW = berlin("2026-11-10", "12:00");
 
 beforeEach(async () => {
-  t = newBackend();
-  s = await seed(t);
-  setNow(NOW);
+  ({ t, s } = await seededAt(NOW));
   // Real rows, so calls get past argument validation and reach the auth check.
   planId = await insertPlan(t, s.other, s.gasthaus, berlin("2026-11-13", "08:00"), berlin("2026-11-13", "16:00"), s.manager);
   shiftId = await insertShift(t, s.other, s.gasthaus, NOW - 8 * HOUR, NOW - 2 * HOUR);

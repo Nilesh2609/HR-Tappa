@@ -6,8 +6,8 @@ import {
   berlin,
   insertPlan,
   insertShift,
-  newBackend,
   seed,
+  seededAt,
   setNow,
   type Backend,
 } from "./test.helpers";
@@ -36,9 +36,7 @@ const plan = (who: Id<"employees">, date: string, from: string, to: string, abse
 const nextDay = (date: string) => (date === D ? NEXT : "2026-11-12");
 
 beforeEach(async () => {
-  t = newBackend();
-  s = await seed(t);
-  setNow(berlin(D, "07:00"));
+  ({ t, s } = await seededAt(berlin(D, "07:00")));
 });
 afterEach(() => vi.useRealTimers());
 

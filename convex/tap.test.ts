@@ -8,8 +8,8 @@ import {
   insertPlan,
   insertShift,
   MINUTE,
-  newBackend,
   seed,
+  seededAt,
   setNow,
   TOKENS,
   type Backend,
@@ -36,9 +36,7 @@ function tapArgs(a: {
 }
 
 beforeEach(async () => {
-  t = newBackend();
-  s = await seed(t);
-  setNow(START);
+  ({ t, s } = await seededAt(START));
 });
 afterEach(() => vi.useRealTimers());
 

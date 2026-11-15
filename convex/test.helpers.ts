@@ -83,6 +83,20 @@ export function setNow(ms: number) {
   vi.setSystemTime(ms);
 }
 
+/**
+ * A fresh in-memory backend with the standard people and places, and the clock frozen at `nowMs`.
+ * It is seeded at a fixed earlier time first: convex-test never lets a transaction's clock go
+ * back before the last commit, so seeding at the real time (or at `nowMs` itself) would push
+ * "now" past `nowMs` and the tests would only pass while the real date is before `nowMs`.
+ */
+export async function seededAt(nowMs: number) {
+  setNow(Date.UTC(2026, 0, 1));
+  const t = newBackend();
+  const s = await seed(t);
+  setNow(nowMs);
+  return { t, s };
+}
+
 /** Move the frozen clock forward. */
 export function advance(ms: number) {
   vi.setSystemTime(Date.now() + ms);
