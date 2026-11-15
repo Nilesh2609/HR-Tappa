@@ -646,7 +646,7 @@ export default function SchedulePage() {
                 <tr className="border-b border-foreground">
                   <th
                     scope="col"
-                    className="label-mono sticky left-0 z-10 w-36 bg-background p-2 text-left text-xs font-normal"
+                    className="thead-band sticky left-0 z-10 w-36 p-2 text-left text-xs"
                   >
                     Person
                   </th>
@@ -655,8 +655,8 @@ export default function SchedulePage() {
                       key={d}
                       scope="col"
                       className={cn(
-                        "label-mono p-2 text-left text-xs font-normal",
-                        d === today && "bg-muted",
+                        "thead-band p-2 text-left text-xs",
+                        d === today && "[--th-bg:var(--table-head-today)]",
                       )}
                     >
                       {dayName(d)} {shortDate(d)}
@@ -667,7 +667,7 @@ export default function SchedulePage() {
                   ))}
                   <th
                     scope="col"
-                    className="label-mono w-20 p-2 text-right text-xs font-normal"
+                    className="thead-band w-20 p-2 text-right text-xs"
                   >
                     Hours
                   </th>
