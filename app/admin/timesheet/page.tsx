@@ -475,7 +475,6 @@ function TimesheetView({
               <PlaceFilter
                 label="Place"
                 hideLabel
-                look="tags"
                 places={places}
                 value={place}
                 onChange={setPlace}
