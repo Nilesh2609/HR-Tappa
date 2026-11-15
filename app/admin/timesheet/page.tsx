@@ -39,7 +39,6 @@ import {
   formatDuration,
   formatMonth,
   formatTime,
-  formatWeekday,
   monthRange,
   relativeMonthLabel,
   relativeWeekLabel,
@@ -58,9 +57,10 @@ import {
   historyLines,
   type HoursRow,
   DetailsToggle,
-  OutTime,
+  rowToggleClick,
   ShiftDetails,
   ShiftTags,
+  shortDate,
   shiftFacts,
   STALE_OPEN_MS,
 } from "@/components/admin/HoursCards";
@@ -639,28 +639,28 @@ function TimesheetView({
                 <div className="hidden overflow-x-auto border-t border-foreground sm:block">
                   {/* Fixed column widths: every row lines up and Notes takes what's left, so
                       there's no gap before the actions. Below ~1100px it scrolls sideways. */}
-                  <Table className="min-w-[60rem] table-fixed">
+                  <Table className="min-w-[56rem] table-fixed">
                     <colgroup>
-                      <col className="w-[9.5rem]" />
                       <col className="w-[10.5rem]" />
+                      <col className="w-[12rem]" />
                       <col className="w-[7rem]" />
-                      <col className="w-[4.25rem]" />
-                      <col className="w-[7.5rem]" />
-                      <col className="w-[6rem]" />
+                      <col className="w-[6.5rem]" />
                       <col />
                       <col className="w-[13.5rem]" />
+                      <col className="w-12" />
                     </colgroup>
                     <TableHeader>
                       <TableRow>
+                        <TableHead>Name</TableHead>
                         <TableHead>Date</TableHead>
-                        <TableHead>Person</TableHead>
                         <TableHead>Place</TableHead>
-                        <TableHead>In</TableHead>
-                        <TableHead>Out</TableHead>
                         <TableHead className="text-right">Duration</TableHead>
                         <TableHead className="pl-4">Notes</TableHead>
                         <TableHead>
                           <span className="sr-only">Actions</span>
+                        </TableHead>
+                        <TableHead>
+                          <span className="sr-only">Details</span>
                         </TableHead>
                       </TableRow>
                     </TableHeader>
@@ -672,6 +672,10 @@ function TimesheetView({
                           now={now}
                           isToday={r.date === today}
                           firstOfDay={i === 0 || visible[i - 1].date !== r.date}
+                          withYear={
+                            visible[0].date.slice(0, 4) !==
+                            visible[visible.length - 1].date.slice(0, 4)
+                          }
                           onEdit={() => editRow(r)}
                           onVoid={() => setToVoid(r)}
                           onReviewDay={reviewRow}
@@ -681,13 +685,13 @@ function TimesheetView({
                     {employee !== ALL && totalList.length === 1 && (
                       <TableFooter>
                         <TableRow>
-                          <TableCell colSpan={5} className="font-bold">
+                          <TableCell colSpan={3} className="font-bold">
                             Total
                           </TableCell>
                           <TableCell className="text-right font-bold tabular-nums">
                             {formatDuration(grandTotal)}
                           </TableCell>
-                          <TableCell colSpan={2} />
+                          <TableCell colSpan={3} />
                         </TableRow>
                       </TableFooter>
                     )}
@@ -728,6 +732,7 @@ function ShiftRow({
   now,
   isToday,
   firstOfDay,
+  withYear,
   onEdit,
   onVoid,
   onReviewDay,
@@ -735,7 +740,8 @@ function ShiftRow({
   row: Row;
   now: number;
   isToday: boolean;
-  firstOfDay: boolean; // first shift of a new day: show the date and a firmer line above
+  firstOfDay: boolean; // first shift of a new day: a firmer line above
+  withYear: boolean; // the list crosses a year: dates get their year
   onEdit: () => void;
   onVoid: () => void;
   onReviewDay: (row: Row) => void;
@@ -743,31 +749,27 @@ function ShiftRow({
   const [open, setOpen] = useState(false);
   const f = shiftFacts(r, now);
   const detailsId = `shift-details-${r._id}`;
-  const date = `${formatWeekday(r.clockIn)} ${formatDateKey(r.date)}`;
-  const showDetails = open && f.hasDetails;
+  const toggle = () => setOpen((o) => !o);
   return (
     <>
       <TableRow
-        className={`[&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
-          showDetails ? "border-b-0" : ""
+        onClick={rowToggleClick(toggle)}
+        className={`cursor-pointer [&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
+          open ? "border-b-0" : ""
         } ${r.voided ? "text-muted-foreground line-through" : ""}`}
       >
-        <TableCell className="label-mono text-sm whitespace-normal">
-          {/* The date is printed once per day; screen readers still hear it on every row. */}
-          {firstOfDay ? (
-            <div className={`${LINE} flex-wrap gap-x-1`}>
-              <span className="whitespace-nowrap">{date}</span>
-              {isToday && <span className="text-brand">· Today</span>}
-            </div>
-          ) : (
-            <span className="sr-only">{date}</span>
-          )}
-        </TableCell>
         <TableCell className="font-medium">
           <div className={LINE}>
             <span className="truncate" title={r.name}>
               {r.name}
             </span>
+          </div>
+        </TableCell>
+        <TableCell className="label-mono text-sm">
+          {/* On every row now that Name comes first; "· Today" stays on the same line. */}
+          <div className={`${LINE} gap-x-1 whitespace-nowrap`}>
+            <span>{shortDate(r, withYear)}</span>
+            {isToday && <span className="text-brand">· Today</span>}
           </div>
         </TableCell>
         <TableCell>
@@ -780,16 +782,6 @@ function ShiftRow({
             )}
           </div>
         </TableCell>
-        <TableCell className="tabular-nums">
-          <div className={LINE}>{formatTime(r.clockIn)}</div>
-        </TableCell>
-        <TableCell className="tabular-nums">
-          <div className={LINE}>
-            <span>
-              <OutTime row={r} />
-            </span>
-          </div>
-        </TableCell>
         <TableCell className="text-right font-semibold tabular-nums">
           <div className={`${LINE} justify-end`}>
             {r.clockOut === undefined
@@ -798,17 +790,9 @@ function ShiftRow({
           </div>
         </TableCell>
         <TableCell className="pl-4">
-          {/* One line of state words; the reason, old times and changes are in Details. */}
+          {/* Tags only; In / Out, the reason, old times and changes are in the details. */}
           <div className={`${LINE} flex-wrap gap-1.5`}>
             <ShiftTags row={r} now={now} />
-            {f.hasDetails && (
-              <DetailsToggle
-                open={open}
-                controls={detailsId}
-                onToggle={() => setOpen((o) => !o)}
-                name={r.name}
-              />
-            )}
           </div>
         </TableCell>
         <TableCell className="no-underline">
@@ -841,10 +825,15 @@ function ShiftRow({
             </div>
           )}
         </TableCell>
+        <TableCell className="px-0">
+          <div className={`${LINE} justify-end`}>
+            <DetailsToggle open={open} controls={detailsId} onToggle={toggle} name={r.name} />
+          </div>
+        </TableCell>
       </TableRow>
-      {showDetails && (
-        <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={2} aria-hidden />
+      {open && (
+        <TableRow className="bg-muted/50 hover:bg-muted/50">
+          <TableCell aria-hidden />
           <TableCell colSpan={6} className="whitespace-normal pt-0 pb-3">
             <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />
           </TableCell>

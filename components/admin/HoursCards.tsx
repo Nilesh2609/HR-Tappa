@@ -2,7 +2,7 @@
 
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
-import { useState, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { StateTag } from "@/components/StateTag";
 import { Button } from "@/components/ui/button";
@@ -62,20 +62,33 @@ export function historyLines(r: Pick<ListRow, "history" | "date">): string[] {
   });
 }
 
-/** "03:20 next day" for a night shift (it ends the next Berlin day but belongs to its start date). */
-export function OutTime({ row: r }: { row: HoursRow }) {
-  if (r.clockOut === undefined) return <>–</>;
-  const nextDay = berlinDateKey(r.clockOut) !== r.date;
+/** "Mon 09.11." (with the year only when the list crosses a year: "Mon 09.11.2026"). */
+export function shortDate(r: Pick<HoursRow, "clockIn" | "date">, withYear: boolean): string {
+  const [y, m, d] = r.date.split("-");
+  return `${formatWeekday(r.clockIn)} ${d}.${m}.${withYear ? y : ""}`;
+}
+
+/**
+ * The shift's own times, first line of the details: "In 07:00 · Out 18:30", a night shift
+ * "Out 03:20 +1 day", an open one "In 16:00 · still clocked in" (or "no clock-out time" once
+ * it's a forgotten clock-out, rule 9).
+ */
+export function InOut({ row: r, now }: { row: HoursRow; now: number }) {
+  const stale = r.clockOut === undefined && now - r.clockIn > STALE_OPEN_MS;
   return (
-    <>
-      {formatTime(r.clockOut)}
-      {nextDay && (
-        <span className="text-muted-foreground">
-          {" "}
-          next day
-        </span>
+    <span className="tabular-nums">
+      <span className="text-muted-foreground">In</span> {formatTime(r.clockIn)} ·{" "}
+      {r.clockOut === undefined ? (
+        <span>{stale ? "no clock-out time" : "still clocked in"}</span>
+      ) : (
+        <>
+          <span className="text-muted-foreground">Out</span> {formatTime(r.clockOut)}
+          {berlinDateKey(r.clockOut) !== r.date && (
+            <span className="text-muted-foreground"> +1 day</span>
+          )}
+        </>
       )}
-    </>
+    </span>
   );
 }
 
@@ -89,9 +102,7 @@ export function shiftFacts(r: HoursRow, now: number) {
   // 10-hour daily limit (all of that person's shifts that day). Never cut, only flagged (rule 11).
   const overLimit = !r.voided && r.dayTotalMs > DAILY_LIMIT_MS;
   const needsCheck = overLimit && !r.dayCheck && !r.dayRunning;
-  const hasDetails =
-    overLimit || !!r.editReason || wasChanged || (r.history?.length ?? 0) > 1;
-  return { open, stale, wasChanged, overLimit, needsCheck, hasDetails };
+  return { open, stale, wasChanged, overLimit, needsCheck };
 }
 
 /**
@@ -122,7 +133,10 @@ export function ShiftTags({ row: r, now }: { row: HoursRow; now: number }) {
   );
 }
 
-/** Opens / closes a shift's details (a ruled block under it). */
+/**
+ * Opens / closes a shift's details (a ruled block under it). A real button for keyboards and
+ * screen readers; the whole row also toggles on a click (a mouse convenience only).
+ */
 export function DetailsToggle({
   open,
   controls,
@@ -141,16 +155,31 @@ export function DetailsToggle({
       aria-controls={controls}
       aria-label={`${open ? "Hide" : "Show"} details of ${name}'s shift`}
       title={open ? "Hide details" : "Show details"}
-      onClick={onToggle}
-      className="label-mono inline-flex h-11 shrink-0 items-center gap-1 px-2 text-xs text-muted-foreground no-underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+      onClick={(e) => {
+        e.stopPropagation(); // the row's own click would toggle it back
+        onToggle();
+      }}
+      className="inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground no-underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
     >
-      Details
       <ChevronDown
         aria-hidden
-        className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+        className={`size-5 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
       />
     </button>
   );
+}
+
+/**
+ * A click on the row (not on one of its buttons, and not the end of selecting text) toggles
+ * its details. Keyboards use the chevron button instead.
+ */
+export function rowToggleClick(onToggle: () => void) {
+  return (e: MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input, select, textarea, [role='button']")) return;
+    if (window.getSelection()?.toString()) return;
+    onToggle();
+  };
 }
 
 /**
@@ -170,7 +199,9 @@ export function ShiftDetails({
   onReviewDay?: (row: HoursRow) => void;
 }) {
   const f = shiftFacts(r, now);
-  const lines: { label: string; value: ReactNode }[] = [];
+  const lines: { label: string; value: ReactNode }[] = [
+    { label: "Times", value: <InOut row={r} now={now} /> },
+  ];
   if (f.overLimit)
     lines.push({
       label: "Day total",
@@ -334,7 +365,11 @@ export function HoursCards({
   );
 }
 
-/** One shift in the phone list: name + duration, times + place, a line of tags, actions. */
+/**
+ * One shift in the phone list (the day header above gives its date): name, duration and the
+ * details chevron; the place tag and state tags; then In / Out and the rest behind a tap on
+ * the shift (or the chevron); actions at the bottom.
+ */
 function ShiftItem({
   row: r,
   now,
@@ -352,47 +387,26 @@ function ShiftItem({
   const f = shiftFacts(r, now);
   const detailsId = `shift-details-phone-${r._id}`;
   const strike = r.voided ? "line-through" : "";
-  const hasTags =
-    r.voided || f.overLimit || f.open || r.source === "manual" || r.edited;
+  const toggle = () => setOpen((o) => !o);
   return (
     <li
-      className={`flex flex-col gap-2 px-1 py-3 ${r.voided ? "text-muted-foreground" : ""}`}
+      onClick={rowToggleClick(toggle)}
+      className={`flex cursor-pointer flex-col gap-2 py-2 pl-1 hover:bg-muted/50 ${open ? "bg-muted/50" : ""} ${r.voided ? "text-muted-foreground" : ""}`}
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <span className={`text-base font-medium ${strike}`}>{r.name}</span>
-        <span className={`text-base font-semibold tabular-nums ${strike}`}>
-          {r.clockOut === undefined ? "–" : formatDuration(r.clockOut - r.clockIn)}
+      <div className="flex items-center justify-between gap-3">
+        <span className={`min-w-0 truncate text-base font-medium ${strike}`}>{r.name}</span>
+        <span className="flex shrink-0 items-center">
+          <span className={`text-base font-semibold tabular-nums ${strike}`}>
+            {r.clockOut === undefined ? "–" : formatDuration(r.clockOut - r.clockIn)}
+          </span>
+          <DetailsToggle open={open} controls={detailsId} onToggle={toggle} name={r.name} />
         </span>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-        <span className={`text-base tabular-nums ${strike}`}>
-          {formatTime(r.clockIn)} –{" "}
-          {r.clockOut !== undefined ? (
-            <OutTime row={r} />
-          ) : f.stale ? (
-            "no clock-out time"
-          ) : (
-            "now"
-          )}
-        </span>
+      <div className="flex flex-wrap items-center gap-1.5">
         {r.locationName && <PlaceTags names={[r.locationName]} />}
+        <ShiftTags row={r} now={now} />
       </div>
-      {(hasTags || f.hasDetails) && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <ShiftTags row={r} now={now} />
-          {f.hasDetails && (
-            <DetailsToggle
-              open={open}
-              controls={detailsId}
-              onToggle={() => setOpen((o) => !o)}
-              name={r.name}
-            />
-          )}
-        </div>
-      )}
-      {open && f.hasDetails && (
-        <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />
-      )}
+      {open && <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />}
       {!r.voided && (
         // The table's row actions (RowAction), aligned with the text above.
         <div className="-ml-3 flex">
