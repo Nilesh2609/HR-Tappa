@@ -85,22 +85,6 @@ export function planFlagText(flag: PlanFlag): string {
 export const PLAN_OK = "border-[#7FB08A] bg-[#DCEFDF] text-[#1E4D2B]";
 export const PLAN_REPLAN = "border-[#C2410C] bg-[#FDBA74] text-[#431407]";
 
-/** "■ Planned  ■ Needs re-planning": explains the two box colours next to the schedule. */
-export function PlanLegend({ className }: { className?: string }) {
-  return (
-    <p className={`label-mono flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground ${className ?? ""}`}>
-      <span className="inline-flex items-center gap-1">
-        <span aria-hidden className={`inline-block size-3 border ${PLAN_OK}`} />
-        Planned
-      </span>
-      <span className="inline-flex items-center gap-1">
-        <span aria-hidden className={`inline-block size-3 border-2 ${PLAN_REPLAN}`} />
-        Needs re-planning
-      </span>
-    </p>
-  );
-}
-
 // Places by name; any other place gets the next colour from the spare list.
 const PLACE_COLORS: Record<string, string> = {
   gasthaus: "border-[#C9A35A] bg-[#F3E4C8] text-[#6B4A0F]",

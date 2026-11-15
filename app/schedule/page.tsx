@@ -27,7 +27,6 @@ import {
   placeColor,
   PLAN_OK,
   PLAN_REPLAN,
-  PlanLegend,
   planFlagText,
   replanLabel,
   shiftFlag,
@@ -346,9 +345,6 @@ export default function SchedulePage() {
           </div>
         </div>
       </section>
-
-      {/* What the two box colours mean (green planned, orange needs re-planning). */}
-      <PlanLegend />
 
       {view === "month" && placeId !== null ? (
         <MonthView
