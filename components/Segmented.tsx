@@ -29,7 +29,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cn(
             navBox,
-            "-ml-px px-3 first:ml-0",
+            "-ml-px px-2.5 text-sm first:ml-0",
             value === o.value &&
               "bg-foreground font-bold text-background hover:bg-foreground",
           )}

@@ -55,7 +55,7 @@ export function DateNav({
     <div
       role="group"
       aria-label={unit === "week" ? "Choose week" : "Choose month"}
-      className={cn("flex min-w-0 items-center gap-1.5 sm:gap-2", className)}
+      className={cn("flex min-w-0 items-center gap-1.5", className)}
     >
       <div className="flex min-w-0 flex-1 sm:flex-none">
         <button
@@ -69,9 +69,11 @@ export function DateNav({
         </button>
         <span
           aria-live="polite"
-          className="-ml-px flex h-11 min-w-0 flex-1 items-center justify-center border-y border-foreground px-1 text-center text-sm leading-tight font-medium tabular-nums sm:w-48 sm:px-2 sm:flex-none"
+          className="-ml-px flex h-11 min-w-0 flex-1 items-center justify-center border-y border-foreground px-1 text-center text-sm leading-tight font-medium tabular-nums sm:min-w-[9.5rem] sm:flex-none sm:px-2.5 sm:whitespace-nowrap"
         >
-          {/* Plain words in the normal font, so it reads like a sentence (2026-11-15). */}
+          {/* Plain words in the normal font, so it reads like a sentence (2026-11-15). Fits its
+              text from 640px; the min width covers "30 Nov – 6 Dec 2026", so stepping between
+              weeks doesn't make the buttons jump. */}
           {range}
         </span>
         <button
@@ -91,7 +93,7 @@ export function DateNav({
         onClick={() => !atToday && onToday()}
         className={cn(
           navBox,
-          "px-2.5 sm:px-3",
+          "px-2.5 text-sm",
           atToday &&
             "cursor-default border-border text-muted-foreground hover:bg-transparent",
         )}
