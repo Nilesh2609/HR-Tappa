@@ -1,1 +1,0 @@
-The hotel's paper timesheet now has a sticker next to it. Staff tap their phone at the door and they're clocked in, the dashboard shows who's in, who's missing and who forgot to clock out, and any day over 10 hours waits for a written reason instead of being quietly cut. HR-Tappa: designed and built by me, now in a 2-month pilot.
