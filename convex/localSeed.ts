@@ -557,6 +557,19 @@ export const seed = internalMutation({
     {
       const fri = addDays(mondayOf(today), 4);
       if (fri !== today) {
+        // Their usual plans that day go first (same start minute would look hand-made).
+        for (const key of ["manager", "leon"]) {
+          const usual = await ctx.db
+            .query("plannedShifts")
+            .withIndex("by_employee_start", (q) =>
+              q
+                .eq("employeeId", ids.get(key)!)
+                .gte("start", at(fri, "00:00"))
+                .lt("start", at(addDays(fri, 1), "00:00")),
+            )
+            .collect();
+          for (const r of usual) await ctx.db.delete(r._id);
+        }
         await plan("manager", "Gasthaus", at(fri, "10:00"), at(fri, "14:00"));
         await plan("manager", "Gasthaus", at(fri, "17:00"), at(fri, "21:00"));
         await plan("leon", "Gasthaus", at(fri, "18:00"), at(fri, "22:00"), true);

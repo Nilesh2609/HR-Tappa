@@ -137,7 +137,11 @@ export function MonthView({
                           )}
                         >
                           {formatTime(p.start)}
-                          {employeeId && `–${p.openEnd ? "open" : formatTime(p.end)}`}
+                          {/* With one person: the whole range; for everyone only the start, plus "–open"
+                              when the end isn't fixed. */}
+                          {employeeId
+                            ? `–${p.openEnd ? "open" : formatTime(p.end)}`
+                            : p.openEnd && "–open"}
                         </span>{" "}
                         {employeeId ? p.jobName : p.name}
                       </span>
