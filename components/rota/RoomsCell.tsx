@@ -65,7 +65,7 @@ export function RoomsCell({
   if (editing) {
     return (
       <form
-        className={cn("flex items-center gap-1", className)}
+        className={cn("flex items-center gap-2", className)}
         onSubmit={(e) => {
           e.preventDefault();
           void commit();
@@ -97,14 +97,15 @@ export function RoomsCell({
             if (e.relatedTarget === saveRef.current) return;
             void commit();
           }}
-          className="h-11 w-14 min-w-0 border border-foreground bg-background px-2 text-base font-bold tabular-nums focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="h-11 w-12 max-w-16 min-w-0 flex-1 border border-foreground bg-background px-2 text-base font-bold tabular-nums focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
         />
         <button
           ref={saveRef}
+          // Right next to the field (-ml-2 undoes the gap) so both fit a narrow day column.
           type="submit"
           disabled={busy}
           aria-label="Save rooms"
-          className="inline-flex size-11 shrink-0 items-center justify-center bg-foreground text-background hover:bg-foreground/80 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+          className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center bg-foreground text-background hover:bg-foreground/80 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           <Check aria-hidden className="size-4" />
         </button>

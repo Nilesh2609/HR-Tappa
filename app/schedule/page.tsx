@@ -745,7 +745,7 @@ export default function SchedulePage() {
                     >
                       Rooms
                       <span className="block text-muted-foreground">
-                        Booked that night
+                        Booked
                       </span>
                     </th>
                     {days.map((d) => (
