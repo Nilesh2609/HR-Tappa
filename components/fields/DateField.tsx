@@ -2,7 +2,7 @@
 
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef } from "react";
-import { navBox } from "@/components/DateNav";
+import { segGroup, segItem } from "@/components/DateNav";
 import { cn } from "@/lib/utils";
 import { addDays, berlinToUtc, formatDateKey, formatWeekday } from "@/lib/time";
 
@@ -59,18 +59,18 @@ export function DateField({
   };
   const text = value ? dayText(value) : "Choose a day";
   return (
-    <div className={cn("flex min-w-0", className)}>
+    <div className={cn(segGroup, "min-w-0 border-input", className)}>
       <button
         type="button"
         aria-label="Previous day"
         title="Previous day"
         disabled={!canPrev}
         onClick={() => step(-1)}
-        className={cn(navBox, "w-11 border-input disabled:opacity-40 disabled:hover:bg-transparent")}
+        className={cn(segItem, "w-11 border-input disabled:opacity-40 disabled:hover:bg-transparent")}
       >
         <ChevronLeft aria-hidden className="size-5" />
       </button>
-      <span className="relative -ml-px flex min-w-0 flex-1">
+      <span className="relative flex min-w-0 flex-1 border-l border-input">
         <button
           id={id}
           type="button"
@@ -86,8 +86,8 @@ export function DateField({
             }
           }}
           className={cn(
-            navBox,
-            "w-full min-w-0 justify-start gap-2 border-input px-2.5 text-left disabled:opacity-50",
+            segItem,
+            "h-full w-full min-w-0 justify-start gap-2 px-2.5 text-left disabled:opacity-50",
           )}
         >
           <CalendarDays aria-hidden className="size-4 shrink-0 text-muted-foreground" />
@@ -113,7 +113,7 @@ export function DateField({
         title="Next day"
         disabled={!canNext}
         onClick={() => step(1)}
-        className={cn(navBox, "-ml-px w-11 border-input disabled:opacity-40 disabled:hover:bg-transparent")}
+        className={cn(segItem, "w-11 border-input disabled:opacity-40 disabled:hover:bg-transparent")}
       >
         <ChevronRight aria-hidden className="size-5" />
       </button>

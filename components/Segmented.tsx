@@ -1,6 +1,6 @@
 "use client";
 
-import { navBox } from "@/components/DateNav";
+import { segGroup, segItem } from "@/components/DateNav";
 import { cn } from "@/lib/utils";
 
 /**
@@ -20,7 +20,7 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex shrink-0">
+    <div role="group" aria-label={label} className={cn(segGroup, "shrink-0")}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -28,8 +28,8 @@ export function Segmented<T extends string>({
           aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            navBox,
-            "-ml-px px-2.5 text-sm first:ml-0",
+            segItem,
+            "px-2.5 text-sm",
             value === o.value &&
               "bg-foreground font-bold text-background hover:bg-foreground",
           )}
