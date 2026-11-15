@@ -333,7 +333,7 @@ function TimesheetView({
       setExporting(false);
     }
   }
-  const editRow = (r: Row) => setDialog({ kind: "edit", shift: r });
+  const editRow = (r: Row) => setDialog({ kind: "edit", shift: { ...r, breaksKnown: true } });
   const reviewRow = (r: Row) =>
     setReviewDay({ employeeId: r.employeeId, date: r.date });
 
