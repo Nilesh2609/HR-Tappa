@@ -227,6 +227,8 @@ export default function SchedulePage() {
             ? `In ${monthsAway} months`
             : `${-monthsAway} months ago`;
   const relativeLabel = view === "week" ? weekLabel : monthLabel;
+  const rangeText =
+    view === "week" ? formatDateRange(days[0], days[6]) : formatMonth(shownMonth);
   const monthDays = monthRange(shownMonth);
   const step = (dir: -1 | 1) =>
     view === "week"
@@ -267,17 +269,14 @@ export default function SchedulePage() {
       <PageHeader
         title="Schedule"
         description={
+          // Where you are in words + the dates: "THIS WEEK · 9 – 15 Nov 2026" (2026-11-15).
           <>
-            {/* Where you are in words ("Next week", "3 weeks ago"); the dates are in the toolbar. */}
             <span className="label-mono text-sm">{relativeLabel}</span>
-            <br />
-            {chosen
-              ? view === "week"
-                ? `${chosen.name}'s shifts. Click a shift to change it (or to plan a second one that day), or + to plan one.`
-                : `${chosen.name}'s shifts this month. Click a day to open its week.`
-              : view === "week"
-                ? "Who works when, one place at a time. Click a shift to change it (or to plan a second one that day), or + to plan one."
-                : "Who is planned each day this month. Click a day to open its week."}
+            <span aria-hidden> · </span>
+            <span className="sr-only">, </span>
+            <span className="text-sm font-medium text-foreground">
+              {rangeText}
+            </span>
           </>
         }
       />
@@ -309,11 +308,7 @@ export default function SchedulePage() {
           <DateNav
             className="w-full sm:w-auto"
             unit={view}
-            range={
-              view === "week"
-                ? formatDateRange(days[0], days[6])
-                : formatMonth(shownMonth)
-            }
+            range={rangeText}
             onStep={step}
             atToday={atNow}
             onToday={() =>
