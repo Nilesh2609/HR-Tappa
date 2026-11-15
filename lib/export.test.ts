@@ -116,6 +116,6 @@ describe("Excel file", () => {
         placeName: "Gasthaus",
         rows: [],
       }),
-    ).toBe("hours_2026-11-01_to_2026-11-30_gasthaus_jurgen-weiss.xlsx");
+    ).toBe("timesheet_2026-11-01_to_2026-11-30_gasthaus_jurgen-weiss.xlsx");
   });
 });

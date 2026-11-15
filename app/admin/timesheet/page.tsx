@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import { Download, Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { api } from "@/convex/_generated/api";
@@ -25,19 +26,24 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { DateNav } from "@/components/DateNav";
+import { Segmented } from "@/components/Segmented";
+import { DateField } from "@/components/fields/DateField";
 import {
-  DateRangeFilter,
-  presetRanges,
-  type DateRange,
-} from "@/components/admin/DateRangeFilter";
-import {
+  addDays,
   berlinDateKey,
   daysBetween,
   isDateKey,
   formatDateKey,
+  formatDateRange,
   formatDuration,
+  formatMonth,
   formatTime,
   formatWeekday,
+  monthRange,
+  relativeMonthLabel,
+  relativeWeekLabel,
+  weekDateKeys,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
 import {
@@ -60,6 +66,7 @@ import {
   PlaceFilter,
   type PlaceChoice,
 } from "@/components/admin/PlaceFilter";
+import { PlaceTags } from "@/components/admin/StaffStatus";
 import { downloadHoursXlsx, exportIssues } from "@/lib/export";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { LongDayCheck } from "@/components/admin/LongDayDialog";
@@ -76,25 +83,29 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { toast } from "sonner";
 
 type Row = HoursRow;
+type DateRange = { from: string; to: string }; // Berlin date keys "YYYY-MM-DD"
+/** Week and Month step like the Schedule; Custom = any From–To (max 3 months). */
+type Period = "week" | "month" | "custom";
 
 const ALL = "all";
 const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
 
-export default function HoursPage() {
+export default function TimesheetPage() {
   // useSearchParams needs a Suspense boundary in the App Router.
   return (
     <Suspense fallback={<LoadingBlocks />}>
-      <HoursFromLink />
+      <TimesheetFromLink />
     </Suspense>
   );
 }
 
 /**
- * Links can open Hours on one person and day, e.g. "fix the times on Hours" in the long-day
- * check: /admin/hours?from=2026-11-06&to=2026-11-06&employee=<id>. The `key` starts the
- * filters fresh whenever the link changes (also when already on this page).
+ * Links can open the Timesheet on one person and day, e.g. "fix the times" in the long-day
+ * check: /admin/timesheet?from=2026-11-06&to=2026-11-06&employee=<id> (old /admin/hours links
+ * are redirected here with their query). The `key` starts the filters fresh whenever the link
+ * changes (also when already on this page).
  */
-function HoursFromLink() {
+function TimesheetFromLink() {
   const params = useSearchParams();
   const from = params.get("from");
   const to = params.get("to");
@@ -103,7 +114,7 @@ function HoursFromLink() {
       ? { from, to }
       : null;
   return (
-    <HoursView
+    <TimesheetView
       key={params.toString()}
       initialRange={range}
       initialEmployee={params.get("employee") ?? ALL}
@@ -111,7 +122,24 @@ function HoursFromLink() {
   );
 }
 
-function HoursView({
+/** A link's range opens as a week or month when it is exactly one, otherwise as Custom. */
+function periodFromLink(range: DateRange | null): {
+  period: Period;
+  weekStart: string | null;
+  monthStart: string | null;
+  custom: DateRange | null;
+} {
+  const none = { weekStart: null, monthStart: null, custom: null };
+  if (range === null) return { period: "week", ...none };
+  if (weekDateKeys(range.from)[0] === range.from && addDays(range.from, 6) === range.to)
+    return { period: "week", ...none, weekStart: range.from };
+  const month = monthRange(range.from);
+  if (month.from === range.from && month.to === range.to)
+    return { period: "month", ...none, monthStart: range.from };
+  return { period: "custom", ...none, custom: range };
+}
+
+function TimesheetView({
   initialRange,
   initialEmployee,
 }: {
@@ -122,8 +150,11 @@ function HoursView({
   const employees = useQuery(api.employees.list);
   const places = useQuery(api.locations.list);
   const [place, setPlace] = useState<PlaceChoice>(ALL_PLACES);
-  // null = this week (default)
-  const [range, setRange] = useState<DateRange | null>(initialRange);
+  const [fromLink] = useState(() => periodFromLink(initialRange));
+  const [period, setPeriod] = useState<Period>(fromLink.period);
+  const [weekStart, setWeekStart] = useState<string | null>(fromLink.weekStart); // null = this week
+  const [monthStart, setMonthStart] = useState<string | null>(fromLink.monthStart); // null = this month
+  const [custom, setCustom] = useState<DateRange | null>(fromLink.custom);
   const [chosenEmployee, setEmployee] = useState<string>(initialEmployee);
   const [showVoided, setShowVoided] = useState(false);
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
@@ -144,12 +175,69 @@ function HoursView({
       : ALL;
 
   const today = now !== null ? berlinDateKey(now) : null;
-  const effective =
-    range ?? (today !== null ? presetRanges(today)[0].range : null);
+  const thisWeek = today !== null ? weekDateKeys(today)[0] : null;
+  const thisMonth = today !== null ? monthRange(today).from : null;
+  const shownWeek = weekStart ?? thisWeek;
+  const shownMonth = monthStart ?? thisMonth;
+  const effective: DateRange | null =
+    period === "custom"
+      ? custom
+      : period === "week"
+        ? shownWeek !== null
+          ? { from: shownWeek, to: addDays(shownWeek, 6) }
+          : null
+        : shownMonth !== null
+          ? monthRange(shownMonth)
+          : null;
   const rangeOk =
     effective !== null &&
     daysBetween(effective.from, effective.to) >= 0 &&
     daysBetween(effective.from, effective.to) < MAX_RANGE_DAYS;
+
+  // Where you are, as on the Schedule: "THIS WEEK · 9 – 15 Nov 2026", "LAST MONTH ·
+  // October 2026"; a custom range shows only its dates.
+  const relative =
+    period === "week" && thisWeek !== null && shownWeek !== null
+      ? relativeWeekLabel(thisWeek, shownWeek)
+      : period === "month" && thisMonth !== null && shownMonth !== null
+        ? relativeMonthLabel(thisMonth, shownMonth)
+        : null;
+  const rangeText =
+    effective === null
+      ? null
+      : period === "month"
+        ? formatMonth(effective.from)
+        : formatDateRange(effective.from, effective.to);
+
+  const choosePeriod = (next: Period) => {
+    if (next === period) return;
+    if (next === "custom") {
+      // Start from what is shown, so nothing jumps.
+      if (effective !== null) setCustom(effective);
+    } else if (period === "custom" && custom !== null) {
+      // Back to steps: the week / month that contains the custom start.
+      setWeekStart(weekDateKeys(custom.from)[0]);
+      setMonthStart(monthRange(custom.from).from);
+    }
+    setPeriod(next);
+  };
+  const step = (dir: -1 | 1) => {
+    if (period === "week" && shownWeek !== null)
+      setWeekStart(addDays(shownWeek, 7 * dir));
+    if (period === "month" && shownMonth !== null) {
+      const m = monthRange(shownMonth);
+      setMonthStart(
+        monthRange(dir === -1 ? addDays(m.from, -1) : addDays(m.to, 1)).from,
+      );
+    }
+  };
+  // Jump to any date: shows the week (or month) that contains it.
+  const jumpTo = (date: string) => {
+    // While a year is being typed the field briefly holds years like 0002 or 0020: ignore.
+    if (!date || date < "2000") return;
+    setWeekStart(weekDateKeys(date)[0]);
+    setMonthStart(monthRange(date).from);
+  };
 
   const listed = useQuery(
     api.shifts.list,
@@ -174,7 +262,7 @@ function HoursView({
       ? withDayTotals(listed.rows, now)
       : undefined;
 
-  // Labels for the employee picker (Base UI's Select shows these for the chosen value).
+  // Labels for the person picker (Base UI's Select shows these for the chosen value).
   const employeeItems: Record<string, string> = { [ALL]: "Everyone" };
   for (const e of employees ?? [])
     employeeItems[e._id] = e.active ? e.name : `${e.name} (deactivated)`;
@@ -188,7 +276,7 @@ function HoursView({
     (r) => !r.voided && r.clockOut === undefined,
   ).length;
 
-  // Totals per employee: closed, non-voided shifts only (open ones have no end yet).
+  // Totals per person: closed, non-removed shifts only (open ones have no end yet).
   const totals = new Map<
     string,
     { name: string; ms: number; shifts: number }
@@ -212,7 +300,7 @@ function HoursView({
     setAskExport(false);
     setExporting(true);
     try {
-      // Exports exactly what the table shows (same range, employee and voided setting).
+      // Exports exactly what the table shows (same range, person, place and removed setting).
       await downloadHoursXlsx({
         from: effective.from,
         to: effective.to,
@@ -239,22 +327,30 @@ function HoursView({
   return (
     <AdminPage>
       <PageHeader
-        title="Hours"
-        description="Worked hours, one row per worked shift. Pick dates, a person or a place; Excel gets exactly what the table shows."
+        title="Timesheet"
+        description={
+          rangeText !== null && (
+            <>
+              {relative !== null && (
+                <>
+                  <span className="label-mono text-sm">{relative}</span>
+                  <span aria-hidden> · </span>
+                  <span className="sr-only">, </span>
+                </>
+              )}
+              <span className="text-sm font-medium text-foreground">
+                {rangeText}
+              </span>
+            </>
+          )
+        }
         actions={
           <>
+            {/* Main action (maroon, as Schedule's "Plan schedule"): first and full width on
+                phones, rightmost from 640px. Export is the quiet second action. */}
             <Button
-              variant="outline"
-              className="h-11 px-5 text-base"
-              disabled={rows === undefined || visible.length === 0 || exporting}
-              onClick={() =>
-                issueCount > 0 ? setAskExport(true) : void runExport()
-              }
-            >
-              {exporting ? "Preparing…" : "Export to Excel"}
-            </Button>
-            <Button
-              className="h-11 px-5 text-base"
+              variant="brand"
+              className="h-11 w-full px-5 text-base sm:order-last sm:w-auto"
               disabled={
                 employees === undefined ||
                 places === undefined ||
@@ -280,69 +376,141 @@ function HoursView({
                 })
               }
             >
-              Add worked shift
+              <Plus aria-hidden className="size-4" /> Add worked shift
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 w-full px-5 text-base sm:w-auto"
+              disabled={rows === undefined || visible.length === 0 || exporting}
+              onClick={() =>
+                issueCount > 0 ? setAskExport(true) : void runExport()
+              }
+            >
+              <Download aria-hidden className="size-4" />
+              {exporting ? "Preparing…" : "Export to Excel"}
             </Button>
           </>
         }
       />
 
+      {/* One toolbar like the Schedule: period + dates on the left, place, person and
+          "Show removed" on the right (wraps on phones). */}
       <section
-        aria-label="Filters"
-        className="flex flex-col gap-3 border-b border-border pb-6"
+        aria-label="Period and filters"
+        className="flex flex-col gap-3"
       >
-        {/* All filters on one line (they wrap on small screens). */}
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
-          {places !== undefined && places.length > 1 && (
-            <PlaceFilter
-              label="Worked at"
-              places={places}
-              value={place}
-              onChange={setPlace}
+        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:w-auto">
+            <Segmented
+              label="Period"
+              options={[
+                { value: "week", label: "Week" },
+                { value: "month", label: "Month" },
+                { value: "custom", label: "Custom" },
+              ]}
+              value={period}
+              onChange={choosePeriod}
             />
-          )}
-          {today !== null && effective !== null && (
-            <DateRangeFilter
-              today={today}
-              value={effective}
-              onChange={setRange}
-            />
-          )}
-          <div className="grid gap-1">
-            <Label htmlFor="employee-filter">
-              Person
-            </Label>
-            <Select
-              items={employeeItems}
-              value={employee}
-              onValueChange={(value) =>
-                setEmployee(typeof value === "string" ? value : ALL)
-              }
-            >
-              <SelectTrigger
-                id="employee-filter"
-                className="h-11 w-56 text-base"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Everyone</SelectItem>
-                {(employees ?? []).map((e) => (
-                  <SelectItem key={e._id} value={e._id}>
-                    {employeeItems[e._id]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {period === "custom" && custom !== null ? (
+              // Any range up to 3 months: From and To as day fields (‹ › a day, calendar).
+              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Label htmlFor="range-from" className="w-10 shrink-0 sm:w-auto">
+                    From
+                  </Label>
+                  <DateField
+                    id="range-from"
+                    label="From"
+                    value={custom.from}
+                    max={custom.to}
+                    onChange={(from) => setCustom({ ...custom, from })}
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
+                  />
+                </div>
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Label htmlFor="range-to" className="w-10 shrink-0 sm:w-auto">
+                    To
+                  </Label>
+                  <DateField
+                    id="range-to"
+                    label="To"
+                    value={custom.to}
+                    min={custom.from}
+                    onChange={(to) => setCustom({ ...custom, to })}
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
+                  />
+                </div>
+              </div>
+            ) : (
+              rangeText !== null &&
+              shownWeek !== null &&
+              shownMonth !== null && (
+                <DateNav
+                  className="w-full sm:w-auto"
+                  unit={period === "month" ? "month" : "week"}
+                  range={rangeText}
+                  onStep={step}
+                  atToday={
+                    period === "month"
+                      ? shownMonth === thisMonth
+                      : shownWeek === thisWeek
+                  }
+                  onToday={() =>
+                    period === "month" ? setMonthStart(null) : setWeekStart(null)
+                  }
+                  jump={{
+                    value: period === "month" ? shownMonth : shownWeek,
+                    onChange: jumpTo,
+                  }}
+                />
+              )
+            )}
           </div>
-          <label className="flex h-11 items-center gap-2 text-base">
-            <input
-              type="checkbox"
-              className="size-5 accent-foreground"
-              checked={showVoided}
-              onChange={(e) => setShowVoided(e.target.checked)}
-            />
-            Show removed shifts{voidedCount > 0 ? ` (${voidedCount})` : ""}
-          </label>
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+            {places !== undefined && places.length > 1 && (
+              <PlaceFilter
+                label="Place"
+                look="tags"
+                places={places}
+                value={place}
+                onChange={setPlace}
+              />
+            )}
+            <div className="grid gap-1">
+              <Label htmlFor="employee-filter">Person</Label>
+              <Select
+                items={employeeItems}
+                value={employee}
+                onValueChange={(value) =>
+                  setEmployee(typeof value === "string" ? value : ALL)
+                }
+              >
+                <SelectTrigger
+                  id="employee-filter"
+                  className="h-11 w-56 text-base"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Everyone</SelectItem>
+                  {(employees ?? []).map((e) => (
+                    <SelectItem key={e._id} value={e._id}>
+                      {employeeItems[e._id]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <label className="flex h-11 items-center gap-2 text-base text-muted-foreground">
+              <input
+                type="checkbox"
+                className="size-5 accent-foreground"
+                checked={showVoided}
+                onChange={(e) => setShowVoided(e.target.checked)}
+              />
+              Show removed shifts{voidedCount > 0 ? ` (${voidedCount})` : ""}
+            </label>
+          </div>
         </div>
         {!rangeOk && effective !== null && (
           <p role="alert" className="text-sm font-medium text-destructive">
@@ -361,35 +529,38 @@ function HoursView({
       ) : rows === undefined || now === null ? (
         rangeOk && <LoadingBlocks />
       ) : (
-        // Very wide screens (≥1536px): table on the left, totals in a panel on the right that
-        // stays in view. Otherwise totals sit above the table (names in columns), so the table
-        // keeps its full width.
+        // Very wide screens (≥1536px): table on the left, totals beside it, staying in view.
+        // Otherwise totals sit above the table (names in columns), so the table keeps its
+        // full width.
         <div className="grid items-start gap-x-10 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
           <section
             aria-labelledby="totals-heading"
-            className="border border-foreground bg-card p-4 2xl:sticky 2xl:top-6 2xl:order-2"
+            className="border-t border-foreground 2xl:sticky 2xl:top-6 2xl:order-2"
           >
-            <h2 id="totals-heading" className="text-xl font-bold">
-              Totals
-            </h2>
-            <p className="label-mono mb-2 text-xs text-muted-foreground">
-              {formatDateKey(effective!.from)} – {formatDateKey(effective!.to)}
-              {place !== ALL_PLACES && (
-                <> · {places?.find((p) => p._id === place)?.name}</>
+            {/* Print-like ruled strip (no card): heading and the "not counted" count on one line. */}
+            <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-1">
+              <h2 id="totals-heading" className="label-mono text-sm">
+                Totals
+              </h2>
+              {openCount > 0 && (
+                <span className="label-mono text-xs text-muted-foreground">
+                  <span className="font-bold text-foreground">{openCount}</span>{" "}
+                  without clock-out · not counted
+                </span>
               )}
-            </p>
+            </div>
             {totalList.length === 0 ? (
-              <p className="text-base text-muted-foreground">
+              <p className="border-t border-border px-1 py-2 text-base text-muted-foreground">
                 No finished shifts in this range.
               </p>
             ) : (
               <>
-                {/* Names flow into columns when the panel is wide (above the table). */}
-                <ul className="gap-x-10 sm:columns-2 lg:columns-3 2xl:columns-1">
+                {/* Names flow into columns when the strip is wide (above the table). */}
+                <ul className="gap-x-10 border-t border-border sm:columns-2 lg:columns-3 2xl:columns-1">
                   {totalList.map((t) => (
                     <li
                       key={t.id}
-                      className="flex break-inside-avoid items-baseline justify-between gap-3 border-b border-border py-2"
+                      className="flex break-inside-avoid items-baseline justify-between gap-3 border-b border-border px-1 py-2"
                     >
                       <span className="text-base font-medium">{t.name}</span>
                       <span className="text-base tabular-nums">
@@ -407,7 +578,7 @@ function HoursView({
                 {totalList.length > 1 && (
                   // Full width: the rule runs under every column and the total lines up
                   // with the right edge of the last column (audit #6).
-                  <p className="flex items-baseline justify-between gap-3 border-t border-foreground py-2">
+                  <p className="flex items-baseline justify-between gap-3 border-t border-foreground px-1 py-2">
                     <span className="text-base font-bold">Everyone</span>
                     <span className="text-base font-bold tabular-nums">
                       {formatDuration(grandTotal)}
@@ -415,13 +586,6 @@ function HoursView({
                   </p>
                 )}
               </>
-            )}
-            {openCount > 0 && (
-              <p className="mt-2 text-sm text-muted-foreground">
-                {openCount} {openCount === 1 ? "shift has" : "shifts have"} no
-                clock-out time yet, so{" "}
-                {openCount === 1 ? "it isn't" : "they aren't"} counted.
-              </p>
             )}
           </section>
 
@@ -432,11 +596,12 @@ function HoursView({
               </p>
             ) : (
               <>
-                {/* Phones: cards grouped by day. Wider screens: the table below. */}
+                {/* Phones: one list per day (like the Schedule). Wider screens: the table. */}
                 <div className="sm:hidden">
                   <HoursCards
                     rows={visible}
                     now={now}
+                    today={today}
                     onEdit={editRow}
                     onVoid={(r) => setToVoid(r)}
                     onReviewDay={reviewRow}
@@ -464,6 +629,7 @@ function HoursView({
                           key={r._id}
                           row={r}
                           now={now}
+                          isToday={r.date === today}
                           firstOfDay={i === 0 || visible[i - 1].date !== r.date}
                           onEdit={() => editRow(r)}
                           onVoid={() => setToVoid(r)}
@@ -516,6 +682,7 @@ function HoursView({
 function ShiftRow({
   row: r,
   now,
+  isToday,
   firstOfDay,
   onEdit,
   onVoid,
@@ -523,6 +690,7 @@ function ShiftRow({
 }: {
   row: Row;
   now: number;
+  isToday: boolean;
   firstOfDay: boolean; // first shift of a new day: show the date and a firmer line above
   onEdit: () => void;
   onVoid: () => void;
@@ -537,11 +705,23 @@ function ShiftRow({
     >
       <TableCell className="label-mono whitespace-nowrap text-sm">
         {/* The date is printed once per day; screen readers still hear it on every row. */}
-        {firstOfDay ? date : <span className="sr-only">{date}</span>}
+        {firstOfDay ? (
+          <>
+            {date}
+            {isToday && <span className="text-brand"> · Today</span>}
+          </>
+        ) : (
+          <span className="sr-only">{date}</span>
+        )}
       </TableCell>
       <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell>
-      <TableCell className="label-mono whitespace-nowrap text-xs">
-        {r.locationName ?? <span className="text-muted-foreground">–</span>}
+      <TableCell className="whitespace-nowrap">
+        {/* The place's colour tag, as on Staff and the Schedule (word always shown). */}
+        {r.locationName ? (
+          <PlaceTags names={[r.locationName]} />
+        ) : (
+          <span className="text-muted-foreground">–</span>
+        )}
       </TableCell>
       <TableCell className="tabular-nums">{formatTime(r.clockIn)}</TableCell>
       <TableCell className="whitespace-nowrap tabular-nums">

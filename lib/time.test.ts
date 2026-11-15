@@ -15,6 +15,8 @@ import {
   isRepeatedBerlinTime,
   isTimeString,
   monthRange,
+  relativeMonthLabel,
+  relativeWeekLabel,
   utcWindowForDates,
   weekDateKeys,
 } from "./time";
@@ -194,6 +196,24 @@ describe("date ranges (dd.MM.yyyy, shared parts once)", () => {
   });
   it("one day", () => {
     expect(formatDateRange("2026-11-09", "2026-11-09")).toBe("9 Nov 2026");
+  });
+});
+
+describe("relative words for the Schedule and Timesheet header", () => {
+  it("weeks", () => {
+    const w = "2026-11-09";
+    expect(relativeWeekLabel(w, w)).toBe("This week");
+    expect(relativeWeekLabel(w, "2026-11-16")).toBe("Next week");
+    expect(relativeWeekLabel(w, "2026-11-02")).toBe("Last week");
+    expect(relativeWeekLabel(w, "2026-11-30")).toBe("In 3 weeks");
+    expect(relativeWeekLabel(w, "2026-10-19")).toBe("3 weeks ago");
+  });
+  it("months, across a year", () => {
+    expect(relativeMonthLabel("2026-11-01", "2026-11-01")).toBe("This month");
+    expect(relativeMonthLabel("2026-11-01", "2026-12-01")).toBe("Next month");
+    expect(relativeMonthLabel("2026-11-01", "2026-10-01")).toBe("Last month");
+    expect(relativeMonthLabel("2026-11-01", "2027-01-01")).toBe("In 2 months");
+    expect(relativeMonthLabel("2027-01-01", "2026-10-01")).toBe("3 months ago");
   });
 });
 

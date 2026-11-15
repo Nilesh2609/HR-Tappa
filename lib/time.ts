@@ -148,6 +148,31 @@ function shortMonth(key: string): string {
   }).format(keyToUtcNoon(key));
 }
 
+/**
+ * Where a shown week is, in words, from the Monday of this week: "This week", "Next week",
+ * "In 2 weeks", "Last week", "3 weeks ago". Both keys are Mondays. Used by the Schedule and
+ * the Timesheet header.
+ */
+export function relativeWeekLabel(thisWeek: string, shownWeek: string): string {
+  const n = Math.round(daysBetween(thisWeek, shownWeek) / 7);
+  if (n === 0) return "This week";
+  if (n === 1) return "Next week";
+  if (n === -1) return "Last week";
+  return n > 1 ? `In ${n} weeks` : `${-n} weeks ago`;
+}
+
+/** The same for months (any day of each month): "This month", "Next month", "2 months ago". */
+export function relativeMonthLabel(thisMonth: string, shownMonth: string): string {
+  const n =
+    (Number(shownMonth.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 +
+    Number(shownMonth.slice(5, 7)) -
+    Number(thisMonth.slice(5, 7));
+  if (n === 0) return "This month";
+  if (n === 1) return "Next month";
+  if (n === -1) return "Last month";
+  return n > 1 ? `In ${n} months` : `${-n} months ago`;
+}
+
 /** First and last date key of the month containing `key`. */
 export function monthRange(key: string): { from: string; to: string } {
   const from = `${monthKey(key)}-01`;

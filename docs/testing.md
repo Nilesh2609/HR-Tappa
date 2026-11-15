@@ -35,9 +35,10 @@ true, in plain words.
 
 | File | What |
 |---|---|
-| `lib/time.test.ts` | Rule 2/3: Berlin dates and times; both clock changes of 2026 and 2027 (March hour doesn't exist, October hour happens twice, edits keep an untouched time's seconds and summer/winter time), night shifts across a change, weeks, months, date checks |
+| `lib/time.test.ts` | Rule 2/3: Berlin dates and times; both clock changes of 2026 and 2027 (March hour doesn't exist, October hour happens twice, edits keep an untouched time's seconds and summer/winter time), night shifts across a change, weeks, months, date checks, relative words ("Next week", "3 months ago") |
 | `lib/worktime.test.ts` | Rule 9/11: running vs forgotten shifts, day totals, the 10-hour note |
 | `lib/timeInput.test.ts` | Typed times ("17", "1730", "5:30" → HH:mm; 24:00, 17:60 refused), 15-minute list, end hints (+1 day), "17:00–open" and "~" totals, quick picks per place |
+| `lib/redirects.test.ts` | Renamed pages keep working: `/admin/hours` → `/admin/timesheet` and `/rota` → `/schedule` (permanent; Next passes the query through, checked in the browser with the screenshot harness) |
 | `lib/export.test.ts` | Excel: totals by person (same names), removed/open shifts get no hours, `(+1)` nights, OVER 10H note, "Fix first" check, file names |
 | `convex/lib/planTaps.test.ts` | "Not clocked in" matching: early taps, split days, forgotten morning, gap rule, nights |
 | `convex/tap.test.ts` | Rule 1 (server time, no time argument), rule 8 (double tap), other place question + both answers, 12–16h question + both answers, over 16h, late answers → unchanged, `tapId` never records twice, planned-break note, rule 11 on clock-out |

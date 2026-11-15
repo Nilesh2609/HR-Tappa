@@ -19,14 +19,14 @@ few minutes; later runs are faster.
 | `--roles` | `--roles admin,worker` | Only these roles (`admin`, `manager`, `worker`, `public`) |
 | `--routes` | `--routes /admin,/schedule` | Only these pages (path without `?…`) |
 | `--viewports` | `--viewports phone` | `phone`, `laptop` or both (default); extra widths for layout checks: `phone360`, `w768`, `w1024`, `w1280` |
-| `--config` | `--config shots.json` | Your own list: `[{"role":"admin","path":"/admin/hours","name":"hours"}]`. `{token:Hotel}` in a path becomes that sticker's token; `"reseed": true` resets the data first (for pages that change data, like `/tap`) |
+| `--config` | `--config shots.json` | Your own list: `[{"role":"admin","path":"/admin/timesheet","name":"timesheet"}]`. `{token:Hotel}` in a path becomes that sticker's token; `"reseed": true` resets the data first (for pages that change data, like `/tap`) |
 | Config: `seed` | `"seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 95}}` | Resets the data with extra state first (here: Sabrina already clocked in at the Hotel) |
 | Config: `steps` | `[{"click": "button:has-text('Add person')"}, {"waitFor": "role=dialog"}]` | Small Playwright steps before the shot: `click`, `fill` + `value`, `check`, `waitFor`, `scrollTo`, `press`, `wait` (ms) |
 | Config: `fullPage`, `viewports`, `email` | `"fullPage": false` | Only the visible window (for dialogs); only some viewports; sign in with another email. Role `stranger` = signed in with an email that isn't on the staff list |
 | `--keep-running` | | Leave the app running afterwards (http://localhost:3123) to click around; Ctrl+C stops it |
 | `--port`, `--backend-port`, `--issuer-port` | | Change ports (defaults 3123, 3218/3219 and 3220) |
 
-The default list: `/admin`, `/admin/hours`, `/admin/employees`, `/admin/sticker`, `/schedule`,
+The default list: `/admin`, `/admin/timesheet`, `/admin/employees`, `/admin/sticker`, `/schedule`,
 `/me` (admin); `/schedule`, `/me` (manager); `/me`, `/tap?t=…` (worker; the tap clocks Sabrina
 in at the Hotel); `/sign-in`, `/not-registered` (signed out).
 

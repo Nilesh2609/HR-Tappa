@@ -4,6 +4,8 @@ import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { StateTag } from "@/components/StateTag";
 import { Button } from "@/components/ui/button";
+import { RowAction } from "@/components/admin/RowAction";
+import { PlaceTags } from "@/components/admin/StaffStatus";
 import {
   berlinDateKey,
   formatDateKey,
@@ -15,7 +17,7 @@ import { DAILY_LIMIT_MS } from "@/lib/worktime";
 
 type ListRow = FunctionReturnType<typeof api.shifts.list>["rows"][number];
 
-/** A row of the Hours list with its day total worked out on the page's clock. */
+/** A row of the Timesheet list with its day total worked out on the page's clock. */
 export type HoursRow = ListRow & {
   dayTotalMs: number; // all of that person's shifts that day, a running one up to now
   dayRunning: boolean; // a shift of that day is still running (≤ 12h), so it can't be checked yet
@@ -176,18 +178,21 @@ export function ShiftNotes({
 }
 
 /**
- * Phone layout of the Hours list: one card per day (the Berlin date each shift started,
- * rule 3), one block per shift with Edit / Remove. The laptop table shows the same data.
+ * Phone layout of the Timesheet: one list per day like the Schedule's phone view (the Berlin
+ * date each shift started, rule 3; the day's counted hours on the right), one block per shift
+ * with Edit / Remove. The laptop table shows the same data.
  */
 export function HoursCards({
   rows,
   now,
+  today,
   onEdit,
   onVoid,
   onReviewDay,
 }: {
   rows: HoursRow[];
   now: number;
+  today?: string | null;
   onEdit: (row: HoursRow) => void;
   onVoid: (row: HoursRow) => void;
   onReviewDay?: (row: HoursRow) => void;
@@ -200,80 +205,100 @@ export function HoursCards({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {days.map((day) => (
-        <section
-          key={day.date}
-          aria-label={`${formatWeekday(day.first)} ${formatDateKey(day.date)}`}
-          className="border-t border-foreground"
-        >
-          <h3 className="label-mono px-1 pt-2 text-sm">
-            {formatWeekday(day.first)} {formatDateKey(day.date)}
-          </h3>
-          <ul className="divide-y divide-border">
-            {day.rows.map((r) => (
-              <li
-                key={r._id}
-                className={`flex flex-col gap-2 px-1 py-3 ${r.voided ? "text-muted-foreground" : ""}`}
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <span
-                    className={`text-base font-medium ${r.voided ? "line-through" : ""}`}
-                  >
-                    {r.name}
-                  </span>
-                  <span
-                    className={`text-base font-semibold tabular-nums ${r.voided ? "line-through" : ""}`}
-                  >
-                    {r.clockOut === undefined
-                      ? "–"
-                      : formatDuration(r.clockOut - r.clockIn)}
-                  </span>
-                </div>
-                <div
-                  className={`text-base tabular-nums ${r.voided ? "line-through" : ""}`}
-                >
-                  {formatTime(r.clockIn)} –{" "}
-                  {r.clockOut !== undefined ? (
-                    <OutTime row={r} />
-                  ) : now - r.clockIn > STALE_OPEN_MS ? (
-                    "no clock-out time"
-                  ) : (
-                    "now"
-                  )}
-                  {r.locationName && (
-                    <span className="label-mono text-xs text-muted-foreground">
-                      {" "}
-                      · {r.locationName}
-                    </span>
-                  )}
-                </div>
-                <ShiftNotes row={r} now={now} onReviewDay={onReviewDay} />
-                {!r.voided && (
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      className="h-11 flex-1"
-                      onClick={() => onEdit(r)}
-                      aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="h-11 flex-1"
-                      onClick={() => onVoid(r)}
-                      aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
-                    >
-                      Remove
-                    </Button>
-                  </div>
+    <div className="flex flex-col gap-4">
+      {days.map((day) => {
+        // Counted like the totals: finished, not removed.
+        const dayMs = day.rows.reduce(
+          (sum, r) =>
+            !r.voided && r.clockOut !== undefined
+              ? sum + (r.clockOut - r.clockIn)
+              : sum,
+          0,
+        );
+        return (
+          <section
+            key={day.date}
+            aria-label={`${formatWeekday(day.first)} ${formatDateKey(day.date)}`}
+            aria-current={day.date === today ? "date" : undefined}
+            className="border-t border-foreground"
+          >
+            <div className="flex min-h-11 items-center justify-between gap-2 px-1 pt-1">
+              <h3 className="label-mono text-sm">
+                {formatWeekday(day.first)} {formatDateKey(day.date)}
+                {day.date === today && (
+                  <span className="text-brand"> · Today</span>
                 )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+              </h3>
+              {dayMs > 0 && (
+                <span className="label-mono text-xs whitespace-nowrap">
+                  {/* normal-case: durations read "8h 29m", never "8H 29M". */}
+                  <span className="text-sm font-bold normal-case">
+                    {formatDuration(dayMs)}
+                  </span>{" "}
+                  worked
+                </span>
+              )}
+            </div>
+            <ul className="divide-y divide-border">
+              {day.rows.map((r) => (
+                <li
+                  key={r._id}
+                  className={`flex flex-col gap-2 px-1 py-3 ${r.voided ? "text-muted-foreground" : ""}`}
+                >
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span
+                      className={`text-base font-medium ${r.voided ? "line-through" : ""}`}
+                    >
+                      {r.name}
+                    </span>
+                    <span
+                      className={`text-base font-semibold tabular-nums ${r.voided ? "line-through" : ""}`}
+                    >
+                      {r.clockOut === undefined
+                        ? "–"
+                        : formatDuration(r.clockOut - r.clockIn)}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <span
+                      className={`text-base tabular-nums ${r.voided ? "line-through" : ""}`}
+                    >
+                      {formatTime(r.clockIn)} –{" "}
+                      {r.clockOut !== undefined ? (
+                        <OutTime row={r} />
+                      ) : now - r.clockIn > STALE_OPEN_MS ? (
+                        "no clock-out time"
+                      ) : (
+                        "now"
+                      )}
+                    </span>
+                    {r.locationName && <PlaceTags names={[r.locationName]} />}
+                  </div>
+                  <ShiftNotes row={r} now={now} onReviewDay={onReviewDay} />
+                  {!r.voided && (
+                    // The table's row actions (RowAction), aligned with the text above.
+                    <div className="-ml-3 flex">
+                      <RowAction
+                        onClick={() => onEdit(r)}
+                        aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
+                      >
+                        Edit
+                      </RowAction>
+                      <RowAction
+                        tone="danger"
+                        onClick={() => onVoid(r)}
+                        aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
+                      >
+                        Remove
+                      </RowAction>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
   );
 }

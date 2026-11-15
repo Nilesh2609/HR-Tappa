@@ -66,7 +66,7 @@ const VIEWPORTS = {
 // changes data (a tap clocks in/out), so the sample data is reset before each visit.
 const DEFAULT_SHOTS = [
   { role: "admin", path: "/admin" },
-  { role: "admin", path: "/admin/hours" },
+  { role: "admin", path: "/admin/timesheet" },
   { role: "admin", path: "/admin/employees" },
   { role: "admin", path: "/admin/sticker" },
   { role: "admin", path: "/schedule" },
