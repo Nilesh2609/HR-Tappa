@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { Plus, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -34,7 +34,13 @@ import { DateField, dayText } from "@/components/fields/DateField";
 import { TimeField } from "@/components/fields/TimeField";
 import { planRange } from "@/lib/plan";
 import { quickPicksFor } from "@/lib/quickPicks";
-import { addDays, berlinToUtc, formatDuration, formatTime } from "@/lib/time";
+import {
+  addDays,
+  berlinToUtc,
+  formatDuration,
+  formatTime,
+  weekDateKeys,
+} from "@/lib/time";
 import {
   addHoursToTime,
   endTimeHint,
@@ -48,8 +54,17 @@ export type PlanPerson = {
   jobId?: Id<"jobs">; // their usual job
   note?: string; // private note, shown while planning (e.g. "No late shifts on Fridays")
   status?: StaffStatus; // on vacation / sick … shown as a warning
+  placeIds?: Id<"locations">[]; // where they work; planned elsewhere → "usually works at …"
+  homePlaceName?: string;
 };
 export type PlanJob = { _id: Id<"jobs">; name: string };
+export type PlanPlace = { _id: Id<"locations">; name: string };
+/** After adding: a "Show" action when the new plan isn't in the schedule on screen. */
+export type ShowAction = (
+  placeId: Id<"locations">,
+  date: string,
+  employeeId: Id<"employees">,
+) => (() => void) | undefined;
 /** A shift already planned (any place), to show who is busy on the chosen day. */
 export type PlannedElsewhere = {
   _id: Id<"plannedShifts">;
@@ -69,9 +84,12 @@ export type PlanDialogMode =
       placeName: string;
       date: string;
       employeeId?: Id<"employees">;
+      // "Create new schedule" in the page header: the place can be changed in the dialog.
+      choosePlace?: boolean;
     }
   | {
       kind: "edit";
+      placeId: Id<"locations">;
       placeName: string;
       plan: {
         _id: Id<"plannedShifts">;
@@ -99,6 +117,8 @@ export function PlanDialog({
   planned,
   loadedDays,
   isAdmin,
+  places = [],
+  showAction,
   onClose,
   onPlanAnother,
 }: {
@@ -108,6 +128,8 @@ export function PlanDialog({
   planned: PlannedElsewhere[]; // every plan of the loaded week, all places
   loadedDays: string[]; // the days `planned` covers (other days: no "free / planned" hints)
   isAdmin: boolean; // admins can add people under Staff; managers can't
+  places?: PlanPlace[]; // for "Create new schedule" (choosePlace)
+  showAction?: ShowAction;
   onClose: () => void;
   // From a planned shift: plan a second one for the same person and day (split days).
   onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
@@ -126,6 +148,8 @@ export function PlanDialog({
             planned={planned}
             loadedDays={loadedDays}
             isAdmin={isAdmin}
+            places={places}
+            showAction={showAction}
             onDone={onClose}
             onPlanAnother={onPlanAnother}
           />
@@ -143,6 +167,8 @@ function PlanForm({
   planned,
   loadedDays,
   isAdmin,
+  places,
+  showAction,
   onDone,
   onPlanAnother,
 }: {
@@ -152,6 +178,8 @@ function PlanForm({
   planned: PlannedElsewhere[];
   loadedDays: string[];
   isAdmin: boolean;
+  places: PlanPlace[];
+  showAction?: ShowAction;
   onDone: () => void;
   onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
 }) {
@@ -194,7 +222,12 @@ function PlanForm({
   );
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const picks = quickPicksFor(mode.placeName);
+  // The place: fixed, or chosen in the dialog for "Create new schedule".
+  const choosePlace = mode.kind === "add" && mode.choosePlace === true;
+  const [placeId, setPlaceId] = useState<Id<"locations">>(mode.placeId);
+  const placeName =
+    places.find((x) => x._id === placeId)?.name ?? mode.placeName;
+  const picks = quickPicksFor(placeName);
 
   // Preview only; the server does the real conversion and checks.
   const previewOf = (p: Part) => {
@@ -225,37 +258,67 @@ function PlanForm({
   const who = personItems[employeeId] ?? "someone";
   const chosenPerson = people.find((p) => p._id === employeeId);
 
-  // Each person's state on the chosen day, from the week already loaded: their other shifts
-  // that day (any place), else their status, else free. Free people come first.
+  // The Who list is names only (A–Z); what matters about the chosen person (already planned
+  // that day, sick…, usually elsewhere) shows as a note under the header (Nilesh 2026-11-15).
+  const whoList = [...people].sort((a, b) => a.name.localeCompare(b.name));
+  // Their other shifts that day (any place). Days outside the loaded week are fetched here.
   const dayKnown = loadedDays.includes(date);
-  const stateOf = (p: PlanPerson): { rank: number; text: string } | null => {
-    if (!dayKnown) return null;
-    const busy = planned
-      .filter(
-        (x) =>
-          x.employeeId === p._id &&
-          x.date === date &&
-          !(plan && x._id === plan._id),
-      )
-      .sort((a, b) => a.start - b.start);
+  const otherWeek = useQuery(
+    api.rota.week,
+    !dayKnown && date
+      ? { weekStart: weekDateKeys(date)[0], locationId: placeId }
+      : "skip",
+  );
+  const plannedThatDay: PlannedElsewhere[] = dayKnown
+    ? planned
+    : otherWeek
+      ? [
+          ...otherWeek.plans.map((p) => ({ ...p, placeName })),
+          ...otherWeek.elsewhere.map((p) => ({
+            ...p,
+            placeName: p.locationName,
+          })),
+        ]
+      : [];
+  const busy = chosenPerson
+    ? plannedThatDay
+        .filter(
+          (x) =>
+            x.employeeId === chosenPerson._id &&
+            x.date === date &&
+            !(plan && x._id === plan._id),
+        )
+        .sort((a, b) => a.start - b.start)
+    : [];
+  const noteLines: { warn: boolean; text: string }[] = [];
+  if (chosenPerson) {
+    const name = chosenPerson.name;
     if (busy.length > 0)
-      return {
-        rank: 1,
-        text: `Planned ${busy
-          .map((x) => `${planRange(x)} ${x.placeName}`)
-          .join(", ")}`,
-      };
-    if (p.status && p.status !== "working")
-      return { rank: 2, text: STATUS_LABELS[p.status] };
-    return { rank: 0, text: "Free" };
-  };
-  const whoList = people
-    .map((p) => ({ p, state: stateOf(p) }))
-    .sort(
-      (a, b) =>
-        (a.state?.rank ?? 0) - (b.state?.rank ?? 0) ||
-        a.p.name.localeCompare(b.p.name),
-    );
+      noteLines.push({
+        warn: true,
+        text: `${name} is already planned ${listText(
+          // Word joiners keep "17:30–00:30" on one line.
+          busy.map(
+            (x) => `${planRange(x).replace("–", "\u2060–\u2060")} at ${x.placeName}`,
+          ),
+        )} that day.`,
+      });
+    if (chosenPerson.status && chosenPerson.status !== "working")
+      noteLines.push({
+        warn: true,
+        text: `${noteLines.length > 0 ? "They are" : `${name} is`} marked ${STATUS_LABELS[chosenPerson.status]} right now (no end date). Check before planning this shift.`,
+      });
+    if (
+      chosenPerson.placeIds &&
+      !chosenPerson.placeIds.includes(placeId) &&
+      chosenPerson.homePlaceName
+    )
+      noteLines.push({
+        warn: false,
+        text: `${noteLines.length > 0 ? "They usually work" : `${name} usually works`} at ${chosenPerson.homePlaceName}.`,
+      });
+  }
+  const noteWarn = noteLines.some((l) => l.warn);
 
   // "Save and plan another": after saving, the same day, place and times stay; only the
   // person (and their job) is cleared, so a whole team can be planned in one go.
@@ -310,7 +373,7 @@ function PlanForm({
       } else {
         await add({
           ...args,
-          locationId: mode.placeId,
+          locationId: placeId,
           ...(second
             ? {
                 second: {
@@ -321,7 +384,14 @@ function PlanForm({
               }
             : {}),
         });
-        toast.success(`Planned ${who} · ${said}`);
+        // Not on screen (another place or week): say where, with a "Show" button.
+        const show = showAction?.(placeId, date, args.employeeId);
+        if (show)
+          toast.success(
+            `Planned ${who} · ${said} · ${placeName}, ${dayText(date)}`,
+            { action: { label: "Show", onClick: show } },
+          );
+        else toast.success(`Planned ${who} · ${said}`);
         if (keepOpen) {
           setAnother(true);
           setEmployeeId("");
@@ -368,9 +438,9 @@ function PlanForm({
         <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
           <Badge
             variant="outline"
-            className={`h-7 px-2.5 text-xs ${placeColor(mode.placeName)}`}
+            className={`h-7 px-2.5 text-xs ${placeColor(placeName)}`}
           >
-            {mode.placeName}
+            {placeName}
           </Badge>
           {date && (
             <span className="text-lg font-bold tabular-nums">
@@ -379,6 +449,53 @@ function PlanForm({
           )}
         </DialogDescription>
       </DialogHeader>
+
+      {/* About the chosen person, right under the place and day (was in the Who list). */}
+      {noteLines.length > 0 && (
+        <div
+          role="note"
+          aria-live="polite"
+          className={`-mt-1 grid gap-1 border-l-4 pl-2 text-sm ${noteWarn ? "border-brand" : "border-foreground"}`}
+        >
+          {noteLines.map((l, i) => (
+            <p key={i}>
+              {i === 0 && (
+                <span
+                  className={`label-mono text-xs font-bold ${noteWarn ? "text-brand" : ""}`}
+                >
+                  Note:
+                </span>
+              )}{" "}
+              {l.text}
+            </p>
+          ))}
+        </div>
+      )}
+
+      {choosePlace && places.length > 1 && (
+        <fieldset className="grid gap-2">
+          <legend className="label-mono mb-2 text-xs">Place</legend>
+          <div className="flex flex-wrap gap-2">
+            {places.map((x) => {
+              const on = x._id === placeId;
+              return (
+                <button
+                  key={x._id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setPlaceId(x._id)}
+                  className={`inline-flex h-11 items-center gap-2 border px-3 text-base focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none ${placeColor(x.name)} ${on ? "font-bold outline-2 outline-offset-[-2px] outline-foreground" : "opacity-80 hover:opacity-100"}`}
+                >
+                  <span aria-hidden className="w-3">
+                    {on ? "✓" : ""}
+                  </span>
+                  {x.name}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
 
       {another && !employeeId && (
         <p
@@ -412,20 +529,9 @@ function PlanForm({
                 <SelectValue placeholder="Choose a person" />
               </SelectTrigger>
               <SelectContent>
-                {whoList.map(({ p, state }) => (
+                {whoList.map((p) => (
                   <SelectItem key={p._id} value={p._id}>
                     {p.name}
-                    {state && (
-                      <span
-                        className={
-                          state.rank === 0
-                            ? "label-mono ml-auto text-xs text-muted-foreground"
-                            : "label-mono ml-auto text-xs font-bold text-brand"
-                        }
-                      >
-                        {state.text}
-                      </span>
-                    )}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -445,7 +551,6 @@ function PlanForm({
           {mode.kind === "edit"
             ? "To hand this shift over, pick someone else. "
             : ""}
-          {dayKnown ? "The list shows who is free that day. " : ""}
           {isAdmin
             ? "Someone missing? Add them under Staff."
             : "Someone missing? An admin adds new people under Staff."}
@@ -461,17 +566,11 @@ function PlanForm({
           or moving it to another day clears &ldquo;Not coming&rdquo;.
         </p>
       )}
-      {chosenPerson?.status && chosenPerson.status !== "working" ? (
-        <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
-          <span className="label-mono text-xs font-bold text-brand">
-            {STATUS_LABELS[chosenPerson.status]}
-          </span>{" "}
-          right now (no end date). Check before planning this shift.
-        </p>
-      ) : null}
       {chosenPerson?.note && (
         <p className="-mt-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
-          <span className="label-mono text-xs text-foreground">Note:</span>{" "}
+          <span className="label-mono text-xs text-foreground">
+            Their note:
+          </span>{" "}
           {chosenPerson.note}
         </p>
       )}
@@ -659,9 +758,12 @@ function PlanForm({
           {/* The main button comes first in the code, so Enter saves and closes; `order`
               puts it on the right on laptops and on top on phones. */}
           <div className="flex flex-col gap-2 sm:flex-row">
+            {/* Maroon main button: Nilesh's choice for this dialog (2026-11-15, exception to
+                "everyday buttons are black"). */}
             <Button
               type="submit"
               value="close"
+              variant="brand"
               className="order-1 h-11 px-5 text-base sm:order-3"
               disabled={saving}
             >
@@ -697,6 +799,13 @@ function PlanForm({
       )}
     </form>
   );
+}
+
+/** "a", "a and b", "a, b and c". */
+function listText(items: string[]): string {
+  return items.length <= 1
+    ? (items[0] ?? "")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
 /**

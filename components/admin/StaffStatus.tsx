@@ -84,22 +84,9 @@ export function planFlagText(flag: PlanFlag): string {
 // border, so it can't be mistaken for Training's pale peach tag or Gasthaus' ochre.
 export const PLAN_OK = "border-[#7FB08A] bg-[#DCEFDF] text-[#1E4D2B]";
 export const PLAN_REPLAN = "border-[#C2410C] bg-[#FDBA74] text-[#431407]";
-
-/** "■ Planned  ■ Needs re-planning": explains the two box colours next to the schedule. */
-export function PlanLegend({ className }: { className?: string }) {
-  return (
-    <p className={`label-mono flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground ${className ?? ""}`}>
-      <span className="inline-flex items-center gap-1">
-        <span aria-hidden className={`inline-block size-3 border ${PLAN_OK}`} />
-        Planned
-      </span>
-      <span className="inline-flex items-center gap-1">
-        <span aria-hidden className={`inline-block size-3 border-2 ${PLAN_REPLAN}`} />
-        Needs re-planning
-      </span>
-    </p>
-  );
-}
+// Planned at another place (week grid, one person's day list): the same green family, but
+// dashed and without the fill, so it reads "planned elsewhere" and stays lighter than a box here.
+export const PLAN_ELSEWHERE = "border-dashed border-[#4E8F5E] text-[#1E4D2B]";
 
 // Places by name; any other place gets the next colour from the spare list.
 const PLACE_COLORS: Record<string, string> = {

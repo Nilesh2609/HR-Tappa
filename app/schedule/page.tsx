@@ -9,7 +9,11 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { PlaceFilter } from "@/components/admin/PlaceFilter";
-import { PlanDialog, type PlanDialogMode } from "@/components/rota/PlanDialog";
+import {
+  PlanDialog,
+  type PlanDialogMode,
+  type ShowAction,
+} from "@/components/rota/PlanDialog";
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import { MonthView } from "@/components/rota/MonthView";
 import { RoomsCell } from "@/components/rota/RoomsCell";
@@ -27,7 +31,7 @@ import {
   placeColor,
   PLAN_OK,
   PLAN_REPLAN,
-  PlanLegend,
+  PLAN_ELSEWHERE,
   planFlagText,
   replanLabel,
   shiftFlag,
@@ -253,13 +257,51 @@ export default function SchedulePage() {
       date,
       employeeId,
     });
+  // "Create new schedule" (header): the same dialog, nothing chosen yet; the place can be
+  // changed inside. Day = today if it's on screen, else the first day shown.
+  const openCreate = () => {
+    if (!place) return;
+    const shown =
+      view === "week"
+        ? { from: days[0], to: days[6] }
+        : { from: monthDays.from, to: monthDays.to };
+    setDialog({
+      kind: "add",
+      placeId: place._id,
+      placeName: place.name,
+      date: today >= shown.from && today <= shown.to ? today : shown.from,
+      choosePlace: true,
+    });
+  };
+  // After adding: if the new plan isn't on screen, the toast gets "Show" to go there.
+  const showAction: ShowAction = (pid, date, employeeId) => {
+    const shown =
+      pid === placeId &&
+      (view === "week"
+        ? days.includes(date)
+        : date >= monthDays.from && date <= monthDays.to) &&
+      (!chosen || chosen._id === employeeId);
+    if (shown) return undefined;
+    return () => {
+      setPlaceChoice(pid);
+      setWeekStart(weekDateKeys(date)[0]);
+      setMonthStart(monthRange(date).from);
+      if (chosen && chosen._id !== employeeId) setPersonChoice(EVERYONE);
+    };
+  };
   const openEdit = (plan: Plan) =>
-    place && setDialog({ kind: "edit", placeName: place.name, plan });
+    place &&
+    setDialog({ kind: "edit", placeId: place._id, placeName: place.name, plan });
 
   return (
     <AdminPage>
       <PageHeader
         title="Schedule"
+        actions={
+          <Button className="h-11 w-full px-5 text-base sm:w-auto" onClick={openCreate}>
+            <Plus aria-hidden className="size-4" /> Create new schedule
+          </Button>
+        }
         description={
           // Where you are in words + the dates: "THIS WEEK · 9 – 15 Nov 2026" (2026-11-15).
           <>
@@ -347,9 +389,6 @@ export default function SchedulePage() {
         </div>
       </section>
 
-      {/* What the two box colours mean (green planned, orange needs re-planning). */}
-      <PlanLegend />
-
       {view === "month" && placeId !== null ? (
         <MonthView
           monthStart={shownMonth}
@@ -404,17 +443,21 @@ export default function SchedulePage() {
                       )}
                     </h2>
                     {/* Day summary: at the Hotel, booked rooms that night (tap to change),
-                        then people planned (or the chosen person's shifts). */}
-                    <div className="flex items-center gap-3">
+                        then staff on (or the chosen person's shifts): "23 ROOMS ✎ · 2 STAFF ON". */}
+                    <div className="flex items-center gap-2">
                       {hasRooms && placeId !== null && (
-                        <RoomsCell
-                          withWord
-                          locationId={placeId as Id<"locations">}
-                          date={d}
-                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
-                          rooms={roomsOn(d)}
-                          className="border-r border-border pr-3"
-                        />
+                        <>
+                          <RoomsCell
+                            withWord
+                            locationId={placeId as Id<"locations">}
+                            date={d}
+                            dayLabel={`${dayName(d)} ${shortDate(d)}`}
+                            rooms={roomsOn(d)}
+                          />
+                          <span aria-hidden className="text-muted-foreground">
+                            ·
+                          </span>
+                        </>
                       )}
                       <span className="label-mono text-xs whitespace-nowrap">
                         {chosen ? (
@@ -429,7 +472,7 @@ export default function SchedulePage() {
                             <span className="text-sm font-bold">
                               {uniquePeople(dayPlans)}
                             </span>{" "}
-                            {uniquePeople(dayPlans) === 1 ? "person" : "people"}
+                            staff on
                           </>
                         )}
                       </span>
@@ -477,7 +520,10 @@ export default function SchedulePage() {
                     {dayElsewhere.map((p) => (
                       <li
                         key={p._id}
-                        className="label-mono flex min-h-12 items-center justify-between gap-3 border border-dashed border-border px-1 py-2 text-xs text-muted-foreground"
+                        className={cn(
+                          "label-mono flex min-h-12 items-center justify-between gap-3 border px-1 py-2 text-xs",
+                          PLAN_ELSEWHERE,
+                        )}
                       >
                         <span>{p.locationName}</span>
                         <span className="tabular-nums">{timeRange(p)}</span>
@@ -567,7 +613,7 @@ export default function SchedulePage() {
               </colgroup>
               <thead>
                 {/* Day summary above the day names: at the Hotel, booked rooms that night
-                    (click to change; first, Nilesh 2026-11-15), then people planned (unique,
+                    (click to change; first, Nilesh 2026-11-15), then staff on (unique people,
                     so a split day counts once; always everyone, also with one person picked). */}
                 {hasRooms && placeId !== null && (
                   <tr className="border-b border-border">
@@ -575,10 +621,7 @@ export default function SchedulePage() {
                       scope="row"
                       className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
                     >
-                      Rooms
-                      <span className="block text-muted-foreground">
-                        Booked
-                      </span>
+                      Rooms booked
                     </th>
                     {days.map((d) => (
                       <td
@@ -602,7 +645,7 @@ export default function SchedulePage() {
                     scope="row"
                     className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
                   >
-                    People
+                    Staff on
                     {chosen && (
                       <span className="block text-muted-foreground">
                         Everyone
@@ -792,7 +835,10 @@ export default function SchedulePage() {
                                   // worker calendar) so the time fits on one line (audit #9).
                                   <span
                                     key={p._id}
-                                    className="flex items-center gap-1 border border-dashed border-border px-1 py-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+                                    className={cn(
+                                      "flex items-center gap-1 border px-1 py-1 text-xs whitespace-nowrap tabular-nums",
+                                      PLAN_ELSEWHERE,
+                                    )}
                                   >
                                     <span
                                       aria-hidden
@@ -838,23 +884,17 @@ export default function SchedulePage() {
 
       <PlanDialog
         mode={dialog}
-        // Everyone active can be planned; people who don't work at this place are marked
-        // with their usual place. Deactivated people aren't listed (2026-11-15).
-        people={[
-          ...(week?.staff ?? []).map((p) => {
-            const here = people.find((x) => x._id === p._id);
-            return {
-              _id: p._id,
-              name:
-                (!here || here.fromElsewhere) && p.homeLocationName
-                  ? `${p.name} (${p.homeLocationName})`
-                  : p.name,
-              jobId: p.jobId,
-              note: here?.note,
-              status: p.status,
-            };
-          }),
-        ]}
+        // Everyone active can be planned (names only; "usually works at …" is a note once
+        // chosen). Deactivated people aren't listed (2026-11-15).
+        people={(week?.staff ?? []).map((p) => ({
+          _id: p._id,
+          name: p.name,
+          jobId: p.jobId,
+          note: p.note,
+          status: p.status,
+          placeIds: p.placeIds,
+          homePlaceName: p.homeLocationName,
+        }))}
         planned={[
           ...(week?.plans ?? []).map((p) => ({
             ...p,
@@ -867,6 +907,8 @@ export default function SchedulePage() {
         ]}
         loadedDays={week ? week.days : []}
         isAdmin={isAdmin}
+        places={places}
+        showAction={showAction}
         jobs={jobs.filter((j) => j.active)}
         onClose={() => setDialog(null)}
         onPlanAnother={(employeeId, date) => openAdd(date, employeeId)}

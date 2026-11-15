@@ -94,7 +94,7 @@ export function MonthView({
               key={d}
               type="button"
               onClick={() => onOpenWeek(d)}
-              aria-label={`${dayName(d)} ${formatDateKey(d)}${isToday ? ", today" : ""}: ${count} ${employeeId ? (count === 1 ? "shift" : "shifts") : count === 1 ? "person planned" : "people planned"}${flagged > 0 ? `, ${flagged} not available` : ""}. Open this week`}
+              aria-label={`${dayName(d)} ${formatDateKey(d)}${isToday ? ", today" : ""}: ${count} ${employeeId ? (count === 1 ? "shift" : "shifts") : "staff on"}${flagged > 0 ? `, ${flagged} not available` : ""}. Open this week`}
               className={cn(
                 "flex min-h-16 min-w-0 flex-col items-stretch gap-0.5 border-r border-b border-border p-1 text-left hover:bg-muted focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-32",
                 !inMonth && "bg-muted/40 text-muted-foreground",
@@ -167,7 +167,7 @@ export function MonthView({
       <p className="text-sm text-muted-foreground">
         {employeeId
           ? "The number is how many shifts they have that day. Click a day to open its week and plan or change shifts."
-          : "The number is how many people are planned that day. Click a day to open its week and plan or change shifts."}{" "}
+          : "The number is how many staff are on that day. Click a day to open its week and plan or change shifts."}{" "}
         Green = planned. Orange = needs re-planning: the person is sick, on
         vacation or otherwise not working right now, or the shift is marked
         &ldquo;Not coming&rdquo; (the word is on the shift).
