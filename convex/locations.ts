@@ -16,6 +16,7 @@ export const list = query({
       _id: v.id("locations"),
       name: v.string(),
       tagToken: v.string(),
+      hasRooms: v.boolean(), // shown read-only on Places & stickers
     }),
   ),
   handler: async (ctx) => {
@@ -23,7 +24,12 @@ export const list = query({
     const all = await ctx.db.query("locations").collect(); // a handful of rows
     return all
       .filter((l) => l.active)
-      .map((l) => ({ _id: l._id, name: l.name, tagToken: l.tagToken }))
+      .map((l) => ({
+        _id: l._id,
+        name: l.name,
+        tagToken: l.tagToken,
+        hasRooms: l.hasRooms === true,
+      }))
       .sort((a, b) => a.name.localeCompare(b.name));
   },
 });
