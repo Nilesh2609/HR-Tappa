@@ -297,13 +297,16 @@ function PlanForm({
       noteLines.push({
         warn: true,
         text: `${name} is already planned ${listText(
-          busy.map((x) => `${planRange(x)} at ${x.placeName}`),
+          // Word joiners keep "17:30–00:30" on one line.
+          busy.map(
+            (x) => `${planRange(x).replace("–", "\u2060–\u2060")} at ${x.placeName}`,
+          ),
         )} that day.`,
       });
     if (chosenPerson.status && chosenPerson.status !== "working")
       noteLines.push({
         warn: true,
-        text: `${name} is marked ${STATUS_LABELS[chosenPerson.status]} right now (no end date). Check before planning this shift.`,
+        text: `${noteLines.length > 0 ? "They are" : `${name} is`} marked ${STATUS_LABELS[chosenPerson.status]} right now (no end date). Check before planning this shift.`,
       });
     if (
       chosenPerson.placeIds &&
@@ -312,7 +315,7 @@ function PlanForm({
     )
       noteLines.push({
         warn: false,
-        text: `${name} usually works at ${chosenPerson.homePlaceName}.`,
+        text: `${noteLines.length > 0 ? "They usually work" : `${name} usually works`} at ${chosenPerson.homePlaceName}.`,
       });
   }
   const noteWarn = noteLines.some((l) => l.warn);

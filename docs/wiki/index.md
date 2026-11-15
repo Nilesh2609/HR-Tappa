@@ -18,4 +18,5 @@ every claim has a date (and a commit when it is about code). The current rules l
 - [schedule-rooms-2026-11-15](schedule-rooms-2026-11-15.md): People and Rooms row on the Schedule (placement, Hotel flag, table-fixed lesson).
 - [date-nav-2026-11-15](date-nav-2026-11-15.md): shared calendar toolbar (DateNav), showPicker date jump, what was left alone.
 - [plan-dialog-2026-11-15](plan-dialog-2026-11-15.md): DateField/TimeField, per-place quick picks, break shift, open end (`openEnd` flag).
+- [schedule-round3-2026-11-15](schedule-round3-2026-11-15.md): Staff on / Rooms booked labels, Who list names only + note, maroon plan button, Create new schedule.
 - [schedule-hours-fixes-2026-11-15](schedule-hours-fixes-2026-11-15.md): night shifts typed on one date in Hours; deactivated people leave the Schedule (future plans deleted).

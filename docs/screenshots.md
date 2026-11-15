@@ -33,7 +33,7 @@ in at the Hotel); `/sign-in`, `/not-registered` (signed out).
 ## Dialogs and special states
 
 `scripts/screenshot-states.json` captures the dialogs and states a page visit alone doesn't show
-(Not coming today, export check, Hotel rooms being typed in on the Schedule, Remove, Add person, plan dialog and Who list, status list,
+(Not coming today, export check, Hotel rooms being typed in on the Schedule, Remove, Add person, plan dialog and Who list, the chosen-person note, Create new schedule, status list,
 plan dialog states (Gasthaus quick picks, break shift, open end, time list, typed times), Add worked shift with the new fields and a 22:00–06:00 night shift, the Staff deactivate dialog with planned shifts to remove, the worker's open-end day, replace sticker link, tap at the other place, double tap, not registered with an email):
 
 ```bash
