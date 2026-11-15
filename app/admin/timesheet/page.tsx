@@ -57,8 +57,11 @@ import {
   withDayTotals,
   historyLines,
   type HoursRow,
+  DetailsToggle,
   OutTime,
-  ShiftNotes,
+  ShiftDetails,
+  ShiftTags,
+  shiftFacts,
   STALE_OPEN_MS,
 } from "@/components/admin/HoursCards";
 import {
@@ -634,7 +637,19 @@ function TimesheetView({
                   />
                 </div>
                 <div className="hidden overflow-x-auto border-t border-foreground sm:block">
-                  <Table>
+                  {/* Fixed column widths: every row lines up and Notes takes what's left, so
+                      there's no gap before the actions. Below ~1100px it scrolls sideways. */}
+                  <Table className="min-w-[60rem] table-fixed">
+                    <colgroup>
+                      <col className="w-[9.5rem]" />
+                      <col className="w-[10.5rem]" />
+                      <col className="w-[7rem]" />
+                      <col className="w-[4.25rem]" />
+                      <col className="w-[7.5rem]" />
+                      <col className="w-[6rem]" />
+                      <col />
+                      <col className="w-[13.5rem]" />
+                    </colgroup>
                     <TableHeader>
                       <TableRow>
                         <TableHead>Date</TableHead>
@@ -643,7 +658,7 @@ function TimesheetView({
                         <TableHead>In</TableHead>
                         <TableHead>Out</TableHead>
                         <TableHead className="text-right">Duration</TableHead>
-                        <TableHead>Notes</TableHead>
+                        <TableHead className="pl-4">Notes</TableHead>
                         <TableHead>
                           <span className="sr-only">Actions</span>
                         </TableHead>
@@ -705,6 +720,9 @@ function TimesheetView({
   );
 }
 
+/** Every cell's first line is one control tall, so text, tags and buttons sit on one line. */
+const LINE = "flex min-h-11 items-center";
+
 function ShiftRow({
   row: r,
   now,
@@ -722,66 +740,117 @@ function ShiftRow({
   onVoid: () => void;
   onReviewDay: (row: Row) => void;
 }) {
+  const [open, setOpen] = useState(false);
+  const f = shiftFacts(r, now);
+  const detailsId = `shift-details-${r._id}`;
   const date = `${formatWeekday(r.clockIn)} ${formatDateKey(r.date)}`;
+  const showDetails = open && f.hasDetails;
   return (
-    <TableRow
-      className={`${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
-        r.voided ? "text-muted-foreground line-through" : ""
-      }`}
-    >
-      <TableCell className="label-mono whitespace-nowrap text-sm">
-        {/* The date is printed once per day; screen readers still hear it on every row. */}
-        {firstOfDay ? (
-          <>
-            {date}
-            {isToday && <span className="text-brand"> · Today</span>}
-          </>
-        ) : (
-          <span className="sr-only">{date}</span>
-        )}
-      </TableCell>
-      <TableCell className="whitespace-nowrap font-medium">{r.name}</TableCell>
-      <TableCell className="whitespace-nowrap">
-        {/* The place's colour tag, as on Staff and the Schedule (word always shown). */}
-        {r.locationName ? (
-          <PlaceTags names={[r.locationName]} />
-        ) : (
-          <span className="text-muted-foreground">–</span>
-        )}
-      </TableCell>
-      <TableCell className="tabular-nums">{formatTime(r.clockIn)}</TableCell>
-      <TableCell className="whitespace-nowrap tabular-nums">
-        <OutTime row={r} />
-      </TableCell>
-      <TableCell className="text-right font-semibold tabular-nums">
-        {r.clockOut === undefined
-          ? "–"
-          : formatDuration(r.clockOut - r.clockIn)}
-      </TableCell>
-      <TableCell className="min-w-40 whitespace-normal">
-        <ShiftNotes row={r} now={now} onReviewDay={onReviewDay} />
-      </TableCell>
-      <TableCell className="no-underline">
-        {!r.voided && (
-          // Quiet text buttons (still 44px tall), so a long table isn't a wall of buttons.
-          <div className="flex justify-end">
-            <RowAction
-              onClick={onEdit}
-              aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
-            >
-              Edit
-            </RowAction>
-            <RowAction
-              tone="danger"
-              onClick={onVoid}
-              aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
-            >
-              Remove
-            </RowAction>
+    <>
+      <TableRow
+        className={`[&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
+          showDetails ? "border-b-0" : ""
+        } ${r.voided ? "text-muted-foreground line-through" : ""}`}
+      >
+        <TableCell className="label-mono text-sm whitespace-normal">
+          {/* The date is printed once per day; screen readers still hear it on every row. */}
+          {firstOfDay ? (
+            <div className={`${LINE} flex-wrap gap-x-1`}>
+              <span className="whitespace-nowrap">{date}</span>
+              {isToday && <span className="text-brand">· Today</span>}
+            </div>
+          ) : (
+            <span className="sr-only">{date}</span>
+          )}
+        </TableCell>
+        <TableCell className="font-medium">
+          <div className={LINE}>
+            <span className="truncate" title={r.name}>
+              {r.name}
+            </span>
           </div>
-        )}
-      </TableCell>
-    </TableRow>
+        </TableCell>
+        <TableCell>
+          {/* The place's colour tag, as on Staff and the Schedule (word always shown). */}
+          <div className={LINE}>
+            {r.locationName ? (
+              <PlaceTags names={[r.locationName]} />
+            ) : (
+              <span className="text-muted-foreground">–</span>
+            )}
+          </div>
+        </TableCell>
+        <TableCell className="tabular-nums">
+          <div className={LINE}>{formatTime(r.clockIn)}</div>
+        </TableCell>
+        <TableCell className="tabular-nums">
+          <div className={LINE}>
+            <span>
+              <OutTime row={r} />
+            </span>
+          </div>
+        </TableCell>
+        <TableCell className="text-right font-semibold tabular-nums">
+          <div className={`${LINE} justify-end`}>
+            {r.clockOut === undefined
+              ? "–"
+              : formatDuration(r.clockOut - r.clockIn)}
+          </div>
+        </TableCell>
+        <TableCell className="pl-4">
+          {/* One line of state words; the reason, old times and changes are in Details. */}
+          <div className={`${LINE} flex-wrap gap-1.5`}>
+            <ShiftTags row={r} now={now} />
+            {f.hasDetails && (
+              <DetailsToggle
+                open={open}
+                controls={detailsId}
+                onToggle={() => setOpen((o) => !o)}
+                name={r.name}
+              />
+            )}
+          </div>
+        </TableCell>
+        <TableCell className="no-underline">
+          {!r.voided && (
+            // Quiet text buttons, so a long table isn't a wall of buttons. Review only when
+            // that day is over 10 hours and nobody has checked it yet (rule 11).
+            <div className={`${LINE} justify-end`}>
+              {f.needsCheck && (
+                <RowAction
+                  className="text-brand"
+                  onClick={() => onReviewDay(r)}
+                  aria-label={`Review ${r.name}'s day on ${formatDateKey(r.date)}`}
+                >
+                  Review
+                </RowAction>
+              )}
+              <RowAction
+                onClick={onEdit}
+                aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
+              >
+                Edit
+              </RowAction>
+              <RowAction
+                tone="danger"
+                onClick={onVoid}
+                aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
+              >
+                Remove
+              </RowAction>
+            </div>
+          )}
+        </TableCell>
+      </TableRow>
+      {showDetails && (
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={2} aria-hidden />
+          <TableCell colSpan={6} className="whitespace-normal pt-0 pb-3">
+            <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />
+          </TableCell>
+        </TableRow>
+      )}
+    </>
   );
 }
 
