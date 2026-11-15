@@ -5,7 +5,7 @@ import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { DateNav } from "@/components/DateNav";
-import { placeColor } from "@/components/admin/StaffStatus";
+import { PlaceTags, placeColor } from "@/components/admin/StaffStatus";
 import {
   addDays,
   berlinDateKey,
@@ -62,17 +62,17 @@ export function NextShift({
   }
   return (
     // A ruled row on the paper (no filled panel), like the rest of the /me receipt (audit #10).
-    <p className="border-b border-foreground pb-3 text-base">
+    <p className="flex flex-col gap-1 border-b border-foreground pb-3 text-base">
       <span className="label-mono block text-xs text-muted-foreground">
         Next shift
       </span>
-      <span className="font-bold">
-        {formatWeekday(next.start)} {formatDate(next.start)} ·{" "}
-        {range(next)}
+      <span className="text-lg leading-tight font-bold tabular-nums">
+        {formatWeekday(next.start)} {formatDate(next.start)} · {range(next)}
       </span>
       {(next.locationName || next.jobName) && (
-        <span className="block text-muted-foreground">
-          {[next.locationName, next.jobName].filter(Boolean).join(" · ")}
+        <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
+          {next.locationName && <PlaceTags names={[next.locationName]} />}
+          {next.jobName}
         </span>
       )}
     </p>
@@ -116,6 +116,10 @@ export function WorkerCalendar({ now }: { now: number }) {
     ...new Set((data?.planned ?? []).map((p) => p.locationName ?? "")),
   ].filter(Boolean);
   const dayPlans = plannedOn(selected);
+  // Planned shifts in the shown month itself (not the spill-over days of the grid).
+  const monthPlans = (data?.planned ?? []).filter(
+    (p) => p.date >= month.from && p.date <= month.to,
+  ).length;
   const dayWorked = workedOn(selected);
 
   return (
@@ -123,12 +127,19 @@ export function WorkerCalendar({ now }: { now: number }) {
       aria-labelledby="calendar-heading"
       className="flex min-w-0 flex-col gap-3"
     >
-      <h2 id="calendar-heading" className="text-xl font-bold">
-        Calendar
+      {/* Section heading like the Staff / Schedule groups: MONO CAPS · count. */}
+      <h2
+        id="calendar-heading"
+        className="label-mono flex flex-wrap items-baseline gap-x-2 text-sm"
+      >
+        <span className="font-bold">Calendar</span>
+        {data !== undefined && (
+          <span className="text-muted-foreground">· {monthPlans} planned</span>
+        )}
       </h2>
 
       {/* Month navigation (same control as the Schedule): ‹ month › + Today. */}
-      <div className="border-t border-foreground pt-2">
+      <div>
         <DateNav
           className="w-full"
           unit="month"
@@ -144,12 +155,12 @@ export function WorkerCalendar({ now }: { now: number }) {
 
       {/* The grid: 7 columns, Monday first. */}
       <div>
-        <div aria-hidden className="grid grid-cols-7 border-b border-foreground">
+        <div
+          aria-hidden
+          className="grid grid-cols-7 border-b border-foreground"
+        >
           {DAY_HEADS.map((h) => (
-            <span
-              key={h}
-              className="thead-band py-1 text-center text-xs"
-            >
+            <span key={h} className="thead-band py-1 text-center text-xs">
               {h}
             </span>
           ))}
@@ -304,10 +315,11 @@ export function WorkerCalendar({ now }: { now: number }) {
                         {range(p)}
                       </span>
                       {(p.locationName || p.jobName) && (
-                        <span className="text-base text-muted-foreground">
-                          {[p.locationName, p.jobName]
-                            .filter(Boolean)
-                            .join(" · ")}
+                        <span className="flex flex-wrap items-center gap-2 text-base text-muted-foreground">
+                          {p.locationName && (
+                            <PlaceTags names={[p.locationName]} />
+                          )}
+                          {p.jobName}
                         </span>
                       )}
                     </li>
@@ -335,11 +347,7 @@ export function WorkerCalendar({ now }: { now: number }) {
                         </span>
                       )}
                     </span>
-                    {w.locationName && (
-                      <span className="text-base text-muted-foreground">
-                        {w.locationName}
-                      </span>
-                    )}
+                    {w.locationName && <PlaceTags names={[w.locationName]} />}
                   </li>
                 );
               })}
