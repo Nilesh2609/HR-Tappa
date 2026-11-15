@@ -123,6 +123,19 @@ export function formatDateKey(key: string): string {
   return `${d}.${m}.${y}`;
 }
 
+/**
+ * A date range in the app's dd.MM.yyyy style, without repeating what both ends share:
+ * "09.–15.11.2026", "30.11.–06.12.2026", "29.12.2026–04.01.2027"; one day = "09.11.2026".
+ */
+export function formatDateRange(from: string, to: string): string {
+  if (from === to) return formatDateKey(from);
+  const [fy, fm, fd] = from.split("-");
+  const end = formatDateKey(to);
+  if (fy !== to.slice(0, 4)) return `${formatDateKey(from)}–${end}`;
+  if (fm !== to.slice(5, 7)) return `${fd}.${fm}.–${end}`;
+  return `${fd}.–${end}`;
+}
+
 /** First and last date key of the month containing `key`. */
 export function monthRange(key: string): { from: string; to: string } {
   const from = `${monthKey(key)}-01`;

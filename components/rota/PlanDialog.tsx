@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation } from "convex/react";
+import { Plus, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -14,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -26,16 +27,20 @@ import {
 import { errorMessage } from "@/lib/errors";
 import {
   STATUS_LABELS,
+  placeColor,
   type StaffStatus,
 } from "@/components/admin/StaffStatus";
+import { DateField, dayText } from "@/components/fields/DateField";
+import { TimeField } from "@/components/fields/TimeField";
+import { planRange } from "@/lib/plan";
+import { quickPicksFor } from "@/lib/quickPicks";
+import { addDays, berlinToUtc, formatDuration, formatTime } from "@/lib/time";
 import {
-  addDays,
-  berlinToUtc,
-  formatDateKey,
-  formatDuration,
-  formatTime,
-  formatWeekday,
-} from "@/lib/time";
+  addHoursToTime,
+  endTimeHint,
+  timeToMinutes,
+  wallMinutesBetween,
+} from "@/lib/timeInput";
 
 export type PlanPerson = {
   _id: Id<"employees">;
@@ -53,6 +58,7 @@ export type PlannedElsewhere = {
   date: string;
   start: number;
   end: number;
+  openEnd?: boolean;
   placeName: string;
 };
 const NO_JOB = "none";
@@ -75,18 +81,16 @@ export type PlanDialogMode =
         start: number;
         end: number;
         jobId?: Id<"jobs">;
+        openEnd?: boolean; // end not fixed ("17:00–open"); `end` is the expected end
         absenceReason?: string; // marked "Not coming" on the dashboard
       };
     };
 
-// One-tap common shifts. Times can still be typed freely.
-const PRESETS = [
-  { label: "Early", start: "06:30", end: "14:30" },
-  { label: "Lunch", start: "10:00", end: "15:30" },
-  { label: "Late", start: "14:00", end: "22:00" },
-  { label: "Evening", start: "16:00", end: "23:00" },
-  { label: "Night", start: "22:00", end: "06:30" },
-];
+// One part of the shift being planned: a normal shift has one, a break shift two.
+type Part = { start: string; end: string; openEnd: boolean };
+const EMPTY_PART: Part = { start: "", end: "", openEnd: false };
+// Expected length of an open-ended shift when no end was typed yet (planned hours only).
+const OPEN_END_GUESS_HOURS = 4;
 
 /** Plan a shift, or change / remove a planned one. */
 export function PlanDialog({
@@ -132,6 +136,7 @@ export function PlanDialog({
   );
 }
 
+
 function PlanForm({
   mode,
   people,
@@ -162,8 +167,18 @@ function PlanForm({
   const [date, setDate] = useState(
     plan ? plan.date : mode.kind === "add" ? mode.date : "",
   );
-  const [start, setStart] = useState(plan ? formatTime(plan.start) : "");
-  const [end, setEnd] = useState(plan ? formatTime(plan.end) : "");
+  // One part, or two for a break shift (adding only; a change edits one planned shift).
+  const [parts, setParts] = useState<Part[]>([
+    plan
+      ? {
+          start: formatTime(plan.start),
+          end: formatTime(plan.end),
+          openEnd: plan.openEnd === true,
+        }
+      : EMPTY_PART,
+  ]);
+  const setPart = (i: number, change: Partial<Part>) =>
+    setParts((ps) => ps.map((p, k) => (k === i ? { ...p, ...change } : p)));
   // Job for this shift: starts as the person's usual job and follows the person chosen,
   // until the planner picks a job themselves.
   const usualJob = (id: string) =>
@@ -174,19 +189,37 @@ function PlanForm({
   const [jobTouched, setJobTouched] = useState(plan !== null);
   const jobItems: Record<string, string> = { [NO_JOB]: "No job" };
   for (const j of jobs) jobItems[j._id] = j.name;
-  const [error, setError] = useState<string | null>(null);
+  // An error under the part it is about (0 = first, 1 = second), or for the whole form.
+  const [error, setError] = useState<{ part?: number; text: string } | null>(
+    null,
+  );
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const picks = quickPicksFor(mode.placeName);
 
   // Preview only; the server does the real conversion and checks.
-  const nextDay = start !== "" && end !== "" && end <= start;
-  const startMs = start ? berlinToUtc(date, start) : null;
-  const endMs = end
-    ? berlinToUtc(nextDay ? addDays(date, 1) : date, end)
-    : null;
-  const preview =
-    startMs !== null && endMs !== null
-      ? `${formatDuration(endMs - startMs)}${nextDay ? " · ends the next day" : ""}`
+  const previewOf = (p: Part) => {
+    if (!p.start || !p.end) return null;
+    const nextDay = p.end <= p.start;
+    const startMs = berlinToUtc(date, p.start);
+    const endMs = berlinToUtc(nextDay ? addDays(date, 1) : date, p.end);
+    if (startMs === null || endMs === null) return null;
+    return {
+      ms: endMs - startMs,
+      text: `${p.openEnd ? "About " : ""}${formatDuration(endMs - startMs)}${p.openEnd ? " (end not fixed)" : ""}${nextDay ? " · ends the next day" : ""}`,
+    };
+  };
+  const previews = parts.map(previewOf);
+  const two = parts.length === 2;
+  const breakMinutes =
+    two && parts[0].start && parts[0].end && parts[1].start
+      ? timeToMinutes(parts[1].start) -
+        (timeToMinutes(parts[0].start) +
+          wallMinutesBetween(parts[0].start, parts[0].end))
+      : null;
+  const total =
+    two && previews[0] && previews[1]
+      ? `${parts.some((p) => p.openEnd) ? "About " : "Total "}${formatDuration(previews[0].ms + previews[1].ms)}${breakMinutes !== null && breakMinutes > 0 ? ` · break ${formatDuration(breakMinutes * 60_000)}` : ""}`
       : null;
 
   const personItems = Object.fromEntries(people.map((p) => [p._id, p.name]));
@@ -210,9 +243,7 @@ function PlanForm({
       return {
         rank: 1,
         text: `Planned ${busy
-          .map(
-            (x) => `${formatTime(x.start)}–${formatTime(x.end)} ${x.placeName}`,
-          )
+          .map((x) => `${planRange(x)} ${x.placeName}`)
           .join(", ")}`,
       };
     if (p.active === false) return { rank: 3, text: "Deactivated" };
@@ -232,30 +263,67 @@ function PlanForm({
   // person (and their job) is cleared, so a whole team can be planned in one go.
   const [another, setAnother] = useState(false);
 
+  /** The first problem with the typed times, under the part it's about. */
+  function checkParts(): { part: number; text: string } | null {
+    for (const [i, p] of parts.entries()) {
+      if (!p.start || !p.end)
+        return {
+          part: i,
+          text: p.openEnd
+            ? "Enter the start and an expected end (it counts for planned hours)"
+            : "Enter the start and end time",
+        };
+    }
+    if (breakMinutes !== null && breakMinutes < 0)
+      return {
+        part: 1,
+        text: "The second part has to start after the first part ends (after the break).",
+      };
+    return null;
+  }
+
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!employeeId) return setError("Choose who works this shift");
-    if (!start || !end) return setError("Enter the start and end time");
+    if (!employeeId) return setError({ text: "Choose who works this shift" });
+    const bad = checkParts();
+    if (bad) return setError(bad);
     const keepOpen =
       mode.kind === "add" &&
       (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
         "another";
     setSaving(true);
+    const [first, second] = parts;
     const args = {
       employeeId: employeeId as Id<"employees">,
       date,
-      start,
-      end,
+      start: first.start,
+      end: first.end,
+      ...(first.openEnd ? { openEnd: true } : {}),
       ...(job !== NO_JOB ? { jobId: job as Id<"jobs"> } : {}),
     };
+    const said = parts
+      .map((p) => `${p.start}–${p.openEnd ? "open" : p.end}`)
+      .join(" + ");
     try {
       if (mode.kind === "edit") {
         await update({ id: mode.plan._id, ...args });
         toast.success(`Saved ${who}'s planned shift`);
       } else {
-        await add({ ...args, locationId: mode.placeId });
-        toast.success(`Planned ${who} · ${start}–${end}`);
+        await add({
+          ...args,
+          locationId: mode.placeId,
+          ...(second
+            ? {
+                second: {
+                  start: second.start,
+                  end: second.end,
+                  ...(second.openEnd ? { openEnd: true } : {}),
+                },
+              }
+            : {}),
+        });
+        toast.success(`Planned ${who} · ${said}`);
         if (keepOpen) {
           setAnother(true);
           setEmployeeId("");
@@ -267,7 +335,12 @@ function PlanForm({
       }
       onDone();
     } catch (err) {
-      setError(errorMessage(err));
+      // A break shift's server errors say which part ("Second part: …").
+      const text = errorMessage(err);
+      const m = text.match(/^(First|Second) part: ([\s\S]*)$/);
+      setError(
+        m ? { part: m[1] === "First" ? 0 : 1, text: m[2] } : { text },
+      );
     } finally {
       setSaving(false);
     }
@@ -281,7 +354,7 @@ function PlanForm({
       toast.success(`Removed ${who}'s planned shift`);
       onDone();
     } catch (err) {
-      setError(errorMessage(err));
+      setError({ text: errorMessage(err) });
       setSaving(false);
     }
   }
@@ -293,10 +366,19 @@ function PlanForm({
         <DialogTitle>
           {mode.kind === "edit" ? "Change planned shift" : "Plan a shift"}
         </DialogTitle>
-        <DialogDescription>
-          {mode.placeName}
-          {date &&
-            ` · ${formatWeekday(berlinToUtc(date, "12:00") ?? 0)} ${formatDateKey(date)}`}
+        {/* Where and when, easy to see: the place's colour tag + the day in bold. */}
+        <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
+          <Badge
+            variant="outline"
+            className={`h-7 px-2.5 text-xs ${placeColor(mode.placeName)}`}
+          >
+            {mode.placeName}
+          </Badge>
+          {date && (
+            <span className="text-lg font-bold tabular-nums">
+              {dayText(date)}
+            </span>
+          )}
         </DialogDescription>
       </DialogHeader>
 
@@ -311,46 +393,60 @@ function PlanForm({
       )}
 
       <div className="grid gap-2">
-        <Label htmlFor="plan-person">Who</Label>
-        <Select
-          items={personItems}
-          value={employeeId || null}
-          onValueChange={(v) => {
-            const id = typeof v === "string" ? v : "";
-            setEmployeeId(id);
-            if (!jobTouched) setJob(usualJob(id));
-          }}
-        >
-          <SelectTrigger
-            id="plan-person"
-            aria-describedby="plan-person-help"
-            className={`${field} w-full`}
-          >
-            <SelectValue placeholder="Choose a person" />
-          </SelectTrigger>
-          <SelectContent>
-            {whoList.map(({ p, state }) => (
-              <SelectItem
-                key={p._id}
-                value={p._id}
-                disabled={p.active === false}
+        {/* Who and Day side by side from 640px (dialog is 576px wide); stacked on phones. */}
+        <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
+          <div className="grid min-w-0 content-start gap-2">
+            <Label htmlFor="plan-person">Who</Label>
+            <Select
+              items={personItems}
+              value={employeeId || null}
+              onValueChange={(v) => {
+                const id = typeof v === "string" ? v : "";
+                setEmployeeId(id);
+                if (!jobTouched) setJob(usualJob(id));
+              }}
+            >
+              <SelectTrigger
+                id="plan-person"
+                aria-describedby="plan-person-help"
+                className={`${field} w-full`}
               >
-                {p.name}
-                {state && (
-                  <span
-                    className={
-                      state.rank === 0
-                        ? "label-mono ml-auto text-xs text-muted-foreground"
-                        : "label-mono ml-auto text-xs font-bold text-brand"
-                    }
+                <SelectValue placeholder="Choose a person" />
+              </SelectTrigger>
+              <SelectContent>
+                {whoList.map(({ p, state }) => (
+                  <SelectItem
+                    key={p._id}
+                    value={p._id}
+                    disabled={p.active === false}
                   >
-                    {state.text}
-                  </span>
-                )}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+                    {p.name}
+                    {state && (
+                      <span
+                        className={
+                          state.rank === 0
+                            ? "label-mono ml-auto text-xs text-muted-foreground"
+                            : "label-mono ml-auto text-xs font-bold text-brand"
+                        }
+                      >
+                        {state.text}
+                      </span>
+                    )}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="grid min-w-0 content-start gap-2">
+            <Label htmlFor="plan-date">Day</Label>
+            <DateField
+              id="plan-date"
+              label="Day"
+              value={date}
+              onChange={setDate}
+            />
+          </div>
+        </div>
         <p id="plan-person-help" className="text-sm text-muted-foreground">
           {mode.kind === "edit"
             ? "To hand this shift over, pick someone else. "
@@ -387,16 +483,18 @@ function PlanForm({
           right now (no end date). Check before planning this shift.
         </p>
       ) : null}
-      {people.find((p) => p._id === employeeId)?.note && (
+      {chosenPerson?.note && (
         <p className="-mt-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
           <span className="label-mono text-xs text-foreground">Note:</span>{" "}
-          {people.find((p) => p._id === employeeId)?.note}
+          {chosenPerson.note}
         </p>
       )}
 
       {jobs.length > 0 && (
         <div className="grid gap-2">
-          <Label htmlFor="plan-job">Job for this shift</Label>
+          <Label htmlFor="plan-job">
+            {two ? "Job for both parts" : "Job for this shift"}
+          </Label>
           <Select
             items={jobItems}
             value={job}
@@ -426,18 +524,6 @@ function PlanForm({
       )}
 
       <div className="grid gap-2">
-        <Label htmlFor="plan-date">Day</Label>
-        <Input
-          id="plan-date"
-          type="date"
-          className={field}
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          required
-        />
-      </div>
-
-      <div className="grid gap-2">
         <span id="plan-presets" className="label-mono text-xs">
           Quick pick
         </span>
@@ -446,63 +532,90 @@ function PlanForm({
           aria-labelledby="plan-presets"
           className="flex flex-wrap gap-2"
         >
-          {PRESETS.map((p) => {
-            const on = start === p.start && end === p.end;
-            return (
-              <Button
-                key={p.label}
-                type="button"
-                variant={on ? "default" : "outline"}
-                aria-pressed={on}
-                className="h-11 px-3 text-sm"
-                onClick={() => {
-                  setStart(p.start);
-                  setEnd(p.end);
-                }}
-              >
-                {p.label}{" "}
-                <span className="label-mono text-xs opacity-80">
-                  {p.start}–{p.end}
-                </span>
-              </Button>
-            );
-          })}
+          {picks
+            // A break shift plans two shifts: only when adding.
+            .filter((p) => mode.kind === "add" || p.parts.length === 1)
+            .map((p) => {
+              const on =
+                parts.length === p.parts.length &&
+                p.parts.every(
+                  (x, i) =>
+                    parts[i].start === x.start &&
+                    parts[i].end === x.end &&
+                    !parts[i].openEnd,
+                );
+              return (
+                <Button
+                  key={p.label}
+                  type="button"
+                  variant={on ? "default" : "outline"}
+                  aria-pressed={on}
+                  className="h-auto min-h-11 flex-wrap justify-start gap-x-1.5 px-3 py-1.5 text-left text-sm whitespace-normal"
+                  onClick={() => {
+                    setError(null);
+                    setParts(p.parts.map((x) => ({ ...x, openEnd: false })));
+                  }}
+                >
+                  {p.label}{" "}
+                  <span className="label-mono text-xs whitespace-nowrap opacity-80">
+                    {p.parts.map((x) => `${x.start}–${x.end}`).join(" + ")}
+                  </span>
+                </Button>
+              );
+            })}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <div className="grid gap-1">
-          <Label htmlFor="plan-start">Start</Label>
-          <Input
-            id="plan-start"
-            type="time"
-            className={field}
-            value={start}
-            onChange={(e) => setStart(e.target.value)}
-            required
-          />
-        </div>
-        <div className="grid gap-1">
-          <Label htmlFor="plan-end">End</Label>
-          <Input
-            id="plan-end"
-            type="time"
-            className={field}
-            value={end}
-            onChange={(e) => setEnd(e.target.value)}
-            required
-          />
-        </div>
-      </div>
-      {preview && (
+      {parts.map((p, i) => (
+        <PartFields
+          key={i}
+          index={i}
+          two={two}
+          part={p}
+          near={i === 1 ? parts[0].end : undefined}
+          preview={previews[i]?.text ?? null}
+          error={error?.part === i ? error.text : null}
+          onChange={(change) => {
+            if (error?.part === i) setError(null);
+            setPart(i, change);
+          }}
+          onRemove={
+            i === 1
+              ? () => {
+                  setParts((ps) => ps.slice(0, 1));
+                  if (error?.part === 1) setError(null);
+                }
+              : undefined
+          }
+        />
+      ))}
+
+      {mode.kind === "add" && !two && (
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11 w-full justify-start gap-2 px-3 text-base sm:w-fit"
+          onClick={() => {
+            setParts((ps) => [ps[0], EMPTY_PART]);
+            // Let the new fields render, then go to the second part's start.
+            requestAnimationFrame(() =>
+              document.getElementById("plan-start-2")?.focus(),
+            );
+          }}
+        >
+          <Plus aria-hidden className="size-4" />
+          Add second part (after a break)
+        </Button>
+      )}
+      {total && (
         <p className="text-base font-medium" aria-live="polite">
-          {preview}
+          {total}
         </p>
       )}
 
-      {error && (
+      {error && error.part === undefined && (
         <p role="alert" className="text-sm font-medium text-destructive">
-          {error}
+          {error.text}
         </p>
       )}
 
@@ -570,7 +683,9 @@ function PlanForm({
                 ? "Saving…"
                 : mode.kind === "edit"
                   ? "Save"
-                  : "Plan shift"}
+                  : two
+                    ? "Plan both parts"
+                    : "Plan shift"}
             </Button>
             {mode.kind === "add" && (
               <Button
@@ -595,5 +710,140 @@ function PlanForm({
         </DialogFooter>
       )}
     </form>
+  );
+}
+
+/**
+ * Start and end of one part of the shift, with "End not fixed". A break shift shows two of
+ * these, titled First part / Second part; a normal shift one, without a title.
+ */
+function PartFields({
+  index,
+  two,
+  part,
+  near,
+  preview,
+  error,
+  onChange,
+  onRemove,
+}: {
+  index: number;
+  two: boolean;
+  part: Part;
+  near?: string; // where the second part's start list opens (the first part's end)
+  preview: string | null;
+  error: string | null;
+  onChange: (change: Partial<Part>) => void;
+  onRemove?: () => void;
+}) {
+  const n = index + 1;
+  const errorId = `plan-part-${n}-error`;
+  const title = index === 0 ? "First part" : "Second part (after the break)";
+  return (
+    <div
+      role="group"
+      aria-labelledby={`plan-part-${n}-title`}
+      aria-describedby={error ? errorId : undefined}
+      className={two ? "grid gap-2 border-t border-foreground pt-1" : "grid gap-2"}
+    >
+      {two ? (
+        <div className="flex min-h-11 items-center justify-between gap-2">
+          <span id={`plan-part-${n}-title`} className="label-mono text-xs font-bold">
+            {title}
+          </span>
+          {onRemove && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="h-11 gap-1 px-2 text-sm hover:text-brand"
+              onClick={onRemove}
+            >
+              <X aria-hidden className="size-4" />
+              Remove second part
+            </Button>
+          )}
+        </div>
+      ) : (
+        <span id={`plan-part-${n}-title`} className="sr-only">
+          Times
+        </span>
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="grid min-w-0 content-start gap-1">
+          <Label htmlFor={`plan-start-${n}`}>Start</Label>
+          <TimeField
+            id={`plan-start-${n}`}
+            value={part.start}
+            near={near}
+            invalid={!!error && !part.start}
+            onChange={(start) => {
+              // An open end follows the start (expected length stays), until it's typed.
+              onChange(
+                part.openEnd && part.start && part.end && start
+                  ? {
+                      start,
+                      end: addHoursToTime(
+                        start,
+                        wallMinutesBetween(part.start, part.end) / 60,
+                      ),
+                    }
+                  : { start },
+              );
+            }}
+          />
+        </div>
+        <div className="grid min-w-0 content-start gap-1">
+          <Label htmlFor={`plan-end-${n}`}>
+            {part.openEnd ? "Expected end" : "End"}
+          </Label>
+          <TimeField
+            id={`plan-end-${n}`}
+            value={part.end}
+            near={part.start || near}
+            invalid={!!error && !part.end}
+            hint={(t) => (part.start ? endTimeHint(part.start, t) : null)}
+            describedBy={part.openEnd ? `plan-open-help-${n}` : undefined}
+            onChange={(end) => onChange({ end })}
+          />
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-foreground"
+              checked={part.openEnd}
+              onChange={(e) =>
+                onChange({
+                  openEnd: e.target.checked,
+                  // A sensible expected end when none is typed yet.
+                  ...(e.target.checked && !part.end && part.start
+                    ? { end: addHoursToTime(part.start, OPEN_END_GUESS_HOURS) }
+                    : {}),
+                })
+              }
+            />
+            End not fixed
+          </label>
+        </div>
+      </div>
+      {part.openEnd && (
+        <p id={`plan-open-help-${n}`} className="text-sm text-muted-foreground">
+          Shows as{" "}
+          <span className="font-semibold text-foreground tabular-nums">
+            {part.start || "17:00"}–open
+          </span>
+          . The expected end only counts for planned hours.
+        </p>
+      )}
+      {preview && (
+        <p className="text-base font-medium" aria-live="polite">
+          {two && <span className="sr-only">{title}: </span>}
+          {preview}
+        </p>
+      )}
+      {error && (
+        <p id={errorId} role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

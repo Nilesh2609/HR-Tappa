@@ -16,7 +16,7 @@ import { PlanDialog, type PlanDialogMode } from "@/components/rota/PlanDialog";
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import { MonthView } from "@/components/rota/MonthView";
 import { RoomsCell } from "@/components/rota/RoomsCell";
-import { Input } from "@/components/ui/input";
+import { DateNav, navBox } from "@/components/DateNav";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -38,14 +38,19 @@ import {
   berlinToUtc,
   daysBetween,
   formatDateKey,
-  formatDuration,
+  formatDateRange,
   formatMonth,
-  formatTime,
   formatWeekday,
   monthRange,
   weekDateKeys,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
+import {
+  formatPlannedTotal,
+  planRange,
+  planRangeLong,
+  plannedTotal,
+} from "@/lib/plan";
 import { cn } from "@/lib/utils";
 import { AdminPage } from "@/components/admin/AdminShell";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -57,8 +62,8 @@ type Plan = Week["plans"][number];
 const dayName = (key: string) => formatWeekday(berlinToUtc(key, "12:00") ?? 0);
 /** "02.11." */
 const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
-const timeRange = (p: { start: number; end: number }) =>
-  `${formatTime(p.start)}–${formatTime(p.end)}`;
+// "10:00–14:00", or "17:00–open" for an open end (lib/plan).
+const timeRange = planRange;
 const EVERYONE = "everyone";
 
 /** Square maroon tag for someone who was deactivated but still has plans here. */
@@ -178,6 +183,7 @@ export default function SchedulePage() {
     today === null ||
     shownWeek === null ||
     thisWeek === null ||
+    thisMonth === null ||
     shownMonth === null
   ) {
     return <LoadingBlocks />;
@@ -204,10 +210,8 @@ export default function SchedulePage() {
   const uniquePeople = (plans: { employeeId: Id<"employees"> }[]) =>
     new Set(plans.map((p) => p.employeeId)).size;
   const plannedPeople = uniquePeople(week?.plans ?? []);
-  const weekTotal = (week?.plans ?? []).reduce(
-    (sum, p) => sum + (p.end - p.start),
-    0,
-  );
+  // Planned hours; "~" when an open end (its expected end) is in it.
+  const weekTotal = plannedTotal(week?.plans ?? []);
   // Status has no dates yet ("sick from now until changed back"), so only shifts from today
   // on are flagged; past days stay as they were.
   const flagFor = (plan: Plan): PlanFlag | null => {
@@ -240,10 +244,7 @@ export default function SchedulePage() {
   const personPlans = chosen
     ? (week?.plans ?? []).filter((p) => p.employeeId === chosen._id)
     : [];
-  const personTotal = personPlans.reduce(
-    (sum, p) => sum + (p.end - p.start),
-    0,
-  );
+  const personTotal = plannedTotal(personPlans);
   // Labels for the Person picker (Base UI's Select shows these for the chosen value).
   const peopleByName = [...people].sort((a, b) => a.name.localeCompare(b.name));
   const personItems: Record<string, string> = { [EVERYONE]: "Everyone" };
@@ -285,6 +286,22 @@ export default function SchedulePage() {
           : weeksAway > 1
             ? `In ${weeksAway} weeks`
             : `${-weeksAway} weeks ago`;
+  // The same for months: "This month", "Next month", "In 2 months", "3 months ago".
+  const monthsAway =
+    (Number(shownMonth.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 +
+    Number(shownMonth.slice(5, 7)) -
+    Number(thisMonth.slice(5, 7));
+  const monthLabel =
+    monthsAway === 0
+      ? "This month"
+      : monthsAway === 1
+        ? "Next month"
+        : monthsAway === -1
+          ? "Last month"
+          : monthsAway > 1
+            ? `In ${monthsAway} months`
+            : `${-monthsAway} months ago`;
+  const relativeLabel = view === "week" ? weekLabel : monthLabel;
   const monthDays = monthRange(shownMonth);
   const step = (dir: -1 | 1) =>
     view === "week"
@@ -326,11 +343,8 @@ export default function SchedulePage() {
         title="Schedule"
         description={
           <>
-            <span className="label-mono text-sm">
-              {view === "week"
-                ? `${weekLabel} · ${formatDateKey(days[0])} – ${formatDateKey(days[6])}`
-                : formatMonth(shownMonth)}
-            </span>
+            {/* Where you are in words ("Next week", "3 weeks ago"); the dates are in the toolbar. */}
+            <span className="label-mono text-sm">{relativeLabel}</span>
             <br />
             {chosen
               ? view === "week"
@@ -341,121 +355,85 @@ export default function SchedulePage() {
                 : "Who is planned each day this month. Click a day to open its week."}
           </>
         }
-        actions={
-          <div className="flex flex-wrap items-end gap-4">
-            {places.length > 1 && (
-              <PlaceFilter
-                label="Place"
-                places={places}
-                value={placeId ?? ""}
-                allowAll={false}
-                onChange={setPlaceChoice}
-              />
-            )}
-            <div className="grid gap-1">
-              <Label htmlFor="schedule-person">
-                Person
-              </Label>
-              <Select
-                items={personItems}
-                value={chosen?._id ?? EVERYONE}
-                onValueChange={(value) =>
-                  setPersonChoice(typeof value === "string" ? value : EVERYONE)
-                }
-              >
-                <SelectTrigger
-                  id="schedule-person"
-                  className="h-11 w-56 text-base"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={EVERYONE}>Everyone</SelectItem>
-                  {peopleByName.map((p) => (
-                    <SelectItem key={p._id} value={p._id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div role="group" aria-label="View" className="grid gap-1">
-              <span className="label-mono text-xs">View</span>
-              <div className="flex">
-                {(["week", "month"] as const).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    aria-pressed={view === v}
-                    onClick={() => setView(v)}
-                    className={cn(
-                      "relative -ml-px inline-flex h-11 items-center border border-foreground px-3 text-base first:ml-0 hover:bg-muted focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
-                      view === v &&
-                        "bg-foreground font-bold text-background hover:bg-foreground",
-                    )}
-                  >
-                    {v === "week" ? "Week" : "Month"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div
-              role="group"
-              aria-label={view === "week" ? "Week" : "Month"}
-              className="flex"
-            >
-              <Button
-                variant="outline"
-                className="h-11 px-3 text-base"
-                onClick={() => step(-1)}
-              >
-                ←{" "}
-                <span className="sr-only">
-                  Previous {view === "week" ? "week" : "month"}
-                </span>
-                <span aria-hidden className="hidden sm:inline">
-                  &nbsp;Previous
-                </span>
-              </Button>
-              <Button
-                variant="outline"
-                className="-ml-px h-11 px-3 text-base"
-                disabled={atNow}
-                onClick={() =>
-                  view === "week" ? setWeekStart(null) : setMonthStart(null)
-                }
-              >
-                {view === "week" ? "This week" : "This month"}
-              </Button>
-              <Button
-                variant="outline"
-                className="-ml-px h-11 px-3 text-base"
-                onClick={() => step(1)}
-              >
-                <span aria-hidden className="hidden sm:inline">
-                  Next&nbsp;
-                </span>
-                <span className="sr-only">
-                  Next {view === "week" ? "week" : "month"}
-                </span>{" "}
-                →
-              </Button>
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="schedule-jump">
-                Go to date
-              </Label>
-              <Input
-                id="schedule-jump"
-                type="date"
-                className="h-11 w-44 text-base"
-                value={view === "week" ? shownWeek : shownMonth}
-                onChange={(e) => jumpTo(e.target.value)}
-              />
-            </div>
-          </div>
-        }
       />
+
+      {/* One toolbar: view + dates on the left, place + person on the right (wraps on phones). */}
+      <section
+        aria-label="Calendar"
+        className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
+      >
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:w-auto">
+          <div role="group" aria-label="View" className="flex shrink-0">
+            {(["week", "month"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  navBox,
+                  "-ml-px px-3 first:ml-0",
+                  view === v &&
+                    "bg-foreground font-bold text-background hover:bg-foreground",
+                )}
+              >
+                {v === "week" ? "Week" : "Month"}
+              </button>
+            ))}
+          </div>
+          <DateNav
+            className="w-full sm:w-auto"
+            unit={view}
+            range={
+              view === "week"
+                ? formatDateRange(days[0], days[6])
+                : formatMonth(shownMonth)
+            }
+            onStep={step}
+            atToday={atNow}
+            onToday={() =>
+              view === "week" ? setWeekStart(null) : setMonthStart(null)
+            }
+            jump={{
+              value: view === "week" ? shownWeek : shownMonth,
+              onChange: jumpTo,
+            }}
+          />
+        </div>
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          {places.length > 1 && (
+            <PlaceFilter
+              label="Place"
+              places={places}
+              value={placeId ?? ""}
+              allowAll={false}
+              onChange={setPlaceChoice}
+            />
+          )}
+          <div className="grid gap-1">
+            <Label htmlFor="schedule-person">Person</Label>
+            <Select
+              items={personItems}
+              value={chosen?._id ?? EVERYONE}
+              onValueChange={(value) =>
+                setPersonChoice(typeof value === "string" ? value : EVERYONE)
+              }
+            >
+              <SelectTrigger id="schedule-person" className="h-11 w-56 text-base">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={EVERYONE}>Everyone</SelectItem>
+                {peopleByName.map((p) => (
+                  <SelectItem key={p._id} value={p._id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </section>
 
       {view === "month" && placeId !== null ? (
         <MonthView
@@ -475,7 +453,7 @@ export default function SchedulePage() {
                 {chosen.name}: {personPlans.length}{" "}
                 {personPlans.length === 1 ? "shift" : "shifts"} planned at{" "}
                 {place?.name} this week
-                {personTotal > 0 && ` (${formatDuration(personTotal)})`}.{" "}
+                {personTotal.ms > 0 && ` (${formatPlannedTotal(personTotal)})`}.{" "}
                 <button
                   type="button"
                   onClick={() => setPersonChoice(EVERYONE)}
@@ -490,7 +468,7 @@ export default function SchedulePage() {
                 {planned === 1 ? "shift" : "shifts"} · {plannedPeople} of{" "}
                 {people.length} {people.length === 1 ? "person" : "people"}{" "}
                 planned
-                {weekTotal > 0 && ` · ${formatDuration(weekTotal)}`}.{" "}
+                {weekTotal.ms > 0 && ` · ${formatPlannedTotal(weekTotal)}`}.{" "}
                 {people.length > 0 && (
                   <a
                     href="#schedule-people"
@@ -835,10 +813,7 @@ export default function SchedulePage() {
                     const away = week.elsewhere.filter(
                       (p) => p.employeeId === person._id,
                     );
-                    const total = mine.reduce(
-                      (sum, p) => sum + (p.end - p.start),
-                      0,
-                    );
+                    const total = plannedTotal(mine);
                     return (
                       <tr
                         key={person._id}
@@ -913,7 +888,7 @@ export default function SchedulePage() {
                                       key={p._id}
                                       type="button"
                                       onClick={() => openEdit(p)}
-                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
+                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${planRangeLong(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
                                       className={cn(
                                         "min-h-11 border border-foreground bg-card px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
                                         flag &&
@@ -981,7 +956,7 @@ export default function SchedulePage() {
                           );
                         })}
                         <td className="p-2 text-right font-semibold whitespace-nowrap tabular-nums">
-                          {total > 0 ? formatDuration(total) : "–"}
+                          {total.ms > 0 ? formatPlannedTotal(total) : "–"}
                         </td>
                       </tr>
                     );

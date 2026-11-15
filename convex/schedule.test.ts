@@ -328,3 +328,82 @@ describe("booked rooms (rota.setRooms, Hotel only)", () => {
     expect(JSON.stringify(cal)).not.toMatch(/rooms/);
   });
 });
+
+describe("open end and break shifts (2026-11-15)", () => {
+  const W = "2026-11-09";
+  const base = {
+    employeeId: undefined as unknown as Id<"employees">,
+    date: "2026-11-12",
+    start: "17:00",
+    end: "21:00",
+  };
+  const add = (over: Record<string, unknown> = {}) =>
+    manager().mutation(api.rota.add, {
+      ...base,
+      employeeId: s.worker,
+      locationId: s.gasthaus,
+      ...over,
+    });
+  const allPlans = () =>
+    t.run((ctx) => ctx.db.query("plannedShifts").collect());
+
+  it("open end: stored with the expected end, returned by week, month, today and the calendar", async () => {
+    const id = await add({ openEnd: true });
+    const p = await getPlan(id);
+    expect(p?.openEnd).toBe(true);
+    expect(p?.end).toBe(berlin("2026-11-12", "21:00")); // the estimate is kept for hours
+    const week = await manager().query(api.rota.week, { weekStart: W, locationId: s.gasthaus });
+    expect(week.plans[0].openEnd).toBe(true);
+    const month = await manager().query(api.rota.month, { from: W, to: "2026-11-15", locationId: s.gasthaus });
+    expect(month[0].openEnd).toBe(true);
+    const day = await admin().query(api.rota.today, { date: "2026-11-12" });
+    expect(day[0].openEnd).toBe(true);
+    const cal = await s.as(s.worker).query(api.rota.myCalendar, { from: W, to: "2026-11-15" });
+    expect(cal.planned[0].openEnd).toBe(true);
+    expect(cal.upcoming[0].openEnd).toBe(true);
+  });
+
+  it("open end still counts its expected end for overlaps; a fixed plan has no flag", async () => {
+    await add({ openEnd: true });
+    await expect(add({ start: "20:00", end: "23:00" })).rejects.toThrow(/already has a shift then/);
+    const fixed = await add({ start: "06:00", end: "10:00" });
+    expect((await getPlan(fixed))?.openEnd).toBeUndefined();
+  });
+
+  it("update sets and clears the open end", async () => {
+    const id = await add();
+    const update = (openEnd?: boolean) =>
+      manager().mutation(api.rota.update, { id, ...base, employeeId: s.worker, ...(openEnd === undefined ? {} : { openEnd }) });
+    await update(true);
+    expect((await getPlan(id))?.openEnd).toBe(true);
+    await update();
+    expect((await getPlan(id))?.openEnd).toBeUndefined();
+  });
+
+  it("break shift: two plans the same day, same job, second may have an open end", async () => {
+    const job = await t.run((ctx) => ctx.db.insert("jobs", { name: "Chef", order: 1, active: true }));
+    await add({ start: "10:00", end: "14:00", jobId: job, second: { start: "17:00", end: "21:00", openEnd: true } });
+    const plans = (await allPlans()).sort((a, b) => a.start - b.start);
+    expect(plans).toHaveLength(2);
+    expect(plans.map((p) => [p.start, p.end])).toEqual([
+      [berlin("2026-11-12", "10:00"), berlin("2026-11-12", "14:00")],
+      [berlin("2026-11-12", "17:00"), berlin("2026-11-12", "21:00")],
+    ]);
+    expect(plans.map((p) => p.jobId)).toEqual([job, job]);
+    expect(plans.map((p) => p.openEnd)).toEqual([undefined, true]);
+  });
+
+  it("break shift: parts may not overlap each other or another plan; nothing is saved then", async () => {
+    await expect(
+      add({ start: "10:00", end: "14:00", second: { start: "13:00", end: "18:00" } }),
+    ).rejects.toThrow(/Second part: it has to start after the first part ends/);
+    await add({ start: "18:00", end: "22:00", locationId: s.hotel });
+    await expect(
+      add({ start: "10:00", end: "14:00", second: { start: "17:00", end: "21:00" } }),
+    ).rejects.toThrow(/^.*Second part: .*already has a shift then: 18:00–22:00 at Hotel/);
+    await expect(
+      add({ start: "17:30", end: "19:00", second: { start: "20:00", end: "21:00" } }),
+    ).rejects.toThrow(/First part: .*already has a shift then/);
+    expect(await allPlans()).toHaveLength(1); // only the Hotel plan
+  });
+});

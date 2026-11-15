@@ -18,7 +18,7 @@ few minutes; later runs are faster.
 |---|---|---|
 | `--roles` | `--roles admin,worker` | Only these roles (`admin`, `manager`, `worker`, `public`) |
 | `--routes` | `--routes /admin,/schedule` | Only these pages (path without `?…`) |
-| `--viewports` | `--viewports phone` | `phone`, `laptop` or both (default) |
+| `--viewports` | `--viewports phone` | `phone`, `laptop` or both (default); extra widths for layout checks: `phone360`, `w768`, `w1024`, `w1280` |
 | `--config` | `--config shots.json` | Your own list: `[{"role":"admin","path":"/admin/hours","name":"hours"}]`. `{token:Hotel}` in a path becomes that sticker's token; `"reseed": true` resets the data first (for pages that change data, like `/tap`) |
 | Config: `seed` | `"seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 95}}` | Resets the data with extra state first (here: Sabrina already clocked in at the Hotel) |
 | Config: `steps` | `[{"click": "button:has-text('Add person')"}, {"waitFor": "role=dialog"}]` | Small Playwright steps before the shot: `click`, `fill` + `value`, `check`, `waitFor`, `scrollTo`, `press`, `wait` (ms) |
@@ -34,7 +34,7 @@ in at the Hotel); `/sign-in`, `/not-registered` (signed out).
 
 `scripts/screenshot-states.json` captures the dialogs and states a page visit alone doesn't show
 (Not coming today, export check, Hotel rooms being typed in on the Schedule, Remove, Add person, plan dialog and Who list, status list,
-replace sticker link, tap at the other place, double tap, not registered with an email):
+plan dialog states (Gasthaus quick picks, break shift, open end, time list, typed times), Add worked shift with the new fields, the worker's open-end day, replace sticker link, tap at the other place, double tap, not registered with an email):
 
 ```bash
 npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.json

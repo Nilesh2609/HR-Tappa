@@ -126,6 +126,9 @@ export default defineSchema({
     start: v.number(),
     end: v.number(),
     jobId: v.optional(v.id("jobs")), // the job for this shift (set from their usual job)
+    // "End not fixed" (e.g. a Gasthaus evening that ends when the last guest leaves). `end` is
+    // then the expected end, used for planned hours and checks; shown as "17:00–open".
+    openEnd: v.optional(v.boolean()),
     updatedBy: v.id("employees"),
     updatedAt: v.number(),
     // "Not coming today" (sick, no-show…), marked by an admin on the dashboard. The plan
