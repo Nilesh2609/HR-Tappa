@@ -29,3 +29,19 @@ Follow-ups to the 2026-11-15 test run and requests from Nilesh. Current rules: `
   today is not removed, and the count (`employees.plannedFrom`, time from the page) matches
   what the server deletes.
 - `rota.removeMany` had no other user and was removed with its test and access entry.
+
+## Same day, more Schedule changes from Nilesh
+- **Green / orange shift boxes**: green `#DCEFDF` = planned; orange `#FDBA74` fill + `#C2410C`
+  border = needs re-planning, with "SICK · REPLAN" etc. on the box. The orange was chosen
+  saturated on purpose: Training's tag is a pale peach (`#F8DFCC`) and Gasthaus a pale ochre
+  (`#F3E4C8`); a pale orange would have looked like either. Training was left unchanged.
+  Dashboard Today's schedule was not recoloured (a list with its own tags, not boxes).
+- **Toolbar range in words** ("9 – 15 Nov 2026"), sans font. Intl en-GB short months; note
+  that en-GB writes September as "Sept".
+- **Header**: the explanation sentence went; "THIS WEEK · 9 – 15 Nov 2026" instead.
+- **Summary sentence above the table removed**, including the one-person line with "Show
+  everyone"; the Person picker's Everyone is the way back. Phones keep "Status and notes".
+- **Rooms above People** in the week table and the phone day headers.
+- Screenshots checked at 390px and 1440px (week Gasthaus, Hotel with Angie sick, Month,
+  Hours night shift, Staff deactivate). Fix found: "+1 day" next to Clock-out made that label
+  taller than Clock-in's, so the two time fields didn't line up (`leading-none`).

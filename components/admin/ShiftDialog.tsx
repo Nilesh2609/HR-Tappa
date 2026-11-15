@@ -345,7 +345,7 @@ function ShiftForm({
           <Label htmlFor="out-time" className="flex items-center gap-2">
             Clock-out
             {outNextDay && (
-              <span className="font-sans text-xs font-semibold normal-case tracking-normal text-foreground">
+              <span className="font-sans text-xs leading-none font-semibold normal-case tracking-normal text-foreground">
                 +1 day
               </span>
             )}
