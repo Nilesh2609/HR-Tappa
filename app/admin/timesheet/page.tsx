@@ -55,6 +55,7 @@ import {
   HoursCards,
   withDayTotals,
   historyLines,
+  breakSummary,
   type HoursRow,
   DetailsToggle,
   rowToggleClick,
@@ -289,7 +290,7 @@ function TimesheetView({
   >();
   for (const r of counted) {
     const t = totals.get(r.employeeId) ?? { name: r.name, ms: 0, shifts: 0 };
-    t.ms += r.clockOut! - r.clockIn;
+    t.ms += r.pay.netMs; // paid time: breaks and the legal minimum taken off
     t.shifts += 1;
     totals.set(r.employeeId, t);
   }
@@ -318,7 +319,13 @@ function TimesheetView({
           place === ALL_PLACES
             ? null
             : (places?.find((p) => p._id === place)?.name ?? null),
-        rows: visible.map((r) => ({ ...r, historyLines: historyLines(r) })),
+        rows: visible.map((r) => ({
+          ...r,
+          historyLines: historyLines(r),
+          breakMs: r.pay.breakMs,
+          paidMs: r.pay.netMs,
+          breakNote: breakSummary(r, now ?? Date.now()),
+        })),
       });
     } catch {
       toast.error("Couldn't create the Excel file. Please try again.");
@@ -784,9 +791,8 @@ function ShiftRow({
         </TableCell>
         <TableCell className="text-right font-semibold tabular-nums">
           <div className={`${LINE} justify-end`}>
-            {r.clockOut === undefined
-              ? "–"
-              : formatDuration(r.clockOut - r.clockIn)}
+            {/* Paid time: breaks and the legal minimum taken off (details say how). */}
+            {r.clockOut === undefined ? "–" : formatDuration(r.pay.netMs)}
           </div>
         </TableCell>
         <TableCell className="pl-4">

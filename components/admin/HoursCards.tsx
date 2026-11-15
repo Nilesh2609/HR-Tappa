@@ -16,13 +16,22 @@ import {
   formatWeekday,
 } from "@/lib/time";
 import { DAILY_LIMIT_MS } from "@/lib/worktime";
+import {
+  dayBreakdown,
+  minutes,
+  shiftBreakdown,
+  type ShiftBreakdown,
+} from "@/lib/breaks";
 
 type ListRow = FunctionReturnType<typeof api.shifts.list>["rows"][number];
 
 /** A row of the Timesheet list with its day total worked out on the page's clock. */
 export type HoursRow = ListRow & {
-  dayTotalMs: number; // all of that person's shifts that day, a running one up to now
+  // All of that person's shifts that day, a running one up to now, as working time: breaks
+  // (tapped, declared, the legal minimum) taken off (rule 11, lib/breaks.ts).
+  dayTotalMs: number;
   dayRunning: boolean; // a shift of that day is still running (≤ 12h), so it can't be checked yet
+  pay: ShiftBreakdown; // this shift: clocked, break and paid time (its day's legal top-up included)
 };
 
 /** Same "forgot to clock out" rule as the tap, My hours and the dashboard (rule 9). */
@@ -35,15 +44,45 @@ export const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
  */
 export function withDayTotals(rows: ListRow[], now: number): HoursRow[] {
   return rows.map((r) => {
-    const running =
-      r.dayOpenSince !== undefined && now - r.dayOpenSince <= STALE_OPEN_MS;
+    const running = r.dayShifts.some(
+      (d) => d.clockOut === undefined && now - d.clockIn <= STALE_OPEN_MS,
+    );
+    const day = dayBreakdown(r.dayShifts, now);
+    // A removed shift isn't part of its day: shown on its own (it never counts).
+    const pay =
+      day.shifts.find((p) => p.shift._id === r._id) ?? shiftBreakdown(r, now);
     return {
       ...r,
-      dayTotalMs: r.dayFinishedMs + (running ? Math.max(0, now - r.dayOpenSince!) : 0),
+      dayTotalMs: day.netMs,
       dayRunning: running,
       dayCheck: running ? undefined : r.dayCheck,
+      pay,
     };
   });
+}
+
+/** "12:30–12:45 (15m)", an open one "14:05–now (12m)". */
+export function breakLine(b: { start: number; end?: number }, now: number): string {
+  const end = b.end ?? now;
+  return `${formatTime(b.start)}–${b.end === undefined ? "now" : formatTime(b.end)} (${formatDuration(end - b.start)})`;
+}
+
+/**
+ * The breaks of a shift in words, for its details and the Excel notes:
+ * "12:30–12:45 (15m) · declared 30m · legal minimum +15m". Empty when there were none.
+ */
+export function breakSummary(
+  r: Pick<HoursRow, "breaks" | "declaredBreakMin" | "pay">,
+  now: number,
+): string {
+  const parts = (r.breaks ?? []).map((b) => breakLine(b, now));
+  if (r.declaredBreakMin !== undefined)
+    parts.push(
+      r.declaredBreakMin === 0 ? "declared none" : `declared ${r.declaredBreakMin}m`,
+    );
+  if (r.pay.legalMs > 0)
+    parts.push(`legal minimum +${minutes(r.pay.legalMs)}m`);
+  return parts.join(" · ");
 }
 
 const ACTION_WORD = { add: "Added", edit: "Edited", remove: "Removed" } as const;
@@ -58,7 +97,15 @@ export function historyLines(r: Pick<ListRow, "history" | "date">): string[] {
     }`;
     const day =
       berlinDateKey(h.clockIn) !== r.date ? `${formatDateKey(berlinDateKey(h.clockIn))} ` : "";
-    return `${ACTION_WORD[h.action]} ${formatDateKey(berlinDateKey(h.at))} by ${h.byName}: “${h.reason}” (${day}${times})`;
+    // Breaks after that change (entries from before breaks existed have none to show).
+    const breaks = [
+      ...(h.breaks ?? []).map(
+        (b) => `${formatTime(b.start)}–${b.end === undefined ? "open" : formatTime(b.end)}`,
+      ),
+      ...(h.declaredBreakMin !== undefined ? [`declared ${h.declaredBreakMin}m`] : []),
+    ];
+    const breakText = breaks.length > 0 ? `, breaks ${breaks.join(", ")}` : "";
+    return `${ACTION_WORD[h.action]} ${formatDateKey(berlinDateKey(h.at))} by ${h.byName}: “${h.reason}” (${day}${times}${breakText})`;
   });
 }
 
@@ -102,7 +149,14 @@ export function shiftFacts(r: HoursRow, now: number) {
   // 10-hour daily limit (all of that person's shifts that day). Never cut, only flagged (rule 11).
   const overLimit = !r.voided && r.dayTotalMs > DAILY_LIMIT_MS;
   const needsCheck = overLimit && !r.dayCheck && !r.dayRunning;
-  return { open, stale, wasChanged, overLimit, needsCheck };
+  const onBreak = r.pay.openBreakSince !== undefined;
+  const hasBreak = r.pay.breakMs > 0;
+  // Breaks changed by an admin (compared with what was there before their first change).
+  const breaksChanged =
+    r.originalBreaks !== undefined &&
+    (JSON.stringify(r.originalBreaks.breaks) !== JSON.stringify(r.breaks ?? []) ||
+      r.originalBreaks.declaredBreakMin !== r.declaredBreakMin);
+  return { open, stale, wasChanged, overLimit, needsCheck, onBreak, hasBreak, breaksChanged };
 }
 
 /**
@@ -124,6 +178,8 @@ export function ShiftTags({ row: r, now }: { row: HoursRow; now: number }) {
       {f.open && !f.stale && !r.voided && (
         <StateTag tone="live">Still clocked in</StateTag>
       )}
+      {f.onBreak && !r.voided && <StateTag tone="live">On break</StateTag>}
+      {!f.onBreak && f.hasBreak && !r.voided && <StateTag tone="info">Break</StateTag>}
       {f.stale && !r.voided && <StateTag tone="action">Forgot to clock out</StateTag>}
       {r.source === "manual" && <StateTag tone="info">Added by hand</StateTag>}
       {r.source === "nfc" && r.edited && !r.voided && (
@@ -202,6 +258,24 @@ export function ShiftDetails({
   const lines: { label: string; value: ReactNode }[] = [
     { label: "Times", value: <InOut row={r} now={now} /> },
   ];
+  const breaks = breakSummary(r, now);
+  if (breaks)
+    lines.push({
+      label: "Breaks",
+      value: (
+        <span className="tabular-nums">
+          {breaks}
+          {r.pay.breakMs > 0 && (
+            <span className="text-muted-foreground">
+              {" "}
+              · {formatDuration(r.pay.breakMs)} off · paid{" "}
+              {formatDuration(r.pay.netMs)}
+              {r.clockOut === undefined ? " so far" : ""}
+            </span>
+          )}
+        </span>
+      ),
+    });
   if (f.overLimit)
     lines.push({
       label: "Day total",
@@ -237,6 +311,22 @@ export function ShiftDetails({
           “{r.editReason}”
           {r.editedByName && <span className="text-muted-foreground"> · {r.editedByName}</span>}
         </>
+      ),
+    });
+  if (f.breaksChanged)
+    lines.push({
+      label: "Breaks were",
+      value: (
+        <span className="tabular-nums">
+          {[
+            ...r.originalBreaks!.breaks.map((b) =>
+              `${formatTime(b.start)}–${b.end === undefined ? "open" : formatTime(b.end)}`,
+            ),
+            ...(r.originalBreaks!.declaredBreakMin !== undefined
+              ? [`declared ${r.originalBreaks!.declaredBreakMin}m`]
+              : []),
+          ].join(" · ") || "none"}
+        </span>
       ),
     });
   if (f.wasChanged)
@@ -315,11 +405,10 @@ export function HoursCards({
     <div className="flex flex-col gap-4">
       {days.map((day) => {
         // Counted like the totals: finished, not removed.
+        // Paid time: breaks and the legal minimum taken off.
         const dayMs = day.rows.reduce(
           (sum, r) =>
-            !r.voided && r.clockOut !== undefined
-              ? sum + (r.clockOut - r.clockIn)
-              : sum,
+            !r.voided && r.clockOut !== undefined ? sum + r.pay.netMs : sum,
           0,
         );
         return (
@@ -397,7 +486,7 @@ function ShiftItem({
         <span className={`min-w-0 truncate text-base font-medium ${strike}`}>{r.name}</span>
         <span className="flex shrink-0 items-center">
           <span className={`text-base font-semibold tabular-nums ${strike}`}>
-            {r.clockOut === undefined ? "–" : formatDuration(r.clockOut - r.clockIn)}
+            {r.clockOut === undefined ? "–" : formatDuration(r.pay.netMs)}
           </span>
           <DetailsToggle open={open} controls={detailsId} onToggle={toggle} name={r.name} />
         </span>

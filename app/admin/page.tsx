@@ -54,6 +54,7 @@ import {
   timeWords,
 } from "@/lib/worktime";
 import { LongDayDialog, type LongDay } from "@/components/admin/LongDayDialog";
+import { dayBreakdown, reachesAt } from "@/lib/breaks";
 
 type OpenShift = FunctionReturnType<typeof api.shifts.openNow>[number];
 
@@ -124,7 +125,12 @@ export default function AdminDashboard() {
   // 10-hour limit (ArbZG §3), live: today's total = their other shifts today + this one so far.
   // Shown as a heads-up, not counted as urgent: there's nothing to fix yet, only someone to
   // talk to. Once the day is over it comes back as "needs check" (longDays), which counts.
-  const dayTotal = (s: OpenShift) => s.dayDoneMs + (now - s.clockIn);
+  // Working time: breaks (tapped, declared, the legal minimum) are not working time (rule 11).
+  const dayTotal = (s: OpenShift) => dayBreakdown(s.day, now).netMs;
+  // This shift so far, its tapped breaks taken off (what "Time in" shows).
+  const shiftWorked = (s: OpenShift) =>
+    dayBreakdown(s.day, now).shifts.find((p) => p.shift._id === s.shiftId)?.netMs ??
+    now - s.clockIn;
   const nearLimit = inNow
     .filter((s) => dayTotal(s) >= DAILY_WARN_MS)
     .sort((a, b) => dayTotal(b) - dayTotal(a));
@@ -297,10 +303,20 @@ export default function AdminDashboard() {
                               Usually {s.homeLocationName}
                             </span>
                           )}
+                          {/* Tapped "Start break": the word, and since when. */}
+                          {s.onBreakSince !== undefined && (
+                            <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <StateTag tone="info">On break</StateTag>
+                              <span className="label-mono text-xs text-muted-foreground tabular-nums">
+                                since {formatTime(s.onBreakSince)} ·{" "}
+                                {formatDuration(now - s.onBreakSince)}
+                              </span>
+                            </span>
+                          )}
                           <span className="label-mono text-xs text-muted-foreground tabular-nums sm:hidden">
                             Since {formatTime(s.clockIn)} ·{" "}
                             <span className="font-bold text-foreground">
-                              {formatDuration(now - s.clockIn)}
+                              {formatDuration(shiftWorked(s))}
                             </span>
                           </span>
                         </span>
@@ -309,7 +325,8 @@ export default function AdminDashboard() {
                         {formatTime(s.clockIn)}
                       </TableCell>
                       <TableCell className="hidden text-sm font-bold tabular-nums sm:table-cell">
-                        {formatDuration(now - s.clockIn)}
+                        {/* Breaks taken off: it stands still while they're on a break. */}
+                        {formatDuration(shiftWorked(s))}
                       </TableCell>
                       <TableCell className="text-right">
                         {/* Left without tapping out? Fix it here instead of on the Timesheet. */}
@@ -488,7 +505,10 @@ export default function AdminDashboard() {
                 {nearLimit.map((s) => {
                   const total = dayTotal(s);
                   const over = total > DAILY_LIMIT_MS;
-                  const at = s.clockIn + (DAILY_LIMIT_MS - s.dayDoneMs);
+                  // Steps over the legal-minimum break, so "reaches 10h at" is the real moment.
+                  const at = over
+                    ? now - (total - DAILY_LIMIT_MS) // working time grows 1:1 past 9h45
+                    : (reachesAt(s.day, now, DAILY_LIMIT_MS) ?? now);
                   return (
                     <AttentionItem
                       key={`limit-${s.shiftId}`}

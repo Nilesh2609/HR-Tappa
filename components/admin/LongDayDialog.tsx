@@ -30,7 +30,8 @@ export type LongDay = {
   employeeId: Id<"employees">;
   name: string;
   date: string;
-  totalMs: number;
+  totalMs: number; // working time: breaks (tapped, declared, legal minimum) taken off
+  breakMs?: number; // break time taken off the finished shifts
   shifts: {
     _id: Id<"shifts">;
     clockIn: number;
@@ -149,9 +150,16 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
             </span>
           </li>
         ))}
+        {(day.breakMs ?? 0) > 0 && (
+          // Breaks aren't working time (ArbZG §4), so they don't count towards the 10 hours.
+          <li className="flex items-baseline justify-between gap-3 py-2">
+            <span className="text-base">Breaks (incl. legal minimum)</span>
+            <span className="tabular-nums">− {formatDuration(day.breakMs!)}</span>
+          </li>
+        )}
         <li className="flex items-baseline justify-between gap-3 py-2">
           <span className="font-bold">
-            {running ? "Finished so far" : "Total"}
+            {running ? "Finished so far" : "Working time"}
           </span>
           <span className="font-bold tabular-nums">
             {formatDuration(day.totalMs)}
