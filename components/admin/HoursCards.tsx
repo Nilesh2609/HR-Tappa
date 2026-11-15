@@ -231,7 +231,8 @@ export function HoursCards({
               </h3>
               {dayMs > 0 && (
                 <span className="label-mono text-xs whitespace-nowrap">
-                  <span className="text-sm font-bold">
+                  {/* normal-case: durations read "8h 29m", never "8H 29M". */}
+                  <span className="text-sm font-bold normal-case">
                     {formatDuration(dayMs)}
                   </span>{" "}
                   worked

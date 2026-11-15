@@ -424,7 +424,7 @@ function TimesheetView({
                     value={custom.from}
                     max={custom.to}
                     onChange={(from) => setCustom({ ...custom, from })}
-                    className="flex-1 sm:w-64 sm:flex-none"
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
                   />
                 </div>
                 <div className="flex w-full items-center gap-2 sm:w-auto">
@@ -437,7 +437,7 @@ function TimesheetView({
                     value={custom.to}
                     min={custom.from}
                     onChange={(to) => setCustom({ ...custom, to })}
-                    className="flex-1 sm:w-64 sm:flex-none"
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
                   />
                 </div>
               </div>
