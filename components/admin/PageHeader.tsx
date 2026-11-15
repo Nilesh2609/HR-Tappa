@@ -26,7 +26,7 @@ export function PageHeader({
           </p>
         )}
       </div>
-      {/* Full width on phones, so a main action can span it (e.g. Schedule's "Create new schedule"). */}
+      {/* Full width on phones, so a main action can span it (e.g. Schedule's "Plan schedule"). */}
       {actions && (
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">{actions}</div>
       )}

@@ -84,7 +84,7 @@ export type PlanDialogMode =
       placeName: string;
       date: string;
       employeeId?: Id<"employees">;
-      // "Create new schedule" in the page header: the place can be changed in the dialog.
+      // "Plan schedule" in the page header: the place can be changed in the dialog.
       choosePlace?: boolean;
     }
   | {
@@ -128,7 +128,7 @@ export function PlanDialog({
   planned: PlannedElsewhere[]; // every plan of the loaded week, all places
   loadedDays: string[]; // the days `planned` covers (other days: no "free / planned" hints)
   isAdmin: boolean; // admins can add people under Staff; managers can't
-  places?: PlanPlace[]; // for "Create new schedule" (choosePlace)
+  places?: PlanPlace[]; // for "Plan schedule" (choosePlace)
   showAction?: ShowAction;
   onClose: () => void;
   // From a planned shift: plan a second one for the same person and day (split days).
@@ -222,7 +222,7 @@ function PlanForm({
   );
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  // The place: fixed, or chosen in the dialog for "Create new schedule".
+  // The place: fixed, or chosen in the dialog for "Plan schedule".
   const choosePlace = mode.kind === "add" && mode.choosePlace === true;
   const [placeId, setPlaceId] = useState<Id<"locations">>(mode.placeId);
   const placeName =
