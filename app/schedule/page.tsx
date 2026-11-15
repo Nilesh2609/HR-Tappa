@@ -25,7 +25,11 @@ import {
 import {
   StatusTag,
   placeColor,
+  PLAN_OK,
+  PLAN_REPLAN,
+  PlanLegend,
   planFlagText,
+  replanLabel,
   shiftFlag,
   type PlanFlag,
 } from "@/components/admin/StaffStatus";
@@ -356,6 +360,9 @@ export default function SchedulePage() {
         </div>
       </section>
 
+      {/* What the two box colours mean (green planned, orange needs re-planning). */}
+      <PlanLegend />
+
       {view === "month" && placeId !== null ? (
         <MonthView
           monthStart={shownMonth}
@@ -465,7 +472,7 @@ export default function SchedulePage() {
                       )}
                     </div>
                   </div>
-                  <ul className="divide-y divide-border">
+                  <ul className="flex flex-col gap-1">
                     {dayPlans.map((p) => {
                       const flag = flagFor(p);
                       return (
@@ -474,8 +481,8 @@ export default function SchedulePage() {
                             type="button"
                             onClick={() => openEdit(p)}
                             className={cn(
-                              "flex min-h-12 w-full items-baseline justify-between gap-3 px-1 py-2 text-left hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
-                              flag && "border-l-4 border-brand pl-2",
+                              "flex min-h-12 w-full items-baseline justify-between gap-3 border px-2 py-2 text-left hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                              flag ? `border-2 ${PLAN_REPLAN}` : PLAN_OK,
                             )}
                           >
                             <span className="flex min-w-0 flex-col">
@@ -487,12 +494,12 @@ export default function SchedulePage() {
                               </span>
                               {/* Own line, so the time on the right keeps its one line. */}
                               {flag && (
-                                <span className="label-mono text-xs font-bold text-brand">
+                                <span className="label-mono text-xs font-bold">
                                   {planFlagText(flag)}
                                 </span>
                               )}
                               {jobName(p.jobId) && (
-                                <span className="label-mono text-xs text-muted-foreground">
+                                <span className="label-mono text-xs opacity-80">
                                   {jobName(p.jobId)}
                                 </span>
                               )}
@@ -779,8 +786,8 @@ export default function SchedulePage() {
                             >
                               <div className="flex flex-col gap-1">
                                 {cell.map((p) => {
-                                  // Sick, on vacation…: maroon outline + the word,
-                                  // so an uncovered day stands out.
+                                  // Green = planned. Sick, on vacation, Not coming…: orange
+                                  // with the word ("SICK · REPLAN"), so it stands out.
                                   const flag = flagFor(p);
                                   return (
                                     <button
@@ -789,19 +796,18 @@ export default function SchedulePage() {
                                       onClick={() => openEdit(p)}
                                       aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${planRangeLong(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
                                       className={cn(
-                                        "min-h-11 border border-foreground bg-card px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
-                                        flag &&
-                                          "border-2 border-brand text-brand hover:bg-brand hover:text-brand-foreground",
+                                        "min-h-11 border px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                                        flag ? `border-2 ${PLAN_REPLAN}` : PLAN_OK,
                                       )}
                                     >
                                       {timeRange(p)}
                                       {/* Label on its own line (never cut), the reason under it. */}
                                       {flag && (
                                         <span
-                                          className="label-mono block text-xs font-bold"
+                                          className="label-mono block text-xs font-bold whitespace-normal"
                                           title={planFlagText(flag)}
                                         >
-                                          {flag.label}
+                                          {replanLabel(flag)}
                                           {flag.reason && (
                                             <span className="block max-w-[8rem] truncate font-normal">
                                               {flag.reason}
