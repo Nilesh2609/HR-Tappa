@@ -115,11 +115,12 @@ export default function AdminDashboard() {
     .filter((s) => dayTotal(s) >= DAILY_WARN_MS)
     .sort((a, b) => dayTotal(b) - dayTotal(a));
   // Planned today, start more than 15 min ago, and no tap for that plan (Nilesh: catch it
-  // the same day). Deactivated people and plans marked "Not coming" are left out. Someone
+  // the same day). Plans marked "Not coming" are left out (deactivated people's plans
+  // never come back from the server). Someone
   // whose status isn't Working (e.g. Sick) still shows, but as a heads-up, not urgent.
   type Planned = NonNullable<typeof planned>[number];
   const isLate = (r: Planned) =>
-    r.active && !r.tappedIn && !r.absence && now - r.start > LATE_MS;
+    !r.tappedIn && !r.absence && now - r.start > LATE_MS;
   // Plans at places that are still active (the lists below are per active place). Rows also
   // hold yesterday's night shifts that run past midnight (r.date = yesterday).
   const plannedHere = (planned ?? []).filter((r) =>

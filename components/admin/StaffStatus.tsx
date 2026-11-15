@@ -50,12 +50,11 @@ export function StatusTag({ status }: { status: StaffStatus }) {
 }
 
 /**
- * The word to show on a planned shift when its person can't simply work it: deactivated, or
- * a status other than Working (sick, on vacation…). null = nothing to flag.
+ * The word to show on a planned shift when its person can't simply work it: a status other
+ * than Working (sick, on vacation…). null = nothing to flag.
  * Status has no dates yet, so callers only flag shifts from today on.
  */
-export function shiftFlag(status: StaffStatus, active = true): string | null {
-  if (!active) return "Deactivated";
+export function shiftFlag(status: StaffStatus): string | null {
   return status === "working" ? null : STATUS_LABELS[status];
 }
 

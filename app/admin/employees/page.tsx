@@ -76,6 +76,14 @@ export default function EmployeesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EditableEmployee | null>(null);
   const [toDeactivate, setToDeactivate] = useState<Row | null>(null);
+  // When the deactivate dialog opened: their planned shifts from then on get removed.
+  const [deactivateFrom, setDeactivateFrom] = useState(0);
+  const plansToRemove = useQuery(
+    api.employees.plannedFrom,
+    toDeactivate !== null
+      ? { id: toDeactivate._id, from: deactivateFrom }
+      : "skip",
+  );
   const [search, setSearch] = useState("");
   const [place, setPlace] = useState<PlaceChoice>(ALL_PLACES);
 
@@ -94,9 +102,13 @@ export default function EmployeesPage() {
     active: boolean,
   ) {
     try {
-      await setActive({ id, active });
+      const removed = await setActive({ id, active });
       toast.success(
-        active ? `${name} is active again` : `${name} is deactivated`,
+        active
+          ? `${name} is active again`
+          : removed > 0
+            ? `${name} is deactivated. ${removed} planned ${removed === 1 ? "shift" : "shifts"} removed from the schedule.`
+            : `${name} is deactivated`,
       );
     } catch (err) {
       toast.error(errorMessage(err));
@@ -277,7 +289,10 @@ export default function EmployeesPage() {
                               {e.active ? (
                                 <RowAction
                                   tone="danger"
-                                  onClick={() => setToDeactivate(e)}
+                                  onClick={() => {
+                                    setDeactivateFrom(Date.now());
+                                    setToDeactivate(e);
+                                  }}
                                   disabled={e.isMe}
                                   aria-label={`Deactivate ${e.name}`}
                                 >
@@ -334,6 +349,17 @@ export default function EmployeesPage() {
               They won&apos;t be able to sign in or clock in. Their past hours
               stay, and you can reactivate them any time.
             </DialogDescription>
+            {plansToRemove !== undefined && plansToRemove > 0 && (
+              <p
+                role="note"
+                className="border-l-4 border-brand pl-2 text-sm"
+              >
+                Their {plansToRemove} planned{" "}
+                {plansToRemove === 1 ? "shift" : "shifts"} from now on will be
+                removed from the schedule. Reactivating doesn&apos;t bring them
+                back.
+              </p>
+            )}
           </DialogHeader>
           <DialogFooter>
             <Button

@@ -1,12 +1,9 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { StateTag } from "@/components/StateTag";
-import { errorMessage } from "@/lib/errors";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -65,81 +62,6 @@ const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
 // "10:00–14:00", or "17:00–open" for an open end (lib/plan).
 const timeRange = planRange;
 const EVERYONE = "everyone";
-
-/** Square maroon tag for someone who was deactivated but still has plans here. */
-function DeactivatedTag() {
-  return (
-<StateTag tone="action">Deactivated</StateTag>
-  );
-}
-
-/**
- * A deactivated person's leftover shifts this week at this place: one button removes them
- * all (after a confirm). Someone else can also be picked on each shift to hand it over.
- */
-function RemoveLeftovers({
-  name,
-  ids,
-}: {
-  name: string;
-  ids: Id<"plannedShifts">[];
-}) {
-  const removeMany = useMutation(api.rota.removeMany);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  if (ids.length === 0) return null;
-  const what = `${ids.length} ${ids.length === 1 ? "shift" : "shifts"}`;
-  async function onRemove() {
-    setBusy(true);
-    try {
-      await removeMany({ ids });
-      toast.success(`Removed ${name}'s ${what} this week`);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setBusy(false);
-      setConfirming(false);
-    }
-  }
-  return (
-    <span className="mt-1 flex flex-col gap-1 text-sm">
-      <span className="text-muted-foreground">
-        Can&apos;t work any more. Remove their shifts, or click a shift to hand
-        it to someone else.
-      </span>
-      {confirming ? (
-        <span className="flex flex-wrap gap-1">
-          <Button
-            type="button"
-            variant="destructive"
-            className="h-11 px-3 text-sm"
-            disabled={busy}
-            onClick={onRemove}
-          >
-            Remove {what}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 px-3 text-sm"
-            onClick={() => setConfirming(false)}
-          >
-            Keep
-          </Button>
-        </span>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto min-h-11 px-3 py-1 text-sm whitespace-normal hover:text-brand"
-          onClick={() => setConfirming(true)}
-        >
-          Remove their {what} this week
-        </Button>
-      )}
-    </span>
-  );
-}
 
 // The schedule: plan who works when, one week and one place at a time. Laptop: a grid of people
 // × days using the full width (person column pinned when it scrolls). Phone: one list per day.
@@ -220,7 +142,7 @@ export default function SchedulePage() {
       return { label: "Not coming", reason: plan.absenceReason };
     if (plan.date < (today ?? "")) return null;
     const person = people.find((x) => x._id === plan.employeeId);
-    const label = person ? shiftFlag(person.status, person.active) : null;
+    const label = person ? shiftFlag(person.status) : null;
     return label ? { label } : null;
   };
   const emptyText = isAdmin
@@ -235,7 +157,6 @@ export default function SchedulePage() {
         .join(" · "),
       note: person.note,
       status: person.status,
-      active: person.active,
     });
   // The chosen person, if they're on this place's list; otherwise (e.g. after switching
   // place) everyone is shown.
@@ -644,25 +565,13 @@ export default function SchedulePage() {
                             )}
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
-                            {!person.active ? (
-                              <DeactivatedTag />
-                            ) : (
-                              <StatusTag status={person.status} />
-                            )}
+                            <StatusTag status={person.status} />
                             <Pencil
                               aria-hidden
                               className="size-4 text-muted-foreground"
                             />
                           </span>
                         </button>
-                        {!person.active && (
-                          <RemoveLeftovers
-                            name={person.name}
-                            ids={week.plans
-                              .filter((p) => p.employeeId === person._id)
-                              .map((p) => p._id)}
-                          />
-                        )}
                       </li>
                     ))}
                 </ul>
@@ -843,20 +752,10 @@ export default function SchedulePage() {
                               usually {person.homeLocationName}
                             </span>
                           )}
-                          {!person.active ? (
+                          {person.status !== "working" && (
                             <span className="mt-1 block">
-                              <DeactivatedTag />
-                              <RemoveLeftovers
-                                name={person.name}
-                                ids={mine.map((p) => p._id)}
-                              />
+                              <StatusTag status={person.status} />
                             </span>
-                          ) : (
-                            person.status !== "working" && (
-                              <span className="mt-1 block">
-                                <StatusTag status={person.status} />
-                              </span>
-                            )
                           )}
                           {person.note && (
                             <span
@@ -880,7 +779,7 @@ export default function SchedulePage() {
                             >
                               <div className="flex flex-col gap-1">
                                 {cell.map((p) => {
-                                  // Sick, on vacation, deactivated…: maroon outline + the word,
+                                  // Sick, on vacation…: maroon outline + the word,
                                   // so an uncovered day stands out.
                                   const flag = flagFor(p);
                                   return (
@@ -971,8 +870,7 @@ export default function SchedulePage() {
       <PlanDialog
         mode={dialog}
         // Everyone active can be planned; people who don't work at this place are marked
-        // with their usual place. Deactivated people with plans here are listed too (can't be
-        // chosen), so their leftover shift still shows who it was.
+        // with their usual place. Deactivated people aren't listed (2026-11-15).
         people={[
           ...(week?.staff ?? []).map((p) => {
             const here = people.find((x) => x._id === p._id);
@@ -987,16 +885,6 @@ export default function SchedulePage() {
               status: p.status,
             };
           }),
-          ...people
-            .filter((p) => !p.active)
-            .map((p) => ({
-              _id: p._id,
-              name: p.name,
-              jobId: p.jobId,
-              note: p.note,
-              status: p.status,
-              active: false,
-            })),
         ]}
         planned={[
           ...(week?.plans ?? []).map((p) => ({

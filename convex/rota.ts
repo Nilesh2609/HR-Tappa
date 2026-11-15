@@ -91,7 +91,6 @@ export const week = query({
         jobId: v.optional(v.id("jobs")), // their usual job
         note: v.optional(v.string()), // private note (admins and managers only)
         status: staffStatus, // working / on vacation / sick / day off / training
-        active: v.boolean(), // false = deactivated, but still has plans here this week
       }),
     ),
     // Every job (incl. archived ones still used by a plan this week), for names and grouping.
@@ -132,7 +131,13 @@ export const week = query({
     const places = new Map(
       (await ctx.db.query("locations").collect()).map((l) => [l._id, l]),
     );
-    const all = await plansBetween(ctx, days[0], days[6]);
+    const employees = await ctx.db.query("employees").collect(); // ~50 rows
+    // Deactivated people and their plans aren't shown or counted (2026-11-15). Their future
+    // plans are deleted when they're deactivated; past ones stay in the database, hidden.
+    const activeIds = new Set(employees.filter((e) => e.active).map((e) => e._id));
+    const all = (await plansBetween(ctx, days[0], days[6])).filter((p) =>
+      activeIds.has(p.employeeId),
+    );
     const here = all.filter((p) => p.locationId === args.locationId);
     const hasRooms = places.get(args.locationId)?.hasRooms === true;
     const rooms = hasRooms
@@ -147,13 +152,12 @@ export const week = query({
           .collect()
       : [];
 
-    const employees = await ctx.db.query("employees").collect(); // ~50 rows
     const plannedHere = new Set(here.map((p) => p.employeeId));
     const people = employees
       .filter(
         (e) =>
-          (e.active && placesOf(e).includes(args.locationId)) ||
-          plannedHere.has(e._id),
+          e.active &&
+          (placesOf(e).includes(args.locationId) || plannedHere.has(e._id)),
       )
       .map((e) => ({
         _id: e._id,
@@ -167,7 +171,6 @@ export const week = query({
         jobId: e.jobId,
         note: e.note,
         status: e.status ?? ("working" as const),
-        active: e.active,
       }))
       // Managers first, then workers; people from another place at the end.
       .sort(
@@ -277,7 +280,6 @@ export const month = query({
       jobName: v.optional(v.string()),
       openEnd: v.optional(v.boolean()),
       status: staffStatus, // the person's status now (it has no dates yet)
-      active: v.boolean(),
       absenceReason: v.optional(v.string()), // marked "Not coming"
     }),
   ),
@@ -299,17 +301,17 @@ export const month = query({
       if (!people.has(p.employeeId))
         people.set(p.employeeId, await ctx.db.get(p.employeeId));
       const person = people.get(p.employeeId);
+      if (!person?.active) continue; // deactivated: not shown (2026-11-15)
       rows.push({
         _id: p._id,
         employeeId: p.employeeId,
         date: berlinDateKey(p.start),
         start: p.start,
         end: p.end,
-        name: person?.name ?? "Unknown",
+        name: person.name,
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
         ...(p.openEnd ? { openEnd: true } : {}),
-        status: person?.status ?? ("working" as const),
-        active: person?.active ?? false,
+        status: person.status ?? ("working" as const),
         absenceReason: p.absence?.reason,
       });
     }
@@ -339,7 +341,6 @@ export const today = query({
       locationName: v.string(),
       jobName: v.optional(v.string()),
       tappedIn: v.boolean(),
-      active: v.boolean(),
       status: staffStatus,
       absence: v.optional(v.object({ reason: v.string(), byName: v.string() })),
     }),
@@ -358,6 +359,7 @@ export const today = query({
     const rows = [];
     for (const p of plans) {
       const employee = await ctx.db.get(p.employeeId);
+      if (!employee?.active) continue; // deactivated: not shown (2026-11-15)
       const place = await ctx.db.get(p.locationId);
       const job = p.jobId ? await ctx.db.get(p.jobId) : null;
       const nearby = await ctx.db
@@ -371,7 +373,7 @@ export const today = query({
         .collect();
       rows.push({
         ...toRow(p),
-        name: employee?.name ?? "Unknown",
+        name: employee.name,
         locationName: place?.name ?? "Other place",
         jobName: job?.name,
         tappedIn: tappedInFor(
@@ -381,8 +383,7 @@ export const today = query({
             (q) => q.employeeId === p.employeeId && q._id !== p._id,
           ),
         ),
-        active: employee?.active ?? false,
-        status: employee?.status ?? ("working" as const),
+        status: employee.status ?? ("working" as const),
         absence: p.absence && {
           reason: p.absence.reason,
           byName: (await ctx.db.get(p.absence.markedBy))?.name ?? "Unknown",
@@ -734,28 +735,6 @@ export const remove = mutation({
     const plan = await ctx.db.get(args.id);
     if (plan !== null) await ctx.db.delete(plan._id);
     return null;
-  },
-});
-
-/**
- * Remove several planned shifts at once, e.g. the leftover plans of someone who was
- * deactivated. Same rule as `remove`: plans only, never worked shifts.
- */
-export const removeMany = mutation({
-  args: { ids: v.array(v.id("plannedShifts")) },
-  returns: v.number(),
-  handler: async (ctx, args) => {
-    await requirePlanner(ctx);
-    if (args.ids.length > 100)
-      throw new ConvexError("Remove at most 100 shifts at once");
-    let removed = 0;
-    for (const id of args.ids) {
-      const plan = await ctx.db.get(id);
-      if (plan === null) continue;
-      await ctx.db.delete(plan._id);
-      removed++;
-    }
-    return removed;
   },
 });
 

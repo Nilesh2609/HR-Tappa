@@ -76,12 +76,12 @@ export function MonthView({
           const count = employeeId
             ? dayPlans.length
             : new Set(dayPlans.map((p) => p.employeeId)).size;
-          // Status has no dates, so only today and later are flagged (sick, deactivated…).
+          // Status has no dates, so only today and later are flagged (sick, on vacation…).
           // "Not coming" (marked on the dashboard) shows on any day.
           const flagOf = (p: (typeof dayPlans)[number]): PlanFlag | null => {
             if (p.absenceReason)
               return { label: "Not coming", reason: p.absenceReason };
-            const label = d >= today ? shiftFlag(p.status, p.active) : null;
+            const label = d >= today ? shiftFlag(p.status) : null;
             return label ? { label } : null;
           };
           const flagged = dayPlans.filter((p) => flagOf(p) !== null).length;
