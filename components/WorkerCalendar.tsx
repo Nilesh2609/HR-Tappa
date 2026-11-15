@@ -144,17 +144,17 @@ export function WorkerCalendar({ now }: { now: number }) {
 
       {/* The grid: 7 columns, Monday first. */}
       <div>
-        <div aria-hidden className="grid grid-cols-7">
+        <div aria-hidden className="grid grid-cols-7 border-b border-foreground">
           {DAY_HEADS.map((h) => (
             <span
               key={h}
-              className="label-mono py-1 text-center text-xs text-muted-foreground"
+              className="thead-band py-1 text-center text-xs"
             >
               {h}
             </span>
           ))}
         </div>
-        <div className="grid grid-cols-7 border-t border-l border-border">
+        <div className="grid grid-cols-7 border-l border-border">
           {days.map((d) => {
             const inMonth = d >= month.from && d <= month.to;
             const plans = plannedOn(d);
