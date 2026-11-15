@@ -345,10 +345,35 @@ export const update = mutation({
   },
 });
 
-/** Deactivate (they can't sign in or clock in; their hours stay) or reactivate. */
+/**
+ * Planned shifts of one person that start at or after `from` (the page's clock; a query
+ * doesn't re-run as time passes). The Staff page shows this before deactivating someone.
+ */
+export const plannedFrom = query({
+  args: { id: v.id("employees"), from: v.number() },
+  returns: v.number(),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const plans = await ctx.db
+      .query("plannedShifts")
+      .withIndex("by_employee_start", (q) =>
+        q.eq("employeeId", args.id).gte("start", args.from),
+      )
+      .collect();
+    return plans.length;
+  },
+});
+
+/**
+ * Deactivate (they can't sign in or clock in; their hours stay) or reactivate.
+ * Deactivating also deletes their planned shifts that start from now on, so no plans of
+ * someone who can't come stay on the Schedule. Plans aren't worked hours: rule 6 is about
+ * `shifts`, which this never touches. Past plans stay (hidden); reactivating restores none.
+ * Returns how many planned shifts were removed.
+ */
 export const setActive = mutation({
   args: { id: v.id("employees"), active: v.boolean() },
-  returns: v.null(),
+  returns: v.number(),
   handler: async (ctx, args) => {
     const me = await requireAdmin(ctx);
     const employee = await ctx.db.get(args.id);
@@ -357,6 +382,14 @@ export const setActive = mutation({
       throw new ConvexError("You can't deactivate yourself");
     }
     await ctx.db.patch(employee._id, { active: args.active });
-    return null;
+    if (args.active) return 0;
+    const future = await ctx.db
+      .query("plannedShifts")
+      .withIndex("by_employee_start", (q) =>
+        q.eq("employeeId", employee._id).gte("start", Date.now()),
+      )
+      .collect();
+    for (const plan of future) await ctx.db.delete(plan._id);
+    return future.length;
   },
 });

@@ -27,7 +27,7 @@ export function DateNav({
   className,
 }: {
   unit: "week" | "month";
-  range: string; // what is shown, e.g. "09.–15.11.2026" or "November 2026"
+  range: string; // what is shown, e.g. "9 – 15 Nov 2026" or "November 2026"
   onStep: (dir: -1 | 1) => void;
   atToday: boolean;
   onToday: () => void;
@@ -69,10 +69,10 @@ export function DateNav({
         </button>
         <span
           aria-live="polite"
-          className="label-mono -ml-px flex h-11 min-w-0 flex-1 items-center justify-center border-y border-foreground px-1 text-center text-[13px] leading-tight tracking-normal sm:w-48 sm:px-2 sm:text-sm sm:flex-none"
+          className="-ml-px flex h-11 min-w-0 flex-1 items-center justify-center border-y border-foreground px-1 text-center text-sm leading-tight font-medium tabular-nums sm:w-48 sm:px-2 sm:flex-none"
         >
-          {/* Break after the dash if the range has to wrap (360px phones). */}
-          {range.replace("–", "–​")}
+          {/* Plain words in the normal font, so it reads like a sentence (2026-11-15). */}
+          {range}
         </span>
         <button
           type="button"

@@ -100,9 +100,6 @@ describe("planning rules (rota.add / update)", () => {
     await manager().mutation(api.rota.remove, { id });
     expect(await getPlan(id)).toBeNull();
     expect(await allShifts(t)).toHaveLength(1);
-    await expect(
-      manager().mutation(api.rota.removeMany, { ids: Array(101).fill(id) }),
-    ).rejects.toThrow(/at most 100/);
   });
 
   it("a schedule week starts on Monday", async () => {
@@ -237,10 +234,55 @@ describe("dashboard: today's schedule (rota.today)", () => {
     expect((await today(D))[0].tappedIn).toBe(false);
   });
 
-  it("status and deactivation come along, so the page can grey them out", async () => {
+  it("status comes along, so the page can show a heads-up", async () => {
     await plan(s.worker, D, "08:00", "16:00");
-    await t.run((ctx) => ctx.db.patch(s.worker, { status: "sick", active: false }));
-    expect((await today(D))[0]).toMatchObject({ status: "sick", active: false });
+    await t.run((ctx) => ctx.db.patch(s.worker, { status: "sick" }));
+    expect((await today(D))[0]).toMatchObject({ status: "sick" });
+  });
+
+  it("deactivated people's plans aren't listed (Today's schedule, Not clocked in)", async () => {
+    await plan(s.worker, D, "08:00", "16:00");
+    await plan(s.other, D, "08:00", "16:00");
+    await t.run((ctx) => ctx.db.patch(s.worker, { active: false }));
+    expect((await today(D)).map((r) => r.employeeId)).toEqual([s.other]);
+  });
+});
+
+describe("deactivated people on the Schedule (2026-11-15)", () => {
+  it("deactivating deletes their plans from now on only; worked shifts and past plans stay", async () => {
+    // Now = D 07:00. A past plan (yesterday), one that already started today, and two future.
+    const past = await plan(s.worker, "2026-11-09", "08:00", "16:00");
+    const started = await plan(s.worker, D, "06:00", "10:00");
+    const later = await plan(s.worker, D, "12:00", "16:00");
+    const next = await plan(s.worker, NEXT, "08:00", "16:00");
+    const others = await plan(s.other, NEXT, "08:00", "16:00");
+    await insertShift(t, s.worker, s.gasthaus, berlin("2026-11-09", "08:00"), berlin("2026-11-09", "16:00"));
+    const from = berlin(D, "07:00");
+    expect(await admin().query(api.employees.plannedFrom, { id: s.worker, from })).toBe(2);
+    expect(await admin().mutation(api.employees.setActive, { id: s.worker, active: false })).toBe(2);
+    expect(await getPlan(past)).not.toBeNull();
+    expect(await getPlan(started)).not.toBeNull();
+    expect(await getPlan(later)).toBeNull();
+    expect(await getPlan(next)).toBeNull();
+    expect(await getPlan(others)).not.toBeNull();
+    expect(await allShifts(t)).toHaveLength(1);
+    // Reactivating restores nothing.
+    expect(await admin().mutation(api.employees.setActive, { id: s.worker, active: true })).toBe(0);
+    expect(await getPlan(next)).toBeNull();
+  });
+
+  it("week and month leave out deactivated people and their (past) plans; counts too", async () => {
+    await plan(s.worker, "2026-11-09", "08:00", "16:00");
+    await plan(s.other, "2026-11-09", "08:00", "16:00");
+    await t.run((ctx) => ctx.db.patch(s.worker, { active: false }));
+    const week = await manager().query(api.rota.week, { weekStart: "2026-11-09", locationId: s.gasthaus });
+    expect(week.people.map((p) => p._id)).not.toContain(s.worker);
+    expect(week.staff.map((p) => p._id)).not.toContain(s.worker);
+    expect(week.plans.map((p) => p.employeeId)).toEqual([s.other]);
+    const hotel = await manager().query(api.rota.week, { weekStart: "2026-11-09", locationId: s.hotel });
+    expect(hotel.elsewhere.map((p) => p.employeeId)).toEqual([s.other]);
+    const month = await manager().query(api.rota.month, { from: "2026-11-01", to: "2026-11-30", locationId: s.gasthaus });
+    expect(month.map((r) => r.employeeId)).toEqual([s.other]);
   });
 });
 

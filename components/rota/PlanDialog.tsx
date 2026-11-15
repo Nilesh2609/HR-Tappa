@@ -48,7 +48,6 @@ export type PlanPerson = {
   jobId?: Id<"jobs">; // their usual job
   note?: string; // private note, shown while planning (e.g. "No late shifts on Fridays")
   status?: StaffStatus; // on vacation / sick … shown as a warning
-  active?: boolean; // false = deactivated (only listed so their old shift shows who it was)
 };
 export type PlanJob = { _id: Id<"jobs">; name: string };
 /** A shift already planned (any place), to show who is busy on the chosen day. */
@@ -246,7 +245,6 @@ function PlanForm({
           .map((x) => `${planRange(x)} ${x.placeName}`)
           .join(", ")}`,
       };
-    if (p.active === false) return { rank: 3, text: "Deactivated" };
     if (p.status && p.status !== "working")
       return { rank: 2, text: STATUS_LABELS[p.status] };
     return { rank: 0, text: "Free" };
@@ -415,11 +413,7 @@ function PlanForm({
               </SelectTrigger>
               <SelectContent>
                 {whoList.map(({ p, state }) => (
-                  <SelectItem
-                    key={p._id}
-                    value={p._id}
-                    disabled={p.active === false}
-                  >
+                  <SelectItem key={p._id} value={p._id}>
                     {p.name}
                     {state && (
                       <span
@@ -467,15 +461,7 @@ function PlanForm({
           or moving it to another day clears &ldquo;Not coming&rdquo;.
         </p>
       )}
-      {chosenPerson?.active === false ? (
-        <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
-          <span className="label-mono text-xs font-bold text-brand">
-            Deactivated
-          </span>{" "}
-          {chosenPerson.name} can&apos;t work any more. Pick someone else, or
-          remove this shift.
-        </p>
-      ) : chosenPerson?.status && chosenPerson.status !== "working" ? (
+      {chosenPerson?.status && chosenPerson.status !== "working" ? (
         <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
           <span className="label-mono text-xs font-bold text-brand">
             {STATUS_LABELS[chosenPerson.status]}

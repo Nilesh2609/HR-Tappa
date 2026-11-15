@@ -128,12 +128,24 @@ export function formatDateKey(key: string): string {
  * "09.–15.11.2026", "30.11.–06.12.2026", "29.12.2026–04.01.2027"; one day = "09.11.2026".
  */
 export function formatDateRange(from: string, to: string): string {
-  if (from === to) return formatDateKey(from);
-  const [fy, fm, fd] = from.split("-");
-  const end = formatDateKey(to);
-  if (fy !== to.slice(0, 4)) return `${formatDateKey(from)}–${end}`;
-  if (fm !== to.slice(5, 7)) return `${fd}.${fm}.–${end}`;
-  return `${fd}.–${end}`;
+  // Plain words for the toolbar (Nilesh, 2026-11-15): "9 – 15 Nov 2026",
+  // "30 Nov – 6 Dec 2026", "29 Dec 2025 – 4 Jan 2026". Elsewhere dates stay dd.MM.yyyy.
+  const day = (key: string) => String(Number(key.slice(8)));
+  const end = `${day(to)} ${shortMonth(to)} ${to.slice(0, 4)}`;
+  if (from === to) return end;
+  if (from.slice(0, 4) !== to.slice(0, 4))
+    return `${day(from)} ${shortMonth(from)} ${from.slice(0, 4)} – ${end}`;
+  if (from.slice(5, 7) !== to.slice(5, 7))
+    return `${day(from)} ${shortMonth(from)} – ${end}`;
+  return `${day(from)} – ${end}`;
+}
+
+/** "Nov" for a date key (English, from Intl). */
+function shortMonth(key: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    month: "short",
+    timeZone: TIME_ZONE,
+  }).format(keyToUtcNoon(key));
 }
 
 /** First and last date key of the month containing `key`. */
@@ -248,4 +260,27 @@ export function berlinWallToUtc(
   if (options.length === 1) return options[0];
   if (opts.first === undefined) return "repeated";
   return opts.first ? options[0] : options[1];
+}
+
+/**
+ * A typed clock-out ("HH:mm") for a shift that started at `startMs`, typed against the
+ * shift's start date: if it isn't after the start on that date, it means the next day
+ * (a night shift, 22:00–06:00), as on the Schedule. Compares real moments, not wall times,
+ * so the October night (02:30 summer time → 02:15 winter time) stays on the same date.
+ * `keep` / `first` work as in `berlinWallToUtc`; `date` = the Berlin date that was used.
+ */
+export function berlinEndToUtc(
+  startMs: number,
+  date: string,
+  time: string,
+  opts: { keep?: number; first?: boolean } = {},
+): { ms: number | null | "repeated"; date: string } {
+  const same = berlinWallToUtc(date, time, opts);
+  const later =
+    typeof same === "number"
+      ? same > startMs
+      : berlinToUtcOptions(date, time).some((o) => o > startMs);
+  if (later || same === null || !isDateKey(date)) return { ms: same, date };
+  const next = addDays(date, 1);
+  return { ms: berlinWallToUtc(next, time, opts), date: next };
 }

@@ -16,7 +16,10 @@ import {
 import { planRange } from "@/lib/plan";
 import { cn } from "@/lib/utils";
 import {
+  PLAN_OK,
+  PLAN_REPLAN,
   planFlagText,
+  replanLabel,
   shiftFlag,
   type PlanFlag,
 } from "@/components/admin/StaffStatus";
@@ -76,12 +79,12 @@ export function MonthView({
           const count = employeeId
             ? dayPlans.length
             : new Set(dayPlans.map((p) => p.employeeId)).size;
-          // Status has no dates, so only today and later are flagged (sick, deactivated…).
+          // Status has no dates, so only today and later are flagged (sick, on vacation…).
           // "Not coming" (marked on the dashboard) shows on any day.
           const flagOf = (p: (typeof dayPlans)[number]): PlanFlag | null => {
             if (p.absenceReason)
               return { label: "Not coming", reason: p.absenceReason };
-            const label = d >= today ? shiftFlag(p.status, p.active) : null;
+            const label = d >= today ? shiftFlag(p.status) : null;
             return label ? { label } : null;
           };
           const flagged = dayPlans.filter((p) => flagOf(p) !== null).length;
@@ -117,24 +120,21 @@ export function MonthView({
                 )}
               </span>
               {/* Names + start times from tablets on. */}
-              <span className="hidden flex-col gap-px md:flex">
+              <span className="hidden flex-col gap-0.5 md:flex">
                 {dayPlans.slice(0, SHOWN_PER_DAY).map((p) => {
                   const flag = flagOf(p);
                   return (
                     <span
                       key={p._id}
                       className={cn(
-                        "flex min-w-0 flex-col text-xs leading-4",
-                        flag && "text-brand",
+                        "flex min-w-0 flex-col border-l-4 px-1 text-xs leading-4",
+                        flag ? PLAN_REPLAN : PLAN_OK,
                       )}
                       title={`${p.name} ${planRange(p)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag)}` : ""}`}
                     >
                       <span className="truncate">
                         <span
-                          className={cn(
-                            "tabular-nums",
-                            !flag && "text-muted-foreground",
-                          )}
+                          className="tabular-nums"
                         >
                           {formatTime(p.start)}
                           {/* With one person: the whole range; for everyone only the start, plus "–open"
@@ -148,7 +148,7 @@ export function MonthView({
                       {/* Own line, label first: "NOT COMING · SICK" vs "SICK" stay apart. */}
                       {flag && (
                         <span className="label-mono truncate font-bold">
-                          {planFlagText(flag)}
+                          {replanLabel(flag)}
                         </span>
                       )}
                     </span>
@@ -168,9 +168,9 @@ export function MonthView({
         {employeeId
           ? "The number is how many shifts they have that day. Click a day to open its week and plan or change shifts."
           : "The number is how many people are planned that day. Click a day to open its week and plan or change shifts."}{" "}
-        Shifts of people who are sick, on vacation or otherwise not working
-        right now are marked with their status; shifts marked &ldquo;Not
-        coming&rdquo; say so.
+        Green = planned. Orange = needs re-planning: the person is sick, on
+        vacation or otherwise not working right now, or the shift is marked
+        &ldquo;Not coming&rdquo; (the word is on the shift).
       </p>
     </div>
   );

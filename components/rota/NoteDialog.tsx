@@ -36,7 +36,6 @@ export type NotePerson = {
   details: string; // e.g. "Chef · Gasthaus"
   note?: string;
   status: StaffStatus;
-  active?: boolean; // false = deactivated (still has plans left)
 };
 
 /** Status and private note of one person, from the Schedule (managers + admins). */
@@ -96,14 +95,6 @@ function NoteForm({
         <DialogTitle>{person.name}: status and note</DialogTitle>
         <DialogDescription>{person.details}</DialogDescription>
       </DialogHeader>
-      {person.active === false && (
-        <p role="note" className="border-l-4 border-brand pl-2 text-sm">
-          <span className="label-mono text-xs font-bold text-brand">
-            Deactivated
-          </span>{" "}
-          {person.name} can&apos;t sign in or be planned any more.
-        </p>
-      )}
       <div className="grid gap-2">
         <Label htmlFor="schedule-status">Status</Label>
         <Select

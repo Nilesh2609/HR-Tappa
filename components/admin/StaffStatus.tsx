@@ -50,12 +50,11 @@ export function StatusTag({ status }: { status: StaffStatus }) {
 }
 
 /**
- * The word to show on a planned shift when its person can't simply work it: deactivated, or
- * a status other than Working (sick, on vacation…). null = nothing to flag.
+ * The word to show on a planned shift when its person can't simply work it: a status other
+ * than Working (sick, on vacation…). null = nothing to flag.
  * Status has no dates yet, so callers only flag shifts from today on.
  */
-export function shiftFlag(status: StaffStatus, active = true): string | null {
-  if (!active) return "Deactivated";
+export function shiftFlag(status: StaffStatus): string | null {
   return status === "working" ? null : STATUS_LABELS[status];
 }
 
@@ -67,9 +66,39 @@ export function shiftFlag(status: StaffStatus, active = true): string | null {
  */
 export type PlanFlag = { label: string; reason?: string };
 
-/** "Not coming · Sick", for titles and screen readers. */
+/** "Sick · Replan": the word on an orange planned-shift box (label first, never cut). */
+export function replanLabel(flag: PlanFlag): string {
+  return `${flag.label} · Replan`;
+}
+
+/** "Not coming · Replan · Sick", for titles and screen readers. */
 export function planFlagText(flag: PlanFlag): string {
-  return flag.reason ? `${flag.label} · ${flag.reason}` : flag.label;
+  return flag.reason
+    ? `${replanLabel(flag)} · ${flag.reason}`
+    : replanLabel(flag);
+}
+
+// Planned-shift boxes on the Schedule (Nilesh, 2026-11-15; a colour exception like the tags):
+// green = planned, nothing to do; orange = needs re-planning (status not Working, or marked
+// "Not coming"), always with the word. The orange is a saturated fill with a burnt-orange
+// border, so it can't be mistaken for Training's pale peach tag or Gasthaus' ochre.
+export const PLAN_OK = "border-[#7FB08A] bg-[#DCEFDF] text-[#1E4D2B]";
+export const PLAN_REPLAN = "border-[#C2410C] bg-[#FDBA74] text-[#431407]";
+
+/** "■ Planned  ■ Needs re-planning": explains the two box colours next to the schedule. */
+export function PlanLegend({ className }: { className?: string }) {
+  return (
+    <p className={`label-mono flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground ${className ?? ""}`}>
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden className={`inline-block size-3 border ${PLAN_OK}`} />
+        Planned
+      </span>
+      <span className="inline-flex items-center gap-1">
+        <span aria-hidden className={`inline-block size-3 border-2 ${PLAN_REPLAN}`} />
+        Needs re-planning
+      </span>
+    </p>
+  );
 }
 
 // Places by name; any other place gets the next colour from the spare list.

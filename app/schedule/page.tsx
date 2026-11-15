@@ -1,12 +1,9 @@
 "use client";
 
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
-import { StateTag } from "@/components/StateTag";
-import { errorMessage } from "@/lib/errors";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
@@ -28,7 +25,11 @@ import {
 import {
   StatusTag,
   placeColor,
+  PLAN_OK,
+  PLAN_REPLAN,
+  PlanLegend,
   planFlagText,
+  replanLabel,
   shiftFlag,
   type PlanFlag,
 } from "@/components/admin/StaffStatus";
@@ -65,81 +66,6 @@ const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
 // "10:00–14:00", or "17:00–open" for an open end (lib/plan).
 const timeRange = planRange;
 const EVERYONE = "everyone";
-
-/** Square maroon tag for someone who was deactivated but still has plans here. */
-function DeactivatedTag() {
-  return (
-<StateTag tone="action">Deactivated</StateTag>
-  );
-}
-
-/**
- * A deactivated person's leftover shifts this week at this place: one button removes them
- * all (after a confirm). Someone else can also be picked on each shift to hand it over.
- */
-function RemoveLeftovers({
-  name,
-  ids,
-}: {
-  name: string;
-  ids: Id<"plannedShifts">[];
-}) {
-  const removeMany = useMutation(api.rota.removeMany);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  if (ids.length === 0) return null;
-  const what = `${ids.length} ${ids.length === 1 ? "shift" : "shifts"}`;
-  async function onRemove() {
-    setBusy(true);
-    try {
-      await removeMany({ ids });
-      toast.success(`Removed ${name}'s ${what} this week`);
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setBusy(false);
-      setConfirming(false);
-    }
-  }
-  return (
-    <span className="mt-1 flex flex-col gap-1 text-sm">
-      <span className="text-muted-foreground">
-        Can&apos;t work any more. Remove their shifts, or click a shift to hand
-        it to someone else.
-      </span>
-      {confirming ? (
-        <span className="flex flex-wrap gap-1">
-          <Button
-            type="button"
-            variant="destructive"
-            className="h-11 px-3 text-sm"
-            disabled={busy}
-            onClick={onRemove}
-          >
-            Remove {what}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 px-3 text-sm"
-            onClick={() => setConfirming(false)}
-          >
-            Keep
-          </Button>
-        </span>
-      ) : (
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto min-h-11 px-3 py-1 text-sm whitespace-normal hover:text-brand"
-          onClick={() => setConfirming(true)}
-        >
-          Remove their {what} this week
-        </Button>
-      )}
-    </span>
-  );
-}
 
 // The schedule: plan who works when, one week and one place at a time. Laptop: a grid of people
 // × days using the full width (person column pinned when it scrolls). Phone: one list per day.
@@ -202,16 +128,12 @@ export default function SchedulePage() {
   const days = weekDateKeys(shownWeek);
   const people = week?.people ?? [];
   const isAdmin = me?.role === "admin";
-  const planned = (week?.plans ?? []).length;
   // Booked rooms per night: only for a place with rooms (the Hotel).
   const hasRooms = week?.hasRooms === true;
   const roomsOn = (d: string) => week?.rooms.find((r) => r.date === d)?.rooms;
   // Counts people, not shifts: a split day (two shifts) is still one person.
   const uniquePeople = (plans: { employeeId: Id<"employees"> }[]) =>
     new Set(plans.map((p) => p.employeeId)).size;
-  const plannedPeople = uniquePeople(week?.plans ?? []);
-  // Planned hours; "~" when an open end (its expected end) is in it.
-  const weekTotal = plannedTotal(week?.plans ?? []);
   // Status has no dates yet ("sick from now until changed back"), so only shifts from today
   // on are flagged; past days stay as they were.
   const flagFor = (plan: Plan): PlanFlag | null => {
@@ -220,7 +142,7 @@ export default function SchedulePage() {
       return { label: "Not coming", reason: plan.absenceReason };
     if (plan.date < (today ?? "")) return null;
     const person = people.find((x) => x._id === plan.employeeId);
-    const label = person ? shiftFlag(person.status, person.active) : null;
+    const label = person ? shiftFlag(person.status) : null;
     return label ? { label } : null;
   };
   const emptyText = isAdmin
@@ -235,16 +157,11 @@ export default function SchedulePage() {
         .join(" · "),
       note: person.note,
       status: person.status,
-      active: person.active,
     });
   // The chosen person, if they're on this place's list; otherwise (e.g. after switching
   // place) everyone is shown.
   const chosen = people.find((p) => p._id === personChoice) ?? null;
   const shownPeople = chosen ? [chosen] : people;
-  const personPlans = chosen
-    ? (week?.plans ?? []).filter((p) => p.employeeId === chosen._id)
-    : [];
-  const personTotal = plannedTotal(personPlans);
   // Labels for the Person picker (Base UI's Select shows these for the chosen value).
   const peopleByName = [...people].sort((a, b) => a.name.localeCompare(b.name));
   const personItems: Record<string, string> = { [EVERYONE]: "Everyone" };
@@ -302,6 +219,8 @@ export default function SchedulePage() {
             ? `In ${monthsAway} months`
             : `${-monthsAway} months ago`;
   const relativeLabel = view === "week" ? weekLabel : monthLabel;
+  const rangeText =
+    view === "week" ? formatDateRange(days[0], days[6]) : formatMonth(shownMonth);
   const monthDays = monthRange(shownMonth);
   const step = (dir: -1 | 1) =>
     view === "week"
@@ -342,17 +261,14 @@ export default function SchedulePage() {
       <PageHeader
         title="Schedule"
         description={
+          // Where you are in words + the dates: "THIS WEEK · 9 – 15 Nov 2026" (2026-11-15).
           <>
-            {/* Where you are in words ("Next week", "3 weeks ago"); the dates are in the toolbar. */}
             <span className="label-mono text-sm">{relativeLabel}</span>
-            <br />
-            {chosen
-              ? view === "week"
-                ? `${chosen.name}'s shifts. Click a shift to change it (or to plan a second one that day), or + to plan one.`
-                : `${chosen.name}'s shifts this month. Click a day to open its week.`
-              : view === "week"
-                ? "Who works when, one place at a time. Click a shift to change it (or to plan a second one that day), or + to plan one."
-                : "Who is planned each day this month. Click a day to open its week."}
+            <span aria-hidden> · </span>
+            <span className="sr-only">, </span>
+            <span className="text-sm font-medium text-foreground">
+              {rangeText}
+            </span>
           </>
         }
       />
@@ -384,11 +300,7 @@ export default function SchedulePage() {
           <DateNav
             className="w-full sm:w-auto"
             unit={view}
-            range={
-              view === "week"
-                ? formatDateRange(days[0], days[6])
-                : formatMonth(shownMonth)
-            }
+            range={rangeText}
             onStep={step}
             atToday={atNow}
             onToday={() =>
@@ -435,6 +347,9 @@ export default function SchedulePage() {
         </div>
       </section>
 
+      {/* What the two box colours mean (green planned, orange needs re-planning). */}
+      <PlanLegend />
+
       {view === "month" && placeId !== null ? (
         <MonthView
           monthStart={shownMonth}
@@ -447,41 +362,17 @@ export default function SchedulePage() {
         <LoadingBlocks />
       ) : (
         <>
-          <p className="text-base text-muted-foreground">
-            {chosen ? (
-              <>
-                {chosen.name}: {personPlans.length}{" "}
-                {personPlans.length === 1 ? "shift" : "shifts"} planned at{" "}
-                {place?.name} this week
-                {personTotal.ms > 0 && ` (${formatPlannedTotal(personTotal)})`}.{" "}
-                <button
-                  type="button"
-                  onClick={() => setPersonChoice(EVERYONE)}
-                  className="underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  Show everyone
-                </button>
-              </>
-            ) : (
-              <>
-                {place?.name} this week: {planned}{" "}
-                {planned === 1 ? "shift" : "shifts"} · {plannedPeople} of{" "}
-                {people.length} {people.length === 1 ? "person" : "people"}{" "}
-                planned
-                {weekTotal.ms > 0 && ` · ${formatPlannedTotal(weekTotal)}`}.{" "}
-                {people.length > 0 && (
-                  <a
-                    href="#schedule-people"
-                    // Own line (not inline in the sentence): a 44px-tall inline link
-                    // stretched the line spacing of the summary (audit #7).
-                    className="flex min-h-11 w-fit items-center underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
-                  >
-                    Status and notes
-                  </a>
-                )}
-              </>
-            )}
-          </p>
+          {/* Phones: the people list (status and notes) is below the days. The old summary
+              sentence above the table was removed (2026-11-15); "Everyone" in the Person
+              picker is the way back from one person. */}
+          {people.length > 0 && (
+            <a
+              href="#schedule-people"
+              className="flex min-h-11 w-fit items-center text-base text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
+            >
+              Status and notes
+            </a>
+          )}
           {people.length === 0 && (
             <p className="text-lg md:hidden">{emptyText}</p>
           )}
@@ -512,9 +403,19 @@ export default function SchedulePage() {
                         <span className="text-brand"> · Today</span>
                       )}
                     </h2>
-                    {/* Day summary: people planned (or the chosen person's shifts) and,
-                        at the Hotel, booked rooms that night (tap to change). */}
+                    {/* Day summary: at the Hotel, booked rooms that night (tap to change),
+                        then people planned (or the chosen person's shifts). */}
                     <div className="flex items-center gap-3">
+                      {hasRooms && placeId !== null && (
+                        <RoomsCell
+                          withWord
+                          locationId={placeId as Id<"locations">}
+                          date={d}
+                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
+                          rooms={roomsOn(d)}
+                          className="border-r border-border pr-3"
+                        />
+                      )}
                       <span className="label-mono text-xs whitespace-nowrap">
                         {chosen ? (
                           <>
@@ -532,19 +433,9 @@ export default function SchedulePage() {
                           </>
                         )}
                       </span>
-                      {hasRooms && placeId !== null && (
-                        <RoomsCell
-                          withWord
-                          locationId={placeId as Id<"locations">}
-                          date={d}
-                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
-                          rooms={roomsOn(d)}
-                          className="border-l border-border pl-3"
-                        />
-                      )}
                     </div>
                   </div>
-                  <ul className="divide-y divide-border">
+                  <ul className="flex flex-col gap-1">
                     {dayPlans.map((p) => {
                       const flag = flagFor(p);
                       return (
@@ -553,8 +444,8 @@ export default function SchedulePage() {
                             type="button"
                             onClick={() => openEdit(p)}
                             className={cn(
-                              "flex min-h-12 w-full items-baseline justify-between gap-3 px-1 py-2 text-left hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
-                              flag && "border-l-4 border-brand pl-2",
+                              "flex min-h-12 w-full items-baseline justify-between gap-3 border px-2 py-2 text-left hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                              flag ? `border-2 ${PLAN_REPLAN}` : PLAN_OK,
                             )}
                           >
                             <span className="flex min-w-0 flex-col">
@@ -566,12 +457,12 @@ export default function SchedulePage() {
                               </span>
                               {/* Own line, so the time on the right keeps its one line. */}
                               {flag && (
-                                <span className="label-mono text-xs font-bold text-brand">
+                                <span className="label-mono text-xs font-bold">
                                   {planFlagText(flag)}
                                 </span>
                               )}
                               {jobName(p.jobId) && (
-                                <span className="label-mono text-xs text-muted-foreground">
+                                <span className="label-mono text-xs opacity-80">
                                   {jobName(p.jobId)}
                                 </span>
                               )}
@@ -644,25 +535,13 @@ export default function SchedulePage() {
                             )}
                           </span>
                           <span className="flex shrink-0 items-center gap-2">
-                            {!person.active ? (
-                              <DeactivatedTag />
-                            ) : (
-                              <StatusTag status={person.status} />
-                            )}
+                            <StatusTag status={person.status} />
                             <Pencil
                               aria-hidden
                               className="size-4 text-muted-foreground"
                             />
                           </span>
                         </button>
-                        {!person.active && (
-                          <RemoveLeftovers
-                            name={person.name}
-                            ids={week.plans
-                              .filter((p) => p.employeeId === person._id)
-                              .map((p) => p._id)}
-                          />
-                        )}
                       </li>
                     ))}
                 </ul>
@@ -687,34 +566,9 @@ export default function SchedulePage() {
                 <col className="w-20" />
               </colgroup>
               <thead>
-                {/* Day summary above the day names: people planned (unique, so a split day
-                    counts once; always everyone here, also with one person picked) and,
-                    at the Hotel, booked rooms that night (click to change). */}
-                <tr className="border-b border-border">
-                  <th
-                    scope="row"
-                    className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
-                  >
-                    People
-                    {chosen && (
-                      <span className="block text-muted-foreground">
-                        Everyone
-                      </span>
-                    )}
-                  </th>
-                  {days.map((d) => (
-                    <td
-                      key={d}
-                      className={cn(
-                        "p-2 text-base font-bold tabular-nums",
-                        d === today && "bg-muted",
-                      )}
-                    >
-                      {uniquePeople(week.plans.filter((p) => p.date === d))}
-                    </td>
-                  ))}
-                  <td />
-                </tr>
+                {/* Day summary above the day names: at the Hotel, booked rooms that night
+                    (click to change; first, Nilesh 2026-11-15), then people planned (unique,
+                    so a split day counts once; always everyone, also with one person picked). */}
                 {hasRooms && placeId !== null && (
                   <tr className="border-b border-border">
                     <th
@@ -743,6 +597,31 @@ export default function SchedulePage() {
                     <td />
                   </tr>
                 )}
+                <tr className="border-b border-border">
+                  <th
+                    scope="row"
+                    className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
+                  >
+                    People
+                    {chosen && (
+                      <span className="block text-muted-foreground">
+                        Everyone
+                      </span>
+                    )}
+                  </th>
+                  {days.map((d) => (
+                    <td
+                      key={d}
+                      className={cn(
+                        "p-2 text-base font-bold tabular-nums",
+                        d === today && "bg-muted",
+                      )}
+                    >
+                      {uniquePeople(week.plans.filter((p) => p.date === d))}
+                    </td>
+                  ))}
+                  <td />
+                </tr>
                 <tr className="border-b border-foreground">
                   <th
                     scope="col"
@@ -843,20 +722,10 @@ export default function SchedulePage() {
                               usually {person.homeLocationName}
                             </span>
                           )}
-                          {!person.active ? (
+                          {person.status !== "working" && (
                             <span className="mt-1 block">
-                              <DeactivatedTag />
-                              <RemoveLeftovers
-                                name={person.name}
-                                ids={mine.map((p) => p._id)}
-                              />
+                              <StatusTag status={person.status} />
                             </span>
-                          ) : (
-                            person.status !== "working" && (
-                              <span className="mt-1 block">
-                                <StatusTag status={person.status} />
-                              </span>
-                            )
                           )}
                           {person.note && (
                             <span
@@ -880,8 +749,8 @@ export default function SchedulePage() {
                             >
                               <div className="flex flex-col gap-1">
                                 {cell.map((p) => {
-                                  // Sick, on vacation, deactivated…: maroon outline + the word,
-                                  // so an uncovered day stands out.
+                                  // Green = planned. Sick, on vacation, Not coming…: orange
+                                  // with the word ("SICK · REPLAN"), so it stands out.
                                   const flag = flagFor(p);
                                   return (
                                     <button
@@ -890,19 +759,18 @@ export default function SchedulePage() {
                                       onClick={() => openEdit(p)}
                                       aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${planRangeLong(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
                                       className={cn(
-                                        "min-h-11 border border-foreground bg-card px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
-                                        flag &&
-                                          "border-2 border-brand text-brand hover:bg-brand hover:text-brand-foreground",
+                                        "min-h-11 border px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                                        flag ? `border-2 ${PLAN_REPLAN}` : PLAN_OK,
                                       )}
                                     >
                                       {timeRange(p)}
                                       {/* Label on its own line (never cut), the reason under it. */}
                                       {flag && (
                                         <span
-                                          className="label-mono block text-xs font-bold"
+                                          className="label-mono block text-xs font-bold whitespace-normal"
                                           title={planFlagText(flag)}
                                         >
-                                          {flag.label}
+                                          {replanLabel(flag)}
                                           {flag.reason && (
                                             <span className="block max-w-[8rem] truncate font-normal">
                                               {flag.reason}
@@ -971,8 +839,7 @@ export default function SchedulePage() {
       <PlanDialog
         mode={dialog}
         // Everyone active can be planned; people who don't work at this place are marked
-        // with their usual place. Deactivated people with plans here are listed too (can't be
-        // chosen), so their leftover shift still shows who it was.
+        // with their usual place. Deactivated people aren't listed (2026-11-15).
         people={[
           ...(week?.staff ?? []).map((p) => {
             const here = people.find((x) => x._id === p._id);
@@ -987,16 +854,6 @@ export default function SchedulePage() {
               status: p.status,
             };
           }),
-          ...people
-            .filter((p) => !p.active)
-            .map((p) => ({
-              _id: p._id,
-              name: p.name,
-              jobId: p.jobId,
-              note: p.note,
-              status: p.status,
-              active: false,
-            })),
         ]}
         planned={[
           ...(week?.plans ?? []).map((p) => ({
