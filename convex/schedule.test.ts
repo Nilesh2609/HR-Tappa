@@ -277,3 +277,54 @@ describe("week view", () => {
     expect(week.plans).toHaveLength(1);
   });
 });
+
+describe("booked rooms (rota.setRooms, Hotel only)", () => {
+  const W = "2026-11-09"; // Monday of D's week
+  const set = (rooms: number | null | undefined, over: Partial<{ locationId: Id<"locations">; date: string }> = {}) =>
+    manager().mutation(api.rota.setRooms, { locationId: s.hotel, date: D, rooms, ...over });
+  const weekOf = (locationId: Id<"locations">) =>
+    manager().query(api.rota.week, { weekStart: W, locationId });
+
+  it("set, change and clear; the week shows them for the Hotel only", async () => {
+    await set(23);
+    await set(0, { date: NEXT });
+    expect((await weekOf(s.hotel)).rooms).toEqual([
+      { date: D, rooms: 23 },
+      { date: NEXT, rooms: 0 },
+    ]);
+    await set(25);
+    await set(null, { date: NEXT });
+    const hotel = await weekOf(s.hotel);
+    expect(hotel.hasRooms).toBe(true);
+    expect(hotel.rooms).toEqual([{ date: D, rooms: 25 }]);
+    await set(undefined); // left out also clears
+    expect((await weekOf(s.hotel)).rooms).toEqual([]);
+    const gasthaus = await weekOf(s.gasthaus);
+    expect(gasthaus).toMatchObject({ hasRooms: false, rooms: [] });
+  });
+
+  it("only whole numbers 0–999, a real date, and a place with rooms", async () => {
+    await expect(set(-1)).rejects.toThrow(/0 to 999/);
+    await expect(set(1000)).rejects.toThrow(/0 to 999/);
+    await expect(set(2.5)).rejects.toThrow(/0 to 999/);
+    await expect(set(5, { date: "2026-13-01" })).rejects.toThrow(/valid day/);
+    await expect(set(5, { date: "10.11.2026" })).rejects.toThrow(/valid day/);
+    await expect(set(5, { locationId: s.gasthaus })).rejects.toThrow(/no rooms/);
+    expect(await t.run((ctx) => ctx.db.query("roomCounts").collect())).toEqual([]);
+  });
+
+  it("stores who changed it and when; workers can't set or read rooms", async () => {
+    await set(12);
+    const row = (await t.run((ctx) => ctx.db.query("roomCounts").collect()))[0];
+    expect(row).toMatchObject({ locationId: s.hotel, date: D, rooms: 12, updatedBy: s.manager });
+    const worker = s.as(s.worker);
+    await expect(
+      worker.mutation(api.rota.setRooms, { locationId: s.hotel, date: D, rooms: 3 }),
+    ).rejects.toThrow();
+    await expect(
+      worker.query(api.rota.week, { weekStart: W, locationId: s.hotel }),
+    ).rejects.toThrow();
+    const cal = await worker.query(api.rota.myCalendar, { from: W, to: "2026-11-15" });
+    expect(JSON.stringify(cal)).not.toMatch(/rooms/);
+  });
+});

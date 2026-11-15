@@ -45,6 +45,10 @@ export default defineSchema({
     name: v.string(),
     tagToken: v.string(), // random 24-char URL-safe string, printed on the NFC sticker URL
     active: v.boolean(),
+    // Has hotel rooms: the Schedule shows a "Rooms" line per day (booked rooms that night),
+    // to plan housekeeping and breakfast against. Missing = no rooms (Gasthaus, Office).
+    // Switched on once with `setup:enableRooms`.
+    hasRooms: v.optional(v.boolean()),
   }).index("by_token", ["tagToken"]),
 
   shifts: defineTable({
@@ -102,6 +106,16 @@ export default defineSchema({
     // checking again. Missing on rows from before 2026-11-08 = needs checking again.
     confirmedTotalMs: v.optional(v.number()),
   }).index("by_employee_date", ["employeeId", "date"]),
+
+  // Booked rooms per night at a place with rooms (the Hotel), typed in on the Schedule by an
+  // admin or manager. One row per place and Berlin date; no row = not set yet.
+  roomCounts: defineTable({
+    locationId: v.id("locations"),
+    date: v.string(), // Berlin date "YYYY-MM-DD" (the night that starts that day)
+    rooms: v.number(), // whole number 0–999
+    updatedBy: v.id("employees"),
+    updatedAt: v.number(),
+  }).index("by_location_date", ["locationId", "date"]),
 
   // The rota: shifts a manager plans ahead. Separate from `shifts` (what was actually worked),
   // so a plan can never change recorded hours. Times are UTC ms (rule 2); a planned shift

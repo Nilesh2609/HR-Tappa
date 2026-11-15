@@ -265,6 +265,7 @@ export const seed = internalMutation({
     // Wipe everything (throwaway local database).
     for (const table of [
       "dayChecks",
+      "roomCounts",
       "plannedShifts",
       "shifts",
       "employees",
@@ -286,6 +287,7 @@ export const seed = internalMutation({
         name: place,
         tagToken: LOCAL_TOKENS[place],
         active: true,
+        ...(place === "Hotel" ? { hasRooms: true } : {}),
       });
     }
 
@@ -332,6 +334,19 @@ export const seed = internalMutation({
     // Plans: last week to the end of next week, from each person's usual pattern.
     // Worked shifts: every planned day before today (with a little jitter), except sick days.
     const from = addDays(mondayOf(today), -7);
+    // Booked Hotel rooms per night: busier at weekends; the last days of next week are
+    // not typed in yet, so the Schedule shows "–" there.
+    const ROOMS_BY_WEEKDAY = [14, 12, 16, 19, 27, 31, 22]; // Mon … Sun
+    for (let i = 0; i < 18; i++) {
+      const date = addDays(from, i);
+      await ctx.db.insert("roomCounts", {
+        locationId: placeIds.Hotel,
+        date,
+        rooms: ROOMS_BY_WEEKDAY[i % 7] + (i >= 7 && i < 14 ? 2 : 0),
+        updatedBy: ids.get("manager")!,
+        updatedAt: now,
+      });
+    }
     for (let i = 0; i < 21; i++) {
       const date = addDays(from, i);
       for (const p of PEOPLE) {

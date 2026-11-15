@@ -40,6 +40,7 @@ export async function seed(t: Backend) {
       name: "Hotel",
       tagToken: TOKENS.hotel,
       active: true,
+      hasRooms: true,
     });
     const person = (key: string, name: string, role: Role) =>
       ctx.db.insert("employees", {

@@ -63,6 +63,7 @@ function cases(): Case[] {
     { name: "rota.remove", level: "planner", call: (c) => c.mutation(api.rota.remove, { id: planId }) },
     { name: "rota.removeMany", level: "planner", call: (c) => c.mutation(api.rota.removeMany, { ids: [] }) },
     { name: "rota.setStatusAndNote", level: "planner", call: (c) => c.mutation(api.rota.setStatusAndNote, { id: s.other, status: "sick" }) },
+    { name: "rota.setRooms", level: "planner", call: (c) => c.mutation(api.rota.setRooms, { locationId: s.hotel, date: "2026-11-10", rooms: 20 }) },
     { name: "employees.setNote", level: "planner", call: (c) => c.mutation(api.employees.setNote, { id: s.other, note: "x" }) },
     { name: "employees.setStatus", level: "planner", call: (c) => c.mutation(api.employees.setStatus, { id: s.other, status: "sick" }) },
     { name: "locations.names", level: "planner", call: (c) => c.query(api.locations.names, {}) },
