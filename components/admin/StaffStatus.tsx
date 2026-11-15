@@ -84,6 +84,9 @@ export function planFlagText(flag: PlanFlag): string {
 // border, so it can't be mistaken for Training's pale peach tag or Gasthaus' ochre.
 export const PLAN_OK = "border-[#7FB08A] bg-[#DCEFDF] text-[#1E4D2B]";
 export const PLAN_REPLAN = "border-[#C2410C] bg-[#FDBA74] text-[#431407]";
+// Planned at another place (week grid, one person's day list): the same green family, but
+// dashed and without the fill, so it reads "planned elsewhere" and stays lighter than a box here.
+export const PLAN_ELSEWHERE = "border-dashed border-[#4E8F5E] text-[#1E4D2B]";
 
 // Places by name; any other place gets the next colour from the spare list.
 const PLACE_COLORS: Record<string, string> = {

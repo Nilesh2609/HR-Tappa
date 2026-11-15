@@ -27,6 +27,7 @@ import {
   placeColor,
   PLAN_OK,
   PLAN_REPLAN,
+  PLAN_ELSEWHERE,
   planFlagText,
   replanLabel,
   shiftFlag,
@@ -477,7 +478,10 @@ export default function SchedulePage() {
                     {dayElsewhere.map((p) => (
                       <li
                         key={p._id}
-                        className="label-mono flex min-h-12 items-center justify-between gap-3 border border-dashed border-border px-1 py-2 text-xs text-muted-foreground"
+                        className={cn(
+                          "label-mono flex min-h-12 items-center justify-between gap-3 border px-1 py-2 text-xs",
+                          PLAN_ELSEWHERE,
+                        )}
                       >
                         <span>{p.locationName}</span>
                         <span className="tabular-nums">{timeRange(p)}</span>
@@ -789,7 +793,10 @@ export default function SchedulePage() {
                                   // worker calendar) so the time fits on one line (audit #9).
                                   <span
                                     key={p._id}
-                                    className="flex items-center gap-1 border border-dashed border-border px-1 py-1 text-xs whitespace-nowrap text-muted-foreground tabular-nums"
+                                    className={cn(
+                                      "flex items-center gap-1 border px-1 py-1 text-xs whitespace-nowrap tabular-nums",
+                                      PLAN_ELSEWHERE,
+                                    )}
                                   >
                                     <span
                                       aria-hidden
