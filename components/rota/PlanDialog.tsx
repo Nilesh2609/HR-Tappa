@@ -58,6 +58,13 @@ export type PlanPerson = {
   homePlaceName?: string;
 };
 export type PlanJob = { _id: Id<"jobs">; name: string };
+export type PlanPlace = { _id: Id<"locations">; name: string };
+/** After adding: a "Show" action when the new plan isn't in the schedule on screen. */
+export type ShowAction = (
+  placeId: Id<"locations">,
+  date: string,
+  employeeId: Id<"employees">,
+) => (() => void) | undefined;
 /** A shift already planned (any place), to show who is busy on the chosen day. */
 export type PlannedElsewhere = {
   _id: Id<"plannedShifts">;
@@ -77,6 +84,8 @@ export type PlanDialogMode =
       placeName: string;
       date: string;
       employeeId?: Id<"employees">;
+      // "Create new schedule" in the page header: the place can be changed in the dialog.
+      choosePlace?: boolean;
     }
   | {
       kind: "edit";
@@ -108,6 +117,8 @@ export function PlanDialog({
   planned,
   loadedDays,
   isAdmin,
+  places = [],
+  showAction,
   onClose,
   onPlanAnother,
 }: {
@@ -117,6 +128,8 @@ export function PlanDialog({
   planned: PlannedElsewhere[]; // every plan of the loaded week, all places
   loadedDays: string[]; // the days `planned` covers (other days: no "free / planned" hints)
   isAdmin: boolean; // admins can add people under Staff; managers can't
+  places?: PlanPlace[]; // for "Create new schedule" (choosePlace)
+  showAction?: ShowAction;
   onClose: () => void;
   // From a planned shift: plan a second one for the same person and day (split days).
   onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
@@ -135,6 +148,8 @@ export function PlanDialog({
             planned={planned}
             loadedDays={loadedDays}
             isAdmin={isAdmin}
+            places={places}
+            showAction={showAction}
             onDone={onClose}
             onPlanAnother={onPlanAnother}
           />
@@ -152,6 +167,8 @@ function PlanForm({
   planned,
   loadedDays,
   isAdmin,
+  places,
+  showAction,
   onDone,
   onPlanAnother,
 }: {
@@ -161,6 +178,8 @@ function PlanForm({
   planned: PlannedElsewhere[];
   loadedDays: string[];
   isAdmin: boolean;
+  places: PlanPlace[];
+  showAction?: ShowAction;
   onDone: () => void;
   onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
 }) {
@@ -203,8 +222,11 @@ function PlanForm({
   );
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const placeId = mode.placeId;
-  const placeName = mode.placeName;
+  // The place: fixed, or chosen in the dialog for "Create new schedule".
+  const choosePlace = mode.kind === "add" && mode.choosePlace === true;
+  const [placeId, setPlaceId] = useState<Id<"locations">>(mode.placeId);
+  const placeName =
+    places.find((x) => x._id === placeId)?.name ?? mode.placeName;
   const picks = quickPicksFor(placeName);
 
   // Preview only; the server does the real conversion and checks.
@@ -359,7 +381,14 @@ function PlanForm({
               }
             : {}),
         });
-        toast.success(`Planned ${who} · ${said}`);
+        // Not on screen (another place or week): say where, with a "Show" button.
+        const show = showAction?.(placeId, date, args.employeeId);
+        if (show)
+          toast.success(
+            `Planned ${who} · ${said} · ${placeName}, ${dayText(date)}`,
+            { action: { label: "Show", onClick: show } },
+          );
+        else toast.success(`Planned ${who} · ${said}`);
         if (keepOpen) {
           setAnother(true);
           setEmployeeId("");
@@ -438,6 +467,31 @@ function PlanForm({
             </p>
           ))}
         </div>
+      )}
+
+      {choosePlace && places.length > 1 && (
+        <fieldset className="grid gap-2">
+          <legend className="label-mono mb-2 text-xs">Place</legend>
+          <div className="flex flex-wrap gap-2">
+            {places.map((x) => {
+              const on = x._id === placeId;
+              return (
+                <button
+                  key={x._id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setPlaceId(x._id)}
+                  className={`inline-flex h-11 items-center gap-2 border px-3 text-base focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none ${placeColor(x.name)} ${on ? "font-bold outline-2 outline-offset-[-2px] outline-foreground" : "opacity-80 hover:opacity-100"}`}
+                >
+                  <span aria-hidden className="w-3">
+                    {on ? "✓" : ""}
+                  </span>
+                  {x.name}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
       )}
 
       {another && !employeeId && (

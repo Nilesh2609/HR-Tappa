@@ -9,7 +9,11 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { PlaceFilter } from "@/components/admin/PlaceFilter";
-import { PlanDialog, type PlanDialogMode } from "@/components/rota/PlanDialog";
+import {
+  PlanDialog,
+  type PlanDialogMode,
+  type ShowAction,
+} from "@/components/rota/PlanDialog";
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import { MonthView } from "@/components/rota/MonthView";
 import { RoomsCell } from "@/components/rota/RoomsCell";
@@ -253,6 +257,38 @@ export default function SchedulePage() {
       date,
       employeeId,
     });
+  // "Create new schedule" (header): the same dialog, nothing chosen yet; the place can be
+  // changed inside. Day = today if it's on screen, else the first day shown.
+  const openCreate = () => {
+    if (!place) return;
+    const shown =
+      view === "week"
+        ? { from: days[0], to: days[6] }
+        : { from: monthDays.from, to: monthDays.to };
+    setDialog({
+      kind: "add",
+      placeId: place._id,
+      placeName: place.name,
+      date: today >= shown.from && today <= shown.to ? today : shown.from,
+      choosePlace: true,
+    });
+  };
+  // After adding: if the new plan isn't on screen, the toast gets "Show" to go there.
+  const showAction: ShowAction = (pid, date, employeeId) => {
+    const shown =
+      pid === placeId &&
+      (view === "week"
+        ? days.includes(date)
+        : date >= monthDays.from && date <= monthDays.to) &&
+      (!chosen || chosen._id === employeeId);
+    if (shown) return undefined;
+    return () => {
+      setPlaceChoice(pid);
+      setWeekStart(weekDateKeys(date)[0]);
+      setMonthStart(monthRange(date).from);
+      if (chosen && chosen._id !== employeeId) setPersonChoice(EVERYONE);
+    };
+  };
   const openEdit = (plan: Plan) =>
     place &&
     setDialog({ kind: "edit", placeId: place._id, placeName: place.name, plan });
@@ -261,6 +297,11 @@ export default function SchedulePage() {
     <AdminPage>
       <PageHeader
         title="Schedule"
+        actions={
+          <Button className="h-11 w-full px-5 text-base sm:w-auto" onClick={openCreate}>
+            <Plus aria-hidden className="size-4" /> Create new schedule
+          </Button>
+        }
         description={
           // Where you are in words + the dates: "THIS WEEK · 9 – 15 Nov 2026" (2026-11-15).
           <>
@@ -866,6 +907,8 @@ export default function SchedulePage() {
         ]}
         loadedDays={week ? week.days : []}
         isAdmin={isAdmin}
+        places={places}
+        showAction={showAction}
         jobs={jobs.filter((j) => j.active)}
         onClose={() => setDialog(null)}
         onPlanAnother={(employeeId, date) => openAdd(date, employeeId)}
