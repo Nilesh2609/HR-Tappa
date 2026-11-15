@@ -286,6 +286,17 @@ describe("deactivated people on the Schedule (2026-11-15)", () => {
   });
 });
 
+describe("plan dialog data (rota.week staff)", () => {
+  it("staff carry their places and note, so the dialog can say \"usually works at …\"", async () => {
+    await t.run((ctx) => ctx.db.patch(s.worker, { note: "No late shifts", locationIds: [s.gasthaus] }));
+    const week = await manager().query(api.rota.week, { weekStart: "2026-11-09", locationId: s.hotel });
+    const w = week.staff.find((p) => p._id === s.worker);
+    expect(w?.note).toBe("No late shifts");
+    expect(w?.placeIds.length).toBeGreaterThan(0);
+    expect(w?.placeIds).not.toContain(s.hotel);
+  });
+});
+
 describe("status & note (rota.setStatusAndNote)", () => {
   it("only what was sent changes", async () => {
     await t.run((ctx) => ctx.db.patch(s.other, { status: "vacation", note: "Back Monday" }));

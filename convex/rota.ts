@@ -110,7 +110,9 @@ export const week = query({
         _id: v.id("employees"),
         name: v.string(),
         homeLocationName: v.optional(v.string()),
+        placeIds: v.array(v.id("locations")), // every place they work at (placesOf)
         jobId: v.optional(v.id("jobs")),
+        note: v.optional(v.string()), // private note (admins and managers only)
         status: staffStatus,
       }),
     ),
@@ -201,7 +203,9 @@ export const week = query({
             e.homeLocationId !== undefined
               ? places.get(e.homeLocationId)?.name
               : undefined,
+          placeIds: placesOf(e),
           jobId: e.jobId,
+          note: e.note,
           status: e.status ?? ("working" as const),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),

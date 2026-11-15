@@ -254,7 +254,8 @@ export default function SchedulePage() {
       employeeId,
     });
   const openEdit = (plan: Plan) =>
-    place && setDialog({ kind: "edit", placeName: place.name, plan });
+    place &&
+    setDialog({ kind: "edit", placeId: place._id, placeName: place.name, plan });
 
   return (
     <AdminPage>
@@ -842,23 +843,17 @@ export default function SchedulePage() {
 
       <PlanDialog
         mode={dialog}
-        // Everyone active can be planned; people who don't work at this place are marked
-        // with their usual place. Deactivated people aren't listed (2026-11-15).
-        people={[
-          ...(week?.staff ?? []).map((p) => {
-            const here = people.find((x) => x._id === p._id);
-            return {
-              _id: p._id,
-              name:
-                (!here || here.fromElsewhere) && p.homeLocationName
-                  ? `${p.name} (${p.homeLocationName})`
-                  : p.name,
-              jobId: p.jobId,
-              note: here?.note,
-              status: p.status,
-            };
-          }),
-        ]}
+        // Everyone active can be planned (names only; "usually works at …" is a note once
+        // chosen). Deactivated people aren't listed (2026-11-15).
+        people={(week?.staff ?? []).map((p) => ({
+          _id: p._id,
+          name: p.name,
+          jobId: p.jobId,
+          note: p.note,
+          status: p.status,
+          placeIds: p.placeIds,
+          homePlaceName: p.homeLocationName,
+        }))}
         planned={[
           ...(week?.plans ?? []).map((p) => ({
             ...p,
