@@ -128,16 +128,12 @@ export default function SchedulePage() {
   const days = weekDateKeys(shownWeek);
   const people = week?.people ?? [];
   const isAdmin = me?.role === "admin";
-  const planned = (week?.plans ?? []).length;
   // Booked rooms per night: only for a place with rooms (the Hotel).
   const hasRooms = week?.hasRooms === true;
   const roomsOn = (d: string) => week?.rooms.find((r) => r.date === d)?.rooms;
   // Counts people, not shifts: a split day (two shifts) is still one person.
   const uniquePeople = (plans: { employeeId: Id<"employees"> }[]) =>
     new Set(plans.map((p) => p.employeeId)).size;
-  const plannedPeople = uniquePeople(week?.plans ?? []);
-  // Planned hours; "~" when an open end (its expected end) is in it.
-  const weekTotal = plannedTotal(week?.plans ?? []);
   // Status has no dates yet ("sick from now until changed back"), so only shifts from today
   // on are flagged; past days stay as they were.
   const flagFor = (plan: Plan): PlanFlag | null => {
@@ -166,10 +162,6 @@ export default function SchedulePage() {
   // place) everyone is shown.
   const chosen = people.find((p) => p._id === personChoice) ?? null;
   const shownPeople = chosen ? [chosen] : people;
-  const personPlans = chosen
-    ? (week?.plans ?? []).filter((p) => p.employeeId === chosen._id)
-    : [];
-  const personTotal = plannedTotal(personPlans);
   // Labels for the Person picker (Base UI's Select shows these for the chosen value).
   const peopleByName = [...people].sort((a, b) => a.name.localeCompare(b.name));
   const personItems: Record<string, string> = { [EVERYONE]: "Everyone" };
@@ -370,41 +362,17 @@ export default function SchedulePage() {
         <LoadingBlocks />
       ) : (
         <>
-          <p className="text-base text-muted-foreground">
-            {chosen ? (
-              <>
-                {chosen.name}: {personPlans.length}{" "}
-                {personPlans.length === 1 ? "shift" : "shifts"} planned at{" "}
-                {place?.name} this week
-                {personTotal.ms > 0 && ` (${formatPlannedTotal(personTotal)})`}.{" "}
-                <button
-                  type="button"
-                  onClick={() => setPersonChoice(EVERYONE)}
-                  className="underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  Show everyone
-                </button>
-              </>
-            ) : (
-              <>
-                {place?.name} this week: {planned}{" "}
-                {planned === 1 ? "shift" : "shifts"} · {plannedPeople} of{" "}
-                {people.length} {people.length === 1 ? "person" : "people"}{" "}
-                planned
-                {weekTotal.ms > 0 && ` · ${formatPlannedTotal(weekTotal)}`}.{" "}
-                {people.length > 0 && (
-                  <a
-                    href="#schedule-people"
-                    // Own line (not inline in the sentence): a 44px-tall inline link
-                    // stretched the line spacing of the summary (audit #7).
-                    className="flex min-h-11 w-fit items-center underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
-                  >
-                    Status and notes
-                  </a>
-                )}
-              </>
-            )}
-          </p>
+          {/* Phones: the people list (status and notes) is below the days. The old summary
+              sentence above the table was removed (2026-11-15); "Everyone" in the Person
+              picker is the way back from one person. */}
+          {people.length > 0 && (
+            <a
+              href="#schedule-people"
+              className="flex min-h-11 w-fit items-center text-base text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
+            >
+              Status and notes
+            </a>
+          )}
           {people.length === 0 && (
             <p className="text-lg md:hidden">{emptyText}</p>
           )}
