@@ -70,3 +70,8 @@ export function endTimeHint(start: string, end: string): string {
   const nextDay = timeToMinutes(end) <= timeToMinutes(start);
   return `${shortDuration(mins)}${nextDay ? " · +1 day" : ""}`;
 }
+
+/** Start + hours, as "HH:mm" (e.g. the expected end of an open-ended shift). */
+export function addHoursToTime(time: string, hours: number): string {
+  return minutesToTime(timeToMinutes(time) + hours * 60);
+}

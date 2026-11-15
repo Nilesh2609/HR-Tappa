@@ -13,6 +13,7 @@ import {
   monthRange,
   weekDateKeys,
 } from "@/lib/time";
+import { planRange } from "@/lib/plan";
 import { cn } from "@/lib/utils";
 import {
   planFlagText,
@@ -126,7 +127,7 @@ export function MonthView({
                         "flex min-w-0 flex-col text-xs leading-4",
                         flag && "text-brand",
                       )}
-                      title={`${p.name} ${formatTime(p.start)}–${formatTime(p.end)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag)}` : ""}`}
+                      title={`${p.name} ${planRange(p)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag)}` : ""}`}
                     >
                       <span className="truncate">
                         <span
@@ -136,7 +137,7 @@ export function MonthView({
                           )}
                         >
                           {formatTime(p.start)}
-                          {employeeId && `–${formatTime(p.end)}`}
+                          {employeeId && `–${p.openEnd ? "open" : formatTime(p.end)}`}
                         </span>{" "}
                         {employeeId ? p.jobName : p.name}
                       </span>

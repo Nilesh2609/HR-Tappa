@@ -23,7 +23,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DateField } from "@/components/fields/DateField";
+import { TimeField } from "@/components/fields/TimeField";
 import { errorMessage } from "@/lib/errors";
+import { endTimeHint } from "@/lib/timeInput";
 import {
   addDays,
   berlinDateKey,
@@ -310,22 +313,18 @@ function ShiftForm({
         </div>
       )}
 
-      <fieldset className="grid grid-cols-2 gap-3">
+      {/* Date over time on phones; side by side from 640px (the dialog is 576px wide). */}
+      <fieldset className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
         <legend className="label-mono mb-2 text-xs">Clock-in</legend>
-        <div className="grid gap-1">
+        <div className="grid min-w-0 gap-1">
           <Label htmlFor="in-date" className="text-muted-foreground">
             Date
           </Label>
-          <Input
+          <DateField
             id="in-date"
-            type="date"
-            className={field}
+            label="Clock-in date"
             value={inDate}
-            required
-            onChange={(e) => {
-              const next = e.target.value;
-              // A cleared date field sends "": nothing to move the clock-out by.
-              if (!next) return setInDate(next);
+            onChange={(next) => {
               // Keep the clock-out on the same day (or the next day for night shifts).
               if (outDate === inDate || outDate === addDays(inDate, 1)) {
                 setOutDate(outDate === inDate ? next : addDays(next, 1));
@@ -334,17 +333,15 @@ function ShiftForm({
             }}
           />
         </div>
-        <div className="grid gap-1">
+        <div className="grid min-w-0 gap-1">
           <Label htmlFor="in-time" className="text-muted-foreground">
             Time
           </Label>
-          <Input
+          <TimeField
             id="in-time"
-            type="time"
-            className={field}
             value={inTime}
             required
-            onChange={(e) => setInTime(e.target.value)}
+            onChange={setInTime}
           />
         </div>
         {inRepeated && (
@@ -357,31 +354,39 @@ function ShiftForm({
         )}
       </fieldset>
 
-      <fieldset className="grid grid-cols-2 gap-3" disabled={stillWorking}>
+      <fieldset
+        className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]"
+        disabled={stillWorking}
+      >
         <legend className="label-mono mb-2 text-xs">Clock-out</legend>
-        <div className="grid gap-1">
+        <div className="grid min-w-0 gap-1">
           <Label htmlFor="out-date" className="text-muted-foreground">
             Date
           </Label>
-          <Input
+          <DateField
             id="out-date"
-            type="date"
-            className={field}
+            label="Clock-out date"
             value={outDate}
             min={inDate}
-            onChange={(e) => setOutDate(e.target.value)}
+            disabled={stillWorking}
+            onChange={setOutDate}
           />
         </div>
-        <div className="grid gap-1">
+        <div className="grid min-w-0 gap-1">
           <Label htmlFor="out-time" className="text-muted-foreground">
             Time
           </Label>
-          <Input
+          <TimeField
             id="out-time"
-            type="time"
-            className={field}
             value={outTime}
-            onChange={(e) => setOutTime(e.target.value)}
+            near={inTime}
+            disabled={stillWorking}
+            hint={(t) =>
+              inTime && outDate === inDate && t > inTime
+                ? endTimeHint(inTime, t)
+                : null
+            }
+            onChange={setOutTime}
           />
         </div>
         {outRepeated && (
@@ -455,7 +460,7 @@ function RepeatedTimePick({
   onChange: (first: boolean) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={`Which ${time}?`} className="col-span-2 grid gap-1">
+    <div role="radiogroup" aria-label={`Which ${time}?`} className="grid gap-1 sm:col-span-2">
       <p className="text-sm">
         {time} happens twice that night (the clocks go back). Which one?
       </p>

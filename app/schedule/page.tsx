@@ -39,14 +39,18 @@ import {
   daysBetween,
   formatDateKey,
   formatDateRange,
-  formatDuration,
   formatMonth,
-  formatTime,
   formatWeekday,
   monthRange,
   weekDateKeys,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
+import {
+  formatPlannedTotal,
+  planRange,
+  planRangeLong,
+  plannedTotal,
+} from "@/lib/plan";
 import { cn } from "@/lib/utils";
 import { AdminPage } from "@/components/admin/AdminShell";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -58,8 +62,8 @@ type Plan = Week["plans"][number];
 const dayName = (key: string) => formatWeekday(berlinToUtc(key, "12:00") ?? 0);
 /** "02.11." */
 const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
-const timeRange = (p: { start: number; end: number }) =>
-  `${formatTime(p.start)}–${formatTime(p.end)}`;
+// "10:00–14:00", or "17:00–open" for an open end (lib/plan).
+const timeRange = planRange;
 const EVERYONE = "everyone";
 
 /** Square maroon tag for someone who was deactivated but still has plans here. */
@@ -206,10 +210,8 @@ export default function SchedulePage() {
   const uniquePeople = (plans: { employeeId: Id<"employees"> }[]) =>
     new Set(plans.map((p) => p.employeeId)).size;
   const plannedPeople = uniquePeople(week?.plans ?? []);
-  const weekTotal = (week?.plans ?? []).reduce(
-    (sum, p) => sum + (p.end - p.start),
-    0,
-  );
+  // Planned hours; "~" when an open end (its expected end) is in it.
+  const weekTotal = plannedTotal(week?.plans ?? []);
   // Status has no dates yet ("sick from now until changed back"), so only shifts from today
   // on are flagged; past days stay as they were.
   const flagFor = (plan: Plan): PlanFlag | null => {
@@ -242,10 +244,7 @@ export default function SchedulePage() {
   const personPlans = chosen
     ? (week?.plans ?? []).filter((p) => p.employeeId === chosen._id)
     : [];
-  const personTotal = personPlans.reduce(
-    (sum, p) => sum + (p.end - p.start),
-    0,
-  );
+  const personTotal = plannedTotal(personPlans);
   // Labels for the Person picker (Base UI's Select shows these for the chosen value).
   const peopleByName = [...people].sort((a, b) => a.name.localeCompare(b.name));
   const personItems: Record<string, string> = { [EVERYONE]: "Everyone" };
@@ -454,7 +453,7 @@ export default function SchedulePage() {
                 {chosen.name}: {personPlans.length}{" "}
                 {personPlans.length === 1 ? "shift" : "shifts"} planned at{" "}
                 {place?.name} this week
-                {personTotal > 0 && ` (${formatDuration(personTotal)})`}.{" "}
+                {personTotal.ms > 0 && ` (${formatPlannedTotal(personTotal)})`}.{" "}
                 <button
                   type="button"
                   onClick={() => setPersonChoice(EVERYONE)}
@@ -469,7 +468,7 @@ export default function SchedulePage() {
                 {planned === 1 ? "shift" : "shifts"} · {plannedPeople} of{" "}
                 {people.length} {people.length === 1 ? "person" : "people"}{" "}
                 planned
-                {weekTotal > 0 && ` · ${formatDuration(weekTotal)}`}.{" "}
+                {weekTotal.ms > 0 && ` · ${formatPlannedTotal(weekTotal)}`}.{" "}
                 {people.length > 0 && (
                   <a
                     href="#schedule-people"
@@ -814,10 +813,7 @@ export default function SchedulePage() {
                     const away = week.elsewhere.filter(
                       (p) => p.employeeId === person._id,
                     );
-                    const total = mine.reduce(
-                      (sum, p) => sum + (p.end - p.start),
-                      0,
-                    );
+                    const total = plannedTotal(mine);
                     return (
                       <tr
                         key={person._id}
@@ -892,7 +888,7 @@ export default function SchedulePage() {
                                       key={p._id}
                                       type="button"
                                       onClick={() => openEdit(p)}
-                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${timeRange(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
+                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${planRangeLong(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
                                       className={cn(
                                         "min-h-11 border border-foreground bg-card px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
                                         flag &&
@@ -960,7 +956,7 @@ export default function SchedulePage() {
                           );
                         })}
                         <td className="p-2 text-right font-semibold whitespace-nowrap tabular-nums">
-                          {total > 0 ? formatDuration(total) : "–"}
+                          {total.ms > 0 ? formatPlannedTotal(total) : "–"}
                         </td>
                       </tr>
                     );

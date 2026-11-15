@@ -36,6 +36,7 @@ import {
   formatWeekday,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
+import { planRange } from "@/lib/plan";
 import {
   DAILY_LIMIT_MS,
   DAILY_WARN_MS,
@@ -166,7 +167,7 @@ export default function AdminDashboard() {
         <>
           Planned{r.date !== todayKey && " yesterday"}{" "}
           <span className="font-bold whitespace-nowrap tabular-nums">
-            {formatTime(r.start)}–{formatTime(r.end)}
+            {planRange(r)}
           </span>
           {r.jobName && ` · ${r.jobName}`} ·{" "}
           {now > r.end
@@ -547,7 +548,7 @@ export default function AdminDashboard() {
                                   )}
                                 </span>
                                 <span className="flex flex-col items-end text-base whitespace-nowrap tabular-nums">
-                                  {formatTime(r.start)}–{formatTime(r.end)}
+                                  {planRange(r)}
                                   {r.date !== todayKey && (
                                     <span className="label-mono text-xs text-muted-foreground">
                                       Yesterday

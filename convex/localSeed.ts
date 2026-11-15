@@ -396,6 +396,7 @@ export const seed = internalMutation({
       place: Place,
       start: number,
       end: number,
+      openEnd?: boolean,
     ) => {
       const p = PEOPLE.find((x) => x.key === key)!;
       handMade.push({ table: "plannedShifts", key, from: start, to: end });
@@ -404,6 +405,7 @@ export const seed = internalMutation({
         locationId: placeIds[place],
         start,
         end,
+        ...(openEnd ? { openEnd: true } : {}),
         jobId: jobIds.get(p.job),
         updatedBy: adminId,
         updatedAt: now,
@@ -431,13 +433,14 @@ export const seed = internalMutation({
     };
 
     // In now: Leon and Quina at the Gasthaus, Renn at the Hotel (planned and tapped in).
-    for (const [key, place, hoursAgo, length] of [
-      ["leon", "Gasthaus", 3, 8],
-      ["quina", "Gasthaus", 2, 7],
-      ["renn", "Hotel", 4, 8],
+    // Quina's end isn't fixed ("…–open", 2026-11-15).
+    for (const [key, place, hoursAgo, length, openEnd] of [
+      ["leon", "Gasthaus", 3, 8, false],
+      ["quina", "Gasthaus", 2, 7, true],
+      ["renn", "Hotel", 4, 8, false],
     ] as const) {
       const start = roundToQuarter(now - hoursAgo * HOUR);
-      await plan(key, place, start, start + length * HOUR);
+      await plan(key, place, start, start + length * HOUR, openEnd);
       await work(key, place, start + jitter(`${key}now`));
     }
 
@@ -546,6 +549,20 @@ export const seed = internalMutation({
     } else {
       const start = roundToQuarter(now + 2 * HOUR);
       await plan("sabrina", "Hotel", start, start + 8 * HOUR);
+    }
+
+    // Break shift and open ends (2026-11-15), on Friday of this week so the Schedule shows
+    // them: Stefan (Head Chef) 10:00–14:00 + 17:00–21:00, Leon 18:00–open at the Gasthaus;
+    // Sabrina 17:00–open at the Hotel tomorrow (her calendar and Next shift).
+    {
+      const fri = addDays(mondayOf(today), 4);
+      if (fri !== today) {
+        await plan("manager", "Gasthaus", at(fri, "10:00"), at(fri, "14:00"));
+        await plan("manager", "Gasthaus", at(fri, "17:00"), at(fri, "21:00"));
+        await plan("leon", "Gasthaus", at(fri, "18:00"), at(fri, "22:00"), true);
+      }
+      const tomorrow = addDays(today, 1);
+      await plan("sabrina", "Hotel", at(tomorrow, "17:00"), at(tomorrow, "21:00"), true);
     }
 
     // An edited and a manual shift from earlier this week or last week, for the audit notes.

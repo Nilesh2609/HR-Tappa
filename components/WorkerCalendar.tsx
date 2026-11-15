@@ -25,7 +25,9 @@ const DAY_HEADS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const STALE_OPEN_MS = 12 * 60 * 60 * 1000; // same "forgot to clock out" rule as elsewhere
 
 const dayName = (key: string) => formatWeekday(berlinToUtc(key, "12:00") ?? 0);
-const range = (a: number, b: number) => `${formatTime(a)}–${formatTime(b)}`;
+// "16:00–23:15", or "17:00–open" when the end isn't fixed.
+const range = (p: { start: number; end: number; openEnd?: boolean }) =>
+  `${formatTime(p.start)}–${p.openEnd ? "open" : formatTime(p.end)}`;
 
 /**
  * The dates the calendar loads for a month: whole weeks, Monday to Sunday. "My hours" asks
@@ -66,7 +68,7 @@ export function NextShift({
       </span>
       <span className="font-bold">
         {formatWeekday(next.start)} {formatDate(next.start)} ·{" "}
-        {range(next.start, next.end)}
+        {range(next)}
       </span>
       {(next.locationName || next.jobName) && (
         <span className="block text-muted-foreground">
@@ -163,7 +165,7 @@ export function WorkerCalendar({ now }: { now: number }) {
               `${dayName(d)} ${formatDateKey(d)}`,
               isToday ? "today" : null,
               plans.length
-                ? `planned ${plans.map((p) => range(p.start, p.end)).join(", ")}`
+                ? `planned ${plans.map((p) => range(p)).join(", ")}`
                 : null,
               worked.length ? "worked" : null,
             ]
@@ -299,7 +301,7 @@ export function WorkerCalendar({ now }: { now: number }) {
                         Planned
                       </span>
                       <span className="text-lg font-semibold tabular-nums">
-                        {range(p.start, p.end)}
+                        {range(p)}
                       </span>
                       {(p.locationName || p.jobName) && (
                         <span className="text-base text-muted-foreground">
