@@ -54,6 +54,7 @@ function cases(): Case[] {
     // Everyone signed in (own data only).
     { name: "shifts.tap", level: "employee", call: (c) => c.mutation(api.shifts.tap, { token: TOKENS.gasthaus }) },
     { name: "shifts.mine", level: "employee", call: (c) => c.query(api.shifts.mine, {}) },
+    { name: "shifts.declareBreak", level: "employee", call: (c) => c.mutation(api.shifts.declareBreak, { shiftId, minutes: 30 }) },
     { name: "rota.myCalendar", level: "employee", call: (c) => c.query(api.rota.myCalendar, plan) },
     // Managers and admins (the schedule).
     { name: "rota.week", level: "planner", call: (c) => c.query(api.rota.week, { weekStart: "2026-11-09", locationId: s.gasthaus }) },
@@ -61,8 +62,8 @@ function cases(): Case[] {
     { name: "rota.add", level: "planner", call: (c) => c.mutation(api.rota.add, { employeeId: s.worker, locationId: s.gasthaus, date: "2026-11-12", start: "08:00", end: "16:00" }) },
     { name: "rota.update", level: "planner", call: (c) => c.mutation(api.rota.update, { id: planId, employeeId: s.worker, date: "2026-11-12", start: "08:00", end: "16:00" }) },
     { name: "rota.remove", level: "planner", call: (c) => c.mutation(api.rota.remove, { id: planId }) },
-    { name: "rota.removeMany", level: "planner", call: (c) => c.mutation(api.rota.removeMany, { ids: [] }) },
     { name: "rota.setStatusAndNote", level: "planner", call: (c) => c.mutation(api.rota.setStatusAndNote, { id: s.other, status: "sick" }) },
+    { name: "rota.setRooms", level: "planner", call: (c) => c.mutation(api.rota.setRooms, { locationId: s.hotel, date: "2026-11-10", rooms: 20 }) },
     { name: "employees.setNote", level: "planner", call: (c) => c.mutation(api.employees.setNote, { id: s.other, note: "x" }) },
     { name: "employees.setStatus", level: "planner", call: (c) => c.mutation(api.employees.setStatus, { id: s.other, status: "sick" }) },
     { name: "locations.names", level: "planner", call: (c) => c.query(api.locations.names, {}) },
@@ -79,6 +80,7 @@ function cases(): Case[] {
     { name: "employees.list", level: "admin", call: (c) => c.query(api.employees.list, {}) },
     { name: "employees.create", level: "admin", call: (c) => c.mutation(api.employees.create, { name: "New", email: "new@example.com", role: "worker" }) },
     { name: "employees.update", level: "admin", call: (c) => c.mutation(api.employees.update, { id: s.other, name: "Noha", email: "other@example.com", role: "admin" }) },
+    { name: "employees.plannedFrom", level: "admin", call: (c) => c.query(api.employees.plannedFrom, { id: s.other, from: 0 }) },
     { name: "employees.setActive", level: "admin", call: (c) => c.mutation(api.employees.setActive, { id: s.other, active: false }) },
     { name: "locations.list", level: "admin", call: (c) => c.query(api.locations.list, {}) },
     { name: "locations.create", level: "admin", call: (c) => c.mutation(api.locations.create, { name: "Office" }) },

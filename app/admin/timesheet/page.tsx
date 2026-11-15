@@ -1,0 +1,984 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import { Download, Plus } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
+import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { StateTag } from "@/components/StateTag";
+import { RowAction } from "@/components/admin/RowAction";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { DateNav } from "@/components/DateNav";
+import { Segmented } from "@/components/Segmented";
+import { DateField } from "@/components/fields/DateField";
+import {
+  addDays,
+  berlinDateKey,
+  daysBetween,
+  isDateKey,
+  formatDateKey,
+  formatDateRange,
+  formatDuration,
+  formatMonth,
+  formatTime,
+  monthRange,
+  relativeMonthLabel,
+  relativeWeekLabel,
+  weekDateKeys,
+} from "@/lib/time";
+import { useNow } from "@/lib/useNow";
+import {
+  ShiftDialog,
+  type EditableShift,
+  type ShiftDialogMode,
+} from "@/components/admin/ShiftDialog";
+import { VoidDialog } from "@/components/admin/VoidDialog";
+import {
+  HoursCards,
+  withDayTotals,
+  historyLines,
+  breakSummary,
+  type HoursRow,
+  DetailsToggle,
+  rowToggleClick,
+  ShiftDetails,
+  ShiftTags,
+  shortDate,
+  shiftFacts,
+  STALE_OPEN_MS,
+} from "@/components/admin/HoursCards";
+import {
+  ALL_PLACES,
+  PlaceFilter,
+  type PlaceChoice,
+} from "@/components/admin/PlaceFilter";
+import { PlaceTags } from "@/components/admin/StaffStatus";
+import { downloadHoursXlsx, exportIssues } from "@/lib/export";
+import { LoadingBlocks } from "@/components/LoadingBlocks";
+import { LongDayCheck } from "@/components/admin/LongDayDialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { AdminPage } from "@/components/admin/AdminShell";
+import { PageHeader } from "@/components/admin/PageHeader";
+import { toast } from "sonner";
+
+type Row = HoursRow;
+type DateRange = { from: string; to: string }; // Berlin date keys "YYYY-MM-DD"
+/** Week and Month step like the Schedule; Custom = any From–To (max 3 months). */
+type Period = "week" | "month" | "custom";
+
+const ALL = "all";
+const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
+// Totals strip hidden for now (Nilesh, 2026-11-15). The sums are still worked out here and
+// the Excel export keeps its "Totals" sheet; set to true to show the strip again.
+const SHOW_TOTALS = false;
+
+export default function TimesheetPage() {
+  // useSearchParams needs a Suspense boundary in the App Router.
+  return (
+    <Suspense fallback={<LoadingBlocks />}>
+      <TimesheetFromLink />
+    </Suspense>
+  );
+}
+
+/**
+ * Links can open the Timesheet on one person and day, e.g. "fix the times" in the long-day
+ * check: /admin/timesheet?from=2026-11-06&to=2026-11-06&employee=<id> (old /admin/hours links
+ * are redirected here with their query). The `key` starts the filters fresh whenever the link
+ * changes (also when already on this page).
+ */
+function TimesheetFromLink() {
+  const params = useSearchParams();
+  const from = params.get("from");
+  const to = params.get("to");
+  const range =
+    from !== null && to !== null && isDateKey(from) && isDateKey(to)
+      ? { from, to }
+      : null;
+  return (
+    <TimesheetView
+      key={params.toString()}
+      initialRange={range}
+      initialEmployee={params.get("employee") ?? ALL}
+    />
+  );
+}
+
+/** A link's range opens as a week or month when it is exactly one, otherwise as Custom. */
+function periodFromLink(range: DateRange | null): {
+  period: Period;
+  weekStart: string | null;
+  monthStart: string | null;
+  custom: DateRange | null;
+} {
+  const none = { weekStart: null, monthStart: null, custom: null };
+  if (range === null) return { period: "week", ...none };
+  if (weekDateKeys(range.from)[0] === range.from && addDays(range.from, 6) === range.to)
+    return { period: "week", ...none, weekStart: range.from };
+  const month = monthRange(range.from);
+  if (month.from === range.from && month.to === range.to)
+    return { period: "month", ...none, monthStart: range.from };
+  return { period: "custom", ...none, custom: range };
+}
+
+function TimesheetView({
+  initialRange,
+  initialEmployee,
+}: {
+  initialRange: DateRange | null;
+  initialEmployee: string;
+}) {
+  const now = useNow();
+  const employees = useQuery(api.employees.list);
+  const places = useQuery(api.locations.list);
+  const [place, setPlace] = useState<PlaceChoice>(ALL_PLACES);
+  const [fromLink] = useState(() => periodFromLink(initialRange));
+  const [period, setPeriod] = useState<Period>(fromLink.period);
+  const [weekStart, setWeekStart] = useState<string | null>(fromLink.weekStart); // null = this week
+  const [monthStart, setMonthStart] = useState<string | null>(fromLink.monthStart); // null = this month
+  const [custom, setCustom] = useState<DateRange | null>(fromLink.custom);
+  const [chosenEmployee, setEmployee] = useState<string>(initialEmployee);
+  const [showVoided, setShowVoided] = useState(false);
+  const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
+  const [toVoid, setToVoid] = useState<EditableShift | null>(null);
+  const [reviewDay, setReviewDay] = useState<{
+    employeeId: Id<"employees">;
+    date: string;
+  } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [askExport, setAskExport] = useState(false);
+
+  // A person from a link who isn't in the list (wrong or old link) falls back to everyone.
+  const employee =
+    chosenEmployee === ALL ||
+    employees === undefined ||
+    employees.some((e) => e._id === chosenEmployee)
+      ? chosenEmployee
+      : ALL;
+
+  const today = now !== null ? berlinDateKey(now) : null;
+  const thisWeek = today !== null ? weekDateKeys(today)[0] : null;
+  const thisMonth = today !== null ? monthRange(today).from : null;
+  const shownWeek = weekStart ?? thisWeek;
+  const shownMonth = monthStart ?? thisMonth;
+  const effective: DateRange | null =
+    period === "custom"
+      ? custom
+      : period === "week"
+        ? shownWeek !== null
+          ? { from: shownWeek, to: addDays(shownWeek, 6) }
+          : null
+        : shownMonth !== null
+          ? monthRange(shownMonth)
+          : null;
+  const rangeOk =
+    effective !== null &&
+    daysBetween(effective.from, effective.to) >= 0 &&
+    daysBetween(effective.from, effective.to) < MAX_RANGE_DAYS;
+
+  // Where you are, as on the Schedule: "THIS WEEK · 9 – 15 Nov 2026", "LAST MONTH ·
+  // October 2026"; a custom range shows only its dates.
+  const relative =
+    period === "week" && thisWeek !== null && shownWeek !== null
+      ? relativeWeekLabel(thisWeek, shownWeek)
+      : period === "month" && thisMonth !== null && shownMonth !== null
+        ? relativeMonthLabel(thisMonth, shownMonth)
+        : null;
+  const rangeText =
+    effective === null
+      ? null
+      : period === "month"
+        ? formatMonth(effective.from)
+        : formatDateRange(effective.from, effective.to);
+
+  const choosePeriod = (next: Period) => {
+    if (next === period) return;
+    if (next === "custom") {
+      // Start from what is shown, so nothing jumps.
+      if (effective !== null) setCustom(effective);
+    } else if (period === "custom" && custom !== null) {
+      // Back to steps: the week / month that contains the custom start.
+      setWeekStart(weekDateKeys(custom.from)[0]);
+      setMonthStart(monthRange(custom.from).from);
+    }
+    setPeriod(next);
+  };
+  const step = (dir: -1 | 1) => {
+    if (period === "week" && shownWeek !== null)
+      setWeekStart(addDays(shownWeek, 7 * dir));
+    if (period === "month" && shownMonth !== null) {
+      const m = monthRange(shownMonth);
+      setMonthStart(
+        monthRange(dir === -1 ? addDays(m.from, -1) : addDays(m.to, 1)).from,
+      );
+    }
+  };
+  // Jump to any date: shows the week (or month) that contains it.
+  const jumpTo = (date: string) => {
+    // While a year is being typed the field briefly holds years like 0002 or 0020: ignore.
+    if (!date || date < "2000") return;
+    setWeekStart(weekDateKeys(date)[0]);
+    setMonthStart(monthRange(date).from);
+  };
+
+  const listed = useQuery(
+    api.shifts.list,
+    // Wait for the staff list when a person is chosen, so a bad link id never reaches the server.
+    effective !== null && rangeOk && (employee === ALL || employees !== undefined)
+      ? {
+          from: effective.from,
+          to: effective.to,
+          ...(employee !== ALL
+            ? { employeeId: employee as Id<"employees"> }
+            : {}),
+          ...(place !== ALL_PLACES
+            ? { locationId: place as Id<"locations"> }
+            : {}),
+        }
+      : "skip",
+  );
+  const tooMany = listed?.tooMany === true;
+  // Day totals (10-hour flag) use the page's clock, so they move on while the page is open.
+  const rows =
+    listed !== undefined && now !== null
+      ? withDayTotals(listed.rows, now)
+      : undefined;
+
+  // Labels for the person picker (Base UI's Select shows these for the chosen value).
+  const employeeItems: Record<string, string> = { [ALL]: "Everyone" };
+  for (const e of employees ?? [])
+    employeeItems[e._id] = e.active ? e.name : `${e.name} (deactivated)`;
+
+  const visible = (rows ?? []).filter((r) => showVoided || !r.voided);
+  const counted = (rows ?? []).filter(
+    (r) => !r.voided && r.clockOut !== undefined,
+  );
+  const voidedCount = (rows ?? []).filter((r) => r.voided).length;
+  const openCount = (rows ?? []).filter(
+    (r) => !r.voided && r.clockOut === undefined,
+  ).length;
+
+  // Totals per person: closed, non-removed shifts only (open ones have no end yet).
+  const totals = new Map<
+    string,
+    { name: string; ms: number; shifts: number }
+  >();
+  for (const r of counted) {
+    const t = totals.get(r.employeeId) ?? { name: r.name, ms: 0, shifts: 0 };
+    t.ms += r.pay.netMs; // paid time: breaks and the legal minimum taken off
+    t.shifts += 1;
+    totals.set(r.employeeId, t);
+  }
+  const totalList = [...totals.entries()]
+    .map(([id, t]) => ({ id, ...t }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const grandTotal = totalList.reduce((sum, t) => sum + t.ms, 0);
+  // Things that make the Excel file wrong for the accountant; asked about before exporting.
+  const issues = exportIssues(visible);
+  const issueCount = issues.noClockOut.length + issues.uncheckedDays.length;
+
+  async function runExport() {
+    if (effective === null) return;
+    setAskExport(false);
+    setExporting(true);
+    try {
+      // Exports exactly what the table shows (same range, person, place and removed setting).
+      await downloadHoursXlsx({
+        from: effective.from,
+        to: effective.to,
+        employeeName:
+          employee === ALL
+            ? null
+            : (employees?.find((e) => e._id === employee)?.name ?? null),
+        placeName:
+          place === ALL_PLACES
+            ? null
+            : (places?.find((p) => p._id === place)?.name ?? null),
+        rows: visible.map((r) => ({
+          ...r,
+          historyLines: historyLines(r),
+          breakMs: r.pay.breakMs,
+          paidMs: r.pay.netMs,
+          breakNote: breakSummary(r, now ?? Date.now()),
+        })),
+      });
+    } catch {
+      toast.error("Couldn't create the Excel file. Please try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
+  const editRow = (r: Row) => setDialog({ kind: "edit", shift: { ...r, breaksKnown: true } });
+  const reviewRow = (r: Row) =>
+    setReviewDay({ employeeId: r.employeeId, date: r.date });
+
+  return (
+    <AdminPage>
+      <PageHeader
+        title="Timesheet"
+        description={
+          rangeText !== null && (
+            <>
+              {relative !== null && (
+                <>
+                  <span className="label-mono text-sm">{relative}</span>
+                  <span aria-hidden> · </span>
+                  <span className="sr-only">, </span>
+                </>
+              )}
+              <span className="text-sm font-medium text-foreground">
+                {rangeText}
+              </span>
+            </>
+          )
+        }
+        actions={
+          <>
+            {/* Main action (maroon, as Schedule's "Plan schedule"): first and full width on
+                phones, rightmost from 640px. Export is the quiet second action. */}
+            <Button
+              variant="brand"
+              className="h-11 w-full px-5 text-base sm:order-last sm:w-auto"
+              disabled={
+                employees === undefined ||
+                places === undefined ||
+                today === null
+              }
+              onClick={() =>
+                employees &&
+                places &&
+                today !== null &&
+                setDialog({
+                  kind: "add",
+                  today,
+                  // Deactivated people too (e.g. a missing shift from their last week).
+                  employees: employees.map((e) => ({
+                    ...e,
+                    name: employeeItems[e._id] ?? e.name,
+                  })),
+                  places,
+                  defaultPlace:
+                    place !== ALL_PLACES
+                      ? (place as Id<"locations">)
+                      : undefined,
+                })
+              }
+            >
+              <Plus aria-hidden className="size-4" /> Add worked shift
+            </Button>
+            <Button
+              variant="outline"
+              className="h-11 w-full px-5 text-base sm:w-auto"
+              disabled={rows === undefined || visible.length === 0 || exporting}
+              onClick={() =>
+                issueCount > 0 ? setAskExport(true) : void runExport()
+              }
+            >
+              <Download aria-hidden className="size-4" />
+              {exporting ? "Preparing…" : "Export to Excel"}
+            </Button>
+          </>
+        }
+      />
+
+      {/* One compact toolbar like the Schedule (2026-11-15): period + dates, then place, person
+          and "Removed", one row from 1280px (filters pushed right), up to two rows below,
+          stacked on phones. No visible PLACE / PERSON labels: screen readers still get them. */}
+      <section
+        aria-label="Period and filters"
+        className="flex flex-col gap-3"
+      >
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
+            <Segmented
+              label="Period"
+              options={[
+                { value: "week", label: "Week" },
+                { value: "month", label: "Month" },
+                { value: "custom", label: "Custom" },
+              ]}
+              value={period}
+              onChange={choosePeriod}
+            />
+            {period === "custom" && custom !== null ? (
+              // Any range up to 3 months: From and To as day fields (‹ › a day, calendar).
+              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Label htmlFor="range-from" className="w-10 shrink-0 sm:w-auto">
+                    From
+                  </Label>
+                  <DateField
+                    id="range-from"
+                    label="From"
+                    value={custom.from}
+                    max={custom.to}
+                    onChange={(from) => setCustom({ ...custom, from })}
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
+                  />
+                </div>
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Label htmlFor="range-to" className="w-10 shrink-0 sm:w-auto">
+                    To
+                  </Label>
+                  <DateField
+                    id="range-to"
+                    label="To"
+                    value={custom.to}
+                    min={custom.from}
+                    onChange={(to) => setCustom({ ...custom, to })}
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
+                  />
+                </div>
+              </div>
+            ) : (
+              rangeText !== null &&
+              shownWeek !== null &&
+              shownMonth !== null && (
+                <DateNav
+                  className="w-full sm:w-auto"
+                  unit={period === "month" ? "month" : "week"}
+                  range={rangeText}
+                  onStep={step}
+                  atToday={
+                    period === "month"
+                      ? shownMonth === thisMonth
+                      : shownWeek === thisWeek
+                  }
+                  onToday={() =>
+                    period === "month" ? setMonthStart(null) : setWeekStart(null)
+                  }
+                  jump={{
+                    value: period === "month" ? shownMonth : shownWeek,
+                    onChange: jumpTo,
+                  }}
+                />
+              )
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+            {places !== undefined && places.length > 1 && (
+              <PlaceFilter
+                label="Place"
+                hideLabel
+                places={places}
+                value={place}
+                onChange={setPlace}
+              />
+            )}
+            <div>
+              <Label htmlFor="employee-filter" className="sr-only">
+                Person
+              </Label>
+              <Select
+                items={employeeItems}
+                value={employee}
+                onValueChange={(value) =>
+                  setEmployee(typeof value === "string" ? value : ALL)
+                }
+              >
+                <SelectTrigger
+                  id="employee-filter"
+                  className="h-11 w-36 text-sm"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Everyone</SelectItem>
+                  {(employees ?? []).map((e) => (
+                    <SelectItem key={e._id} value={e._id}>
+                      {employeeItems[e._id]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <label
+              title="Show removed shifts"
+              className="flex h-11 items-center gap-2 text-sm text-muted-foreground"
+            >
+              <input
+                type="checkbox"
+                className="size-5 accent-foreground"
+                checked={showVoided}
+                onChange={(e) => setShowVoided(e.target.checked)}
+              />
+              <span aria-hidden>Removed</span>
+              <span className="sr-only">Show removed shifts</span>
+              {voidedCount > 0 && <span>({voidedCount})</span>}
+            </label>
+          </div>
+        </div>
+        {!rangeOk && effective !== null && (
+          <p role="alert" className="text-sm font-medium text-destructive">
+            {daysBetween(effective.from, effective.to) < 0
+              ? "The start date must be before the end date."
+              : "Pick a range of 3 months or less."}
+          </p>
+        )}
+      </section>
+
+      {tooMany ? (
+        <p role="alert" className="py-6 text-center text-lg">
+          Too many shifts to show at once. Pick a shorter period, one person or
+          one place.
+        </p>
+      ) : rows === undefined || now === null ? (
+        rangeOk && <LoadingBlocks />
+      ) : (
+        // Very wide screens (≥1536px): table on the left, totals beside it, staying in view.
+        // Otherwise totals sit above the table (names in columns), so the table keeps its
+        // full width.
+        <div
+          className={
+            SHOW_TOTALS
+              ? "grid items-start gap-x-10 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_22rem]"
+              : "grid items-start gap-y-3"
+          }
+        >
+          {/* Strip hidden: the "not counted" hint stays as a quiet line, only when it matters. */}
+          {!SHOW_TOTALS && openCount > 0 && (
+            <p className="label-mono text-xs text-muted-foreground">
+              <span className="font-bold text-foreground">{openCount}</span>{" "}
+              without clock-out · not counted in the hours
+            </p>
+          )}
+          {SHOW_TOTALS && (
+          <section
+            aria-labelledby="totals-heading"
+            className="border-t border-foreground 2xl:sticky 2xl:top-6 2xl:order-2"
+          >
+            {/* Print-like ruled strip (no card): heading and the "not counted" count on one line. */}
+            <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-1">
+              <h2 id="totals-heading" className="label-mono text-sm">
+                Totals
+              </h2>
+              {openCount > 0 && (
+                <span className="label-mono text-xs text-muted-foreground">
+                  <span className="font-bold text-foreground">{openCount}</span>{" "}
+                  without clock-out · not counted
+                </span>
+              )}
+            </div>
+            {totalList.length === 0 ? (
+              <p className="border-t border-border px-1 py-2 text-base text-muted-foreground">
+                No finished shifts in this range.
+              </p>
+            ) : (
+              <>
+                {/* Names flow into columns when the strip is wide (above the table). */}
+                <ul className="gap-x-10 border-t border-border sm:columns-2 lg:columns-3 2xl:columns-1">
+                  {totalList.map((t) => (
+                    <li
+                      key={t.id}
+                      className="flex break-inside-avoid items-baseline justify-between gap-3 border-b border-border px-1 py-2"
+                    >
+                      <span className="text-base font-medium">{t.name}</span>
+                      <span className="text-base tabular-nums">
+                        <span className="font-semibold">
+                          {formatDuration(t.ms)}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {" "}
+                          · {t.shifts} {t.shifts === 1 ? "shift" : "shifts"}
+                        </span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {totalList.length > 1 && (
+                  // Full width: the rule runs under every column and the total lines up
+                  // with the right edge of the last column (audit #6).
+                  <p className="flex items-baseline justify-between gap-3 border-t border-foreground px-1 py-2">
+                    <span className="text-base font-bold">Everyone</span>
+                    <span className="text-base font-bold tabular-nums">
+                      {formatDuration(grandTotal)}
+                    </span>
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+          )}
+
+          <div className="min-w-0 2xl:order-1">
+            {visible.length === 0 ? (
+              <p className="py-6 text-center text-lg text-muted-foreground">
+                No worked shifts in this range.
+              </p>
+            ) : (
+              <>
+                {/* Phones: one list per day (like the Schedule). Wider screens: the table. */}
+                <div className="sm:hidden">
+                  <HoursCards
+                    rows={visible}
+                    now={now}
+                    today={today}
+                    onEdit={editRow}
+                    onVoid={(r) => setToVoid(r)}
+                    onReviewDay={reviewRow}
+                  />
+                </div>
+                <div className="hidden overflow-x-auto border-t border-foreground sm:block">
+                  {/* Fixed column widths: every row lines up and Notes takes what's left, so
+                      there's no gap before the actions. Below ~1100px it scrolls sideways. */}
+                  <Table className="min-w-[56rem] table-fixed">
+                    <colgroup>
+                      <col className="w-[10.5rem]" />
+                      <col className="w-[12rem]" />
+                      <col className="w-[7rem]" />
+                      <col className="w-[6.5rem]" />
+                      <col />
+                      <col className="w-[13.5rem]" />
+                      <col className="w-12" />
+                    </colgroup>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Place</TableHead>
+                        <TableHead className="text-right">Duration</TableHead>
+                        <TableHead className="pl-4">Notes</TableHead>
+                        <TableHead>
+                          <span className="sr-only">Actions</span>
+                        </TableHead>
+                        <TableHead>
+                          <span className="sr-only">Details</span>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {visible.map((r, i) => (
+                        <ShiftRow
+                          key={r._id}
+                          row={r}
+                          now={now}
+                          isToday={r.date === today}
+                          firstOfDay={i === 0 || visible[i - 1].date !== r.date}
+                          withYear={
+                            visible[0].date.slice(0, 4) !==
+                            visible[visible.length - 1].date.slice(0, 4)
+                          }
+                          onEdit={() => editRow(r)}
+                          onVoid={() => setToVoid(r)}
+                          onReviewDay={reviewRow}
+                        />
+                      ))}
+                    </TableBody>
+                    {employee !== ALL && totalList.length === 1 && (
+                      <TableFooter>
+                        <TableRow>
+                          <TableCell colSpan={3} className="font-bold">
+                            Total
+                          </TableCell>
+                          <TableCell className="text-right font-bold tabular-nums">
+                            {formatDuration(grandTotal)}
+                          </TableCell>
+                          <TableCell colSpan={3} />
+                        </TableRow>
+                      </TableFooter>
+                    )}
+                  </Table>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+      <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
+      <VoidDialog shift={toVoid} onClose={() => setToVoid(null)} />
+      <LongDayCheck target={reviewDay} onClose={() => setReviewDay(null)} />
+      <ExportCheckDialog
+        open={askExport}
+        issues={issues}
+        now={now ?? 0}
+        onFix={() => setAskExport(false)}
+        onAddClockOut={(r) => {
+          setAskExport(false);
+          editRow(r);
+        }}
+        onReviewDay={(r) => {
+          setAskExport(false);
+          reviewRow(r);
+        }}
+        onExportAnyway={() => void runExport()}
+      />
+    </AdminPage>
+  );
+}
+
+/** Every cell's first line is one control tall, so text, tags and buttons sit on one line. */
+const LINE = "flex min-h-11 items-center";
+
+function ShiftRow({
+  row: r,
+  now,
+  isToday,
+  firstOfDay,
+  withYear,
+  onEdit,
+  onVoid,
+  onReviewDay,
+}: {
+  row: Row;
+  now: number;
+  isToday: boolean;
+  firstOfDay: boolean; // first shift of a new day: a firmer line above
+  withYear: boolean; // the list crosses a year: dates get their year
+  onEdit: () => void;
+  onVoid: () => void;
+  onReviewDay: (row: Row) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const f = shiftFacts(r, now);
+  const detailsId = `shift-details-${r._id}`;
+  const toggle = () => setOpen((o) => !o);
+  return (
+    <>
+      <TableRow
+        onClick={rowToggleClick(toggle)}
+        className={`cursor-pointer [&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
+          open ? "border-b-0" : ""
+        } ${r.voided ? "text-muted-foreground line-through" : ""}`}
+      >
+        <TableCell className="font-medium">
+          <div className={LINE}>
+            <span className="truncate" title={r.name}>
+              {r.name}
+            </span>
+          </div>
+        </TableCell>
+        <TableCell className="label-mono text-sm">
+          {/* On every row now that Name comes first; "· Today" stays on the same line. */}
+          <div className={`${LINE} gap-x-1 whitespace-nowrap`}>
+            <span>{shortDate(r, withYear)}</span>
+            {isToday && <span className="text-brand">· Today</span>}
+          </div>
+        </TableCell>
+        <TableCell>
+          {/* The place's colour tag, as on Staff and the Schedule (word always shown). */}
+          <div className={LINE}>
+            {r.locationName ? (
+              <PlaceTags names={[r.locationName]} />
+            ) : (
+              <span className="text-muted-foreground">–</span>
+            )}
+          </div>
+        </TableCell>
+        <TableCell className="text-right font-semibold tabular-nums">
+          <div className={`${LINE} justify-end`}>
+            {/* Paid time: breaks and the legal minimum taken off (details say how). */}
+            {r.clockOut === undefined ? "–" : formatDuration(r.pay.netMs)}
+          </div>
+        </TableCell>
+        <TableCell className="pl-4">
+          {/* Tags only; In / Out, the reason, old times and changes are in the details. */}
+          <div className={`${LINE} flex-wrap gap-1.5`}>
+            <ShiftTags row={r} now={now} />
+          </div>
+        </TableCell>
+        <TableCell className="no-underline">
+          {!r.voided && (
+            // Quiet text buttons, so a long table isn't a wall of buttons. Review only when
+            // that day is over 10 hours and nobody has checked it yet (rule 11).
+            <div className={`${LINE} justify-end`}>
+              {f.needsCheck && (
+                <RowAction
+                  className="text-brand"
+                  onClick={() => onReviewDay(r)}
+                  aria-label={`Review ${r.name}'s day on ${formatDateKey(r.date)}`}
+                >
+                  Review
+                </RowAction>
+              )}
+              <RowAction
+                onClick={onEdit}
+                aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
+              >
+                Edit
+              </RowAction>
+              <RowAction
+                tone="danger"
+                onClick={onVoid}
+                aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
+              >
+                Remove
+              </RowAction>
+            </div>
+          )}
+        </TableCell>
+        <TableCell className="px-0">
+          <div className={`${LINE} justify-end`}>
+            <DetailsToggle open={open} controls={detailsId} onToggle={toggle} name={r.name} />
+          </div>
+        </TableCell>
+      </TableRow>
+      {open && (
+        <TableRow className="bg-muted/50 hover:bg-muted/50">
+          <TableCell aria-hidden />
+          <TableCell colSpan={6} className="whitespace-normal pt-0 pb-3">
+            <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />
+          </TableCell>
+        </TableRow>
+      )}
+    </>
+  );
+}
+
+/** At most this many problems are listed by name; the rest are counted. */
+const MAX_LISTED = 6;
+
+/**
+ * Asked before exporting when the file would be wrong for the accountant: shifts without a
+ * clock-out time (no hours in the file) or days over 10 hours nobody has checked. Each item
+ * can be fixed straight from here; "Export anyway" downloads as it is.
+ */
+function ExportCheckDialog({
+  open,
+  issues,
+  now,
+  onFix,
+  onAddClockOut,
+  onReviewDay,
+  onExportAnyway,
+}: {
+  open: boolean;
+  issues: ReturnType<typeof exportIssues<Row>>;
+  now: number;
+  onFix: () => void;
+  onAddClockOut: (row: Row) => void;
+  onReviewDay: (row: Row) => void;
+  onExportAnyway: () => void;
+}) {
+  const { noClockOut, uncheckedDays } = issues;
+  const item = "flex items-center justify-between gap-3 py-1";
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onFix()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Check before you export</DialogTitle>
+          <DialogDescription>
+            The file would be missing hours or have days nobody has checked.
+            Fix them first, or export anyway.
+          </DialogDescription>
+        </DialogHeader>
+
+        {noClockOut.length > 0 && (
+          <section aria-labelledby="export-open" className="grid gap-1">
+            <h3 id="export-open" className="font-bold">
+              {noClockOut.length}{" "}
+              {noClockOut.length === 1
+                ? "shift has no clock-out time, so its hours are"
+                : "shifts have no clock-out time, so their hours are"}{" "}
+              missing from the file (still clocked in, or forgot to clock
+              out).
+            </h3>
+            <ul className="divide-y divide-border border-y border-border">
+              {noClockOut.slice(0, MAX_LISTED).map((r) => (
+                <li key={r._id} className={item}>
+                  <span>
+                    {r.name} ·{" "}
+                    <span className="tabular-nums">
+                      {formatDateKey(r.date)} from {formatTime(r.clockIn)}
+                    </span>
+                  </span>
+                  {/* Still at work: nothing to fix yet. Forgot (over 12h): add the time. */}
+                  {now - r.clockIn > STALE_OPEN_MS ? (
+                    <Button
+                      variant="outline"
+                      className="h-11 px-3 text-sm"
+                      onClick={() => onAddClockOut(r)}
+                      aria-label={`Add the clock-out time for ${r.name} on ${formatDateKey(r.date)}`}
+                    >
+                      Add clock-out time
+                    </Button>
+                  ) : (
+                    <StateTag tone="live">Still clocked in</StateTag>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {noClockOut.length > MAX_LISTED && (
+              <p className="text-sm text-muted-foreground">
+                and {noClockOut.length - MAX_LISTED} more in the table.
+              </p>
+            )}
+          </section>
+        )}
+
+        {uncheckedDays.length > 0 && (
+          <section aria-labelledby="export-days" className="grid gap-1">
+            <h3 id="export-days" className="font-bold">
+              {uncheckedDays.length}{" "}
+              {uncheckedDays.length === 1 ? "day" : "days"} over 10 hours{" "}
+              {uncheckedDays.length === 1 ? "hasn't" : "haven't"} been checked
+              yet.
+            </h3>
+            <ul className="divide-y divide-border border-y border-border">
+              {uncheckedDays.slice(0, MAX_LISTED).map((d) => (
+                <li key={`${d.row.employeeId}-${d.row.date}`} className={item}>
+                  <span>
+                    {d.row.name} ·{" "}
+                    <span className="tabular-nums">
+                      {formatDateKey(d.row.date)} · {formatDuration(d.totalMs)}
+                    </span>
+                  </span>
+                  <Button
+                    variant="outline"
+                    className="h-11 px-3 text-sm"
+                    onClick={() => onReviewDay(d.row)}
+                    aria-label={`Review ${d.row.name}'s day on ${formatDateKey(d.row.date)}`}
+                  >
+                    Review day
+                  </Button>
+                </li>
+              ))}
+            </ul>
+            {uncheckedDays.length > MAX_LISTED && (
+              <p className="text-sm text-muted-foreground">
+                and {uncheckedDays.length - MAX_LISTED} more in the table.
+              </p>
+            )}
+          </section>
+        )}
+
+        <DialogFooter>
+          <Button
+            variant="outline"
+            className="h-11 px-5 text-base"
+            onClick={onExportAnyway}
+          >
+            Export anyway
+          </Button>
+          <Button className="h-11 px-5 text-base" onClick={onFix}>
+            Fix first
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

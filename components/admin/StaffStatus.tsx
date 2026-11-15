@@ -20,7 +20,7 @@ export const STATUS_ORDER: StaffStatus[] = [
   "training",
 ];
 
-// Colour coding (Nilesh, 2026-11-07): soft tints with dark text (readable, AA contrast), and
+// Colour coding (Nilesh, 2026-11-07; Training amber since 2026-11-15): soft tints with dark text (readable, AA contrast), and
 // the word is always written on the tag, so colour is never the only signal. Places and
 // statuses use different colours, so a place tag can't be mistaken for a status.
 const STATUS_COLORS: Record<StaffStatus, string> = {
@@ -28,7 +28,7 @@ const STATUS_COLORS: Record<StaffStatus, string> = {
   vacation: "border-[#8FA6CF] bg-[#DAE3F3] text-[#1F3B66]",
   sick: "border-[#D9A09A] bg-[#F6DAD7] text-[#720B03]",
   off: "border-[#B9B5AC] bg-[#E7E5E0] text-[#3A3A3A]",
-  training: "border-[#DDA47A] bg-[#F8DFCC] text-[#7A3A0B]",
+  training: "border-[#C9A227] bg-[#F6EBB8] text-[#574200]",
 };
 
 /**
@@ -50,12 +50,11 @@ export function StatusTag({ status }: { status: StaffStatus }) {
 }
 
 /**
- * The word to show on a planned shift when its person can't simply work it: deactivated, or
- * a status other than Working (sick, on vacation…). null = nothing to flag.
+ * The word to show on a planned shift when its person can't simply work it: a status other
+ * than Working (sick, on vacation…). null = nothing to flag.
  * Status has no dates yet, so callers only flag shifts from today on.
  */
-export function shiftFlag(status: StaffStatus, active = true): string | null {
-  if (!active) return "Deactivated";
+export function shiftFlag(status: StaffStatus): string | null {
   return status === "working" ? null : STATUS_LABELS[status];
 }
 
@@ -67,19 +66,38 @@ export function shiftFlag(status: StaffStatus, active = true): string | null {
  */
 export type PlanFlag = { label: string; reason?: string };
 
-/** "Not coming · Sick", for titles and screen readers. */
-export function planFlagText(flag: PlanFlag): string {
-  return flag.reason ? `${flag.label} · ${flag.reason}` : flag.label;
+/** "Sick · Replan": the word on an orange planned-shift box (label first, never cut). */
+export function replanLabel(flag: PlanFlag): string {
+  return `${flag.label} · Replan`;
 }
 
-// Places by name; any other place gets the next colour from the spare list.
+/** "Not coming · Replan · Sick", for titles and screen readers. */
+export function planFlagText(flag: PlanFlag): string {
+  return flag.reason
+    ? `${replanLabel(flag)} · ${flag.reason}`
+    : replanLabel(flag);
+}
+
+// Planned-shift boxes on the Schedule (Nilesh, 2026-11-15; a colour exception like the tags):
+// green = planned, nothing to do; orange = needs re-planning (status not Working, or marked
+// "Not coming"), always with the word. Shift colours are clear and saturated (cool mint-emerald,
+// bright signal orange), places are muted earth tones (clay, sage), so the two never look alike.
+export const PLAN_OK = "border-[#3FA57B] bg-[#D2F1E4] text-[#0A4A35]";
+export const PLAN_REPLAN = "border-[#C2410C] bg-[#FFA552] text-[#3A1204]";
+// Planned at another place (week grid, one person's day list): the same green family, but
+// dashed and without the fill, so it reads "planned elsewhere" and stays lighter than a box here.
+export const PLAN_ELSEWHERE = "border-dashed border-[#2E9268] text-[#0A4A35]";
+
+// Places by name (Nilesh, 2026-11-15): natural, muted tones. Gasthaus = terracotta/clay,
+// Hotel = sage/olive (yellow-grey, unlike the Schedule's cool mint "planned" green), Office = plum.
+// Text on tint ≥ 7:1. Any other place gets the next colour from the spare list.
 const PLACE_COLORS: Record<string, string> = {
-  gasthaus: "border-[#C9A35A] bg-[#F3E4C8] text-[#6B4A0F]",
-  hotel: "border-[#6FAFA8] bg-[#D6ECEA] text-[#0F4F4A]",
+  gasthaus: "border-[#B5693F] bg-[#EFD5C2] text-[#6B2F12]",
+  hotel: "border-[#8A9868] bg-[#E0E6D2] text-[#3A4521]",
   office: "border-[#B58AB1] bg-[#ECDDEB] text-[#5A2A57]",
 };
 const SPARE_PLACE_COLORS = [
-  "border-[#A7A37A] bg-[#ECEBD9] text-[#45431F]",
+  "border-[#6E98A3] bg-[#D6E6EA] text-[#1E4650]",
   "border-[#8E9BB0] bg-[#E2E6EE] text-[#2D3A4F]",
 ];
 

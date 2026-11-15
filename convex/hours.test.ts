@@ -160,7 +160,7 @@ describe("rule 6: remove never deletes", () => {
     expect(await s.as(s.worker).query(api.shifts.mine, {})).toEqual([]);
     const { rows: listed } = await admin().query(api.shifts.list, { from: D, to: D });
     expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ voided: true, dayFinishedMs: 0 });
+    expect(listed[0]).toMatchObject({ voided: true, dayShifts: [] });
   });
 
   it("a removed shift can't be edited or removed again", async () => {
@@ -211,8 +211,10 @@ describe("rule 10: checks on edits and manual shifts", () => {
   });
 
   it("clock-out after clock-in, at most 16h", async () => {
-    await expect(add("12:00", "12:00")).rejects.toThrow(/after clock-in/);
-    await expect(add("12:00", "11:00")).rejects.toThrow(/after clock-in/);
+    // On one date, a clock-out not after the clock-in means the next day (night shift),
+    // so these become 24h / 23h shifts.
+    await expect(add("12:00", "12:00")).rejects.toThrow(/at most 16 hours/);
+    await expect(add("12:00", "11:00")).rejects.toThrow(/at most 16 hours/);
     await expect(add("06:00", "22:01")).rejects.toThrow(/at most 16 hours/);
     await add("06:00", "22:00"); // exactly 16h is allowed
   });
@@ -332,6 +334,104 @@ describe("clock changes in typed times (rule 2)", () => {
   });
 });
 
+describe("night shifts typed on one date (2026-11-15)", () => {
+  const add = (clockIn: string, clockOut: string, date = D, outDate = date, first?: boolean) =>
+    admin().mutation(api.shifts.addManual, {
+      employeeId: s.worker,
+      locationId: s.gasthaus,
+      clockIn: wall(clockIn, date),
+      clockOut: wall(clockOut, outDate, first),
+      reason: "Phone dead",
+    });
+
+  it("22:00–06:00 on one date ends the next day (8h, belongs to the start date)", async () => {
+    const id = await add("22:00", "06:00");
+    const row = await get(id);
+    expect(row?.clockIn).toBe(berlin(D, "22:00"));
+    expect(row?.clockOut).toBe(berlin("2026-11-11", "06:00"));
+    expect(row?.history?.[0].clockOut).toBe(berlin("2026-11-11", "06:00"));
+    // The old way (clock-out date typed as the next day) still works.
+    const id2 = await add("22:00", "06:00", "2026-11-08", "2026-11-09");
+    expect((await get(id2))!.clockOut! - (await get(id2))!.clockIn).toBe(8 * HOUR);
+  });
+
+  it("16h limit across midnight", async () => {
+    await add("14:00", "06:00"); // exactly 16h
+    await expect(add("14:00", "06:01", "2026-11-08")).rejects.toThrow(/at most 16 hours/);
+  });
+
+  it("future, overlap and reason checks still apply to the next-day clock-out", async () => {
+    // D+1 = today (2026-11-11, now 12:00): ending 13:00 tomorrow-of-start is in the future.
+    await expect(add("23:00", "13:00", D)).rejects.toThrow(/future/);
+    await tapped("05:00", "09:00", "2026-11-11");
+    await expect(add("22:00", "06:00")).rejects.toThrow(/overlaps/);
+    await expect(
+      admin().mutation(api.shifts.addManual, {
+        employeeId: s.worker,
+        clockIn: wall("22:00", "2026-11-08"),
+        clockOut: wall("06:00", "2026-11-08"),
+        reason: "x",
+      }),
+    ).rejects.toThrow(/at least 3/);
+  });
+
+  it("editing a night shift: same times round-trip unchanged, a new end keeps the audit", async () => {
+    const clockIn = berlin("2026-11-08", "22:00") + 17_000;
+    const clockOut = berlin("2026-11-09", "06:00") + 42_000;
+    const id = await insertShift(t, s.worker, s.gasthaus, clockIn, clockOut);
+    // The dialog sends the start date for both times.
+    await admin().mutation(api.shifts.edit, {
+      shiftId: id,
+      clockIn: wall("22:00", "2026-11-08"),
+      clockOut: wall("06:00", "2026-11-08"),
+      reason: "Checked",
+      seen: { clockIn, clockOut },
+    });
+    let row = await get(id);
+    expect(row?.clockIn).toBe(clockIn);
+    expect(row?.clockOut).toBe(clockOut); // seconds kept
+    await admin().mutation(api.shifts.edit, {
+      shiftId: id,
+      clockIn: wall("22:00", "2026-11-08"),
+      clockOut: wall("05:30", "2026-11-08"),
+      reason: "Left earlier",
+      seen: { clockIn, clockOut },
+    });
+    row = await get(id);
+    expect(row?.clockOut).toBe(berlin("2026-11-09", "05:30"));
+    expect(row?.originalClockOut).toBe(clockOut);
+    expect(row?.editReason).toBe("Left earlier");
+  });
+
+  it("October night typed on one date: 02:30 still asks which one", async () => {
+    setNow(berlin("2026-10-26", "12:00"));
+    await expect(add("22:00", "02:30", "2026-10-24")).rejects.toThrow(/happens twice/);
+    const id = await add("22:00", "02:30", "2026-10-24", "2026-10-24", false);
+    const row = await get(id);
+    expect(row!.clockOut! - row!.clockIn).toBe(5.5 * HOUR);
+  });
+
+  it("October night: 02:30 summer time → 02:15 winter time stays on the same date (45m)", async () => {
+    setNow(berlin("2026-10-26", "12:00"));
+    const id = await admin().mutation(api.shifts.addManual, {
+      employeeId: s.worker,
+      clockIn: wall("02:30", "2026-10-25", true),
+      clockOut: wall("02:15", "2026-10-25", false),
+      reason: "Night audit",
+    });
+    const row = await get(id);
+    expect(row!.clockOut! - row!.clockIn).toBe(45 * MINUTE);
+  });
+
+  it("March night typed on one date: 22:00–06:00 is 7h; 02:30 the next day doesn't exist", async () => {
+    setNow(berlin("2026-03-30", "12:00"));
+    const id = await add("22:00", "06:00", "2026-03-28");
+    const row = await get(id);
+    expect(row!.clockOut! - row!.clockIn).toBe(7 * HOUR);
+    await expect(add("23:00", "02:30", "2026-03-28")).rejects.toThrow(/doesn't exist/);
+  });
+});
+
 describe("hours list (rule 3)", () => {
   it("a night shift belongs to the day it started", async () => {
     await insertShift(t, s.worker, s.gasthaus, berlin(D, "22:00"), berlin("2026-11-11", "06:00"));
@@ -352,7 +452,12 @@ describe("hours list (rule 3)", () => {
       locationId: s.gasthaus,
     });
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ locationName: "Gasthaus", dayFinishedMs: 11 * HOUR });
+    expect(rows[0]).toMatchObject({ locationName: "Gasthaus" });
+    // The day (both places) comes along, so the page can count 11h across both.
+    expect(rows[0].dayShifts.map((d) => d.clockIn)).toEqual([
+      berlin(D, "06:00"),
+      berlin(D, "17:00"),
+    ]);
   });
 
   it("doesn't depend on the current time (a query isn't re-run as time passes)", async () => {
@@ -363,7 +468,10 @@ describe("hours list (rule 3)", () => {
     advance(3 * HOUR);
     const b = await admin().query(api.shifts.list, { from: D, to: D });
     expect(b).toEqual(a);
-    expect(a.rows[1]).toMatchObject({ dayFinishedMs: 6 * HOUR, dayOpenSince: berlin(D, "13:00") });
+    expect(a.rows[1].dayShifts).toEqual([
+      expect.objectContaining({ clockIn: berlin(D, "06:00"), clockOut: berlin(D, "12:00") }),
+      expect.objectContaining({ clockIn: berlin(D, "13:00") }),
+    ]);
   });
 
   it("refuses bad ranges", async () => {

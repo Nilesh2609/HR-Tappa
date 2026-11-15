@@ -2,6 +2,7 @@
 
 import { useMutation } from "convex/react";
 import { useState, type FormEvent } from "react";
+import { Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -23,14 +24,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DateField } from "@/components/fields/DateField";
+import { TimeField } from "@/components/fields/TimeField";
 import { errorMessage } from "@/lib/errors";
+import { endTimeHint } from "@/lib/timeInput";
+import { dayBreakdown } from "@/lib/breaks";
 import {
   addDays,
   berlinDateKey,
+  berlinEndToUtc,
   berlinWallToUtc,
   formatDateKey,
   formatDuration,
   formatTime,
+  berlinToUtcOptions,
 } from "@/lib/time";
 
 export type EditableShift = {
@@ -38,7 +45,23 @@ export type EditableShift = {
   name: string;
   clockIn: number;
   clockOut?: number;
+  // Set when the caller knows the shift's breaks (the Timesheet): the dialog then shows and
+  // saves them. Without it (dashboard "Add clock-out time") breaks are left as they are.
+  breaksKnown?: boolean;
+  breaks?: { start: number; end?: number }[];
+  declaredBreakMin?: number;
 };
+
+type BreakInput = { start: string; end: string };
+
+/** A typed break time inside the shift: its start date or the next day (night shifts). */
+function breakMs(time: string, date: string, from: number | null, to: number | null) {
+  if (from === null) return null;
+  for (const d of [date, addDays(date, 1)])
+    for (const ms of berlinToUtcOptions(d, time))
+      if (ms >= from - 60_000 && (to === null || ms <= to)) return ms;
+  return null;
+}
 
 export type ShiftDialogMode =
   | {
@@ -121,9 +144,6 @@ function ShiftForm({
         ? formatTime(planned.start)
         : "",
   );
-  const [outDate, setOutDate] = useState(
-    shift?.clockOut !== undefined ? berlinDateKey(shift.clockOut) : startKey,
-  );
   const [outTime, setOutTime] = useState(
     shift?.clockOut !== undefined ? formatTime(shift.clockOut) : "",
   );
@@ -131,6 +151,17 @@ function ShiftForm({
     planned !== undefined && planned.now < planned.end,
   );
   const [reason, setReason] = useState("");
+  const editsBreaks = mode.kind === "add" || shift?.breaksKnown === true;
+  const [breaks, setBreaks] = useState<BreakInput[]>(
+    (shift?.breaks ?? []).map((b) => ({
+      start: formatTime(b.start),
+      end: b.end === undefined ? "" : formatTime(b.end),
+    })),
+  );
+  // Minutes the worker said on the receipt ("Break taken?"); "" = not set.
+  const [declared, setDeclared] = useState<string>(
+    shift?.declaredBreakMin !== undefined ? String(shift.declaredBreakMin) : "",
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   // The night the clocks go back, 02:00–02:59 happens twice: which one (true = first).
@@ -151,23 +182,59 @@ function ShiftForm({
   const inRepeated =
     inTime !== "" &&
     berlinWallToUtc(inDate, inTime, { keep: shift?.clockIn }) === "repeated";
-  const outRepeated =
-    !stillWorking &&
-    outTime !== "" &&
-    berlinWallToUtc(outDate, outTime, { keep: shift?.clockOut }) ===
-      "repeated";
   const inMs = inTime ? toMs(inDate, inTime, shift?.clockIn, inFirst) : null;
-  const outMs =
+  // One date for the shift (rule 3: it belongs to the day it started). A clock-out that
+  // isn't after the clock-in means the next day (night shift), as on the Schedule; the
+  // server decides the same way (`berlinEndToUtc`).
+  const end =
     !stillWorking && outTime
-      ? toMs(outDate, outTime, shift?.clockOut, outFirst)
+      ? inMs !== null
+        ? berlinEndToUtc(inMs, inDate, outTime, {
+            keep: shift?.clockOut,
+            first: outFirst,
+          })
+        : {
+            ms: null,
+            date: outTime <= inTime ? addDays(inDate, 1) : inDate,
+          }
+      : null;
+  const outDate = end?.date ?? inDate;
+  const outNextDay = outDate !== inDate;
+  const outRepeated =
+    end !== null &&
+    berlinWallToUtc(outDate, outTime, { keep: shift?.clockOut }) === "repeated";
+  const outMs = typeof end?.ms === "number" ? end.ms : null;
+  // Paid time preview for this shift on its own (the server counts the whole day).
+  const typedBreaks = breaks
+    .map((b) => ({
+      start: breakMs(b.start, inDate, inMs, outMs),
+      end: b.end ? breakMs(b.end, inDate, inMs, outMs) : undefined,
+    }))
+    .filter((b): b is { start: number; end: number | undefined } => b.start !== null)
+    .map((b) => ({ start: b.start, end: b.end ?? undefined }));
+  const paid =
+    inMs !== null && outMs !== null && outMs > inMs
+      ? dayBreakdown(
+          [
+            {
+              clockIn: inMs,
+              clockOut: outMs,
+              breaks: typedBreaks,
+              declaredBreakMin: declared === "" ? undefined : Number(declared),
+            },
+          ],
+          outMs,
+        )
       : null;
   const preview =
     inMs !== null && outMs !== null
       ? outMs > inMs
-        ? `Duration: ${formatDuration(outMs - inMs)}`
-        : outDate === inDate
-          ? "Clock-out is before clock-in. Ending the next day? Change the clock-out date."
-          : "Clock-out must be after clock-in"
+        ? `Duration: ${formatDuration(outMs - inMs)}${outNextDay ? ` · ends the next day (${formatDateKey(outDate)})` : ""}${
+            paid && paid.breakMs > 0
+              ? ` · paid ${formatDuration(paid.netMs)} (${formatDuration(paid.breakMs)} break${paid.legalMs > 0 ? ", incl. legal minimum" : ""})`
+              : ""
+          }`
+        : "Clock-out must be after clock-in"
       : null;
 
   const employeeItems = Object.fromEntries(
@@ -197,7 +264,16 @@ function ShiftForm({
       return setError("Enter the clock-out time, or tick “Still clocked in”");
     if ((inRepeated && inFirst === undefined) || (outRepeated && outFirst === undefined))
       return setError("Pick which of the two times you mean (the clocks go back that night)");
+    if (editsBreaks && breaks.some((b) => !b.start || (!b.end && !stillWorking)))
+      return setError("Fill in both times of every break, or remove the empty one");
+    if (declared !== "" && !/^\d{1,3}$/.test(declared))
+      return setError("Declared break: whole minutes, e.g. 30");
     setSaving(true);
+    const breakArgs = editsBreaks
+      ? {
+          breaks: breaks.map((b) => (b.end ? { start: b.start, end: b.end } : { start: b.start })),
+        }
+      : {};
     const clockIn = {
       date: inDate,
       time: inTime,
@@ -218,7 +294,22 @@ function ShiftForm({
           clockOut,
           reason,
           // The times this dialog was opened with: refused if the shift changed meanwhile.
-          seen: { clockIn: mode.shift.clockIn, clockOut: mode.shift.clockOut },
+          seen: {
+            clockIn: mode.shift.clockIn,
+            clockOut: mode.shift.clockOut,
+            ...(editsBreaks
+              ? {
+                  breaks: (mode.shift.breaks ?? []).map((b) => ({
+                    start: b.start,
+                    end: b.end,
+                  })),
+                }
+              : {}),
+          },
+          ...breakArgs,
+          ...(editsBreaks
+            ? { declaredBreakMin: declared === "" ? null : Number(declared) }
+            : {}),
         });
         toast.success(`Saved ${mode.shift.name}'s shift`);
       } else {
@@ -228,6 +319,8 @@ function ShiftForm({
           clockIn,
           clockOut,
           reason,
+          ...breakArgs,
+          ...(declared !== "" ? { declaredBreakMin: Number(declared) } : {}),
         });
         toast.success(`Added a shift for ${employeeItems[employeeId]}`);
       }
@@ -310,89 +403,63 @@ function ShiftForm({
         </div>
       )}
 
-      <fieldset className="grid grid-cols-2 gap-3">
-        <legend className="label-mono mb-2 text-xs">Clock-in</legend>
-        <div className="grid gap-1">
-          <Label htmlFor="in-date" className="text-muted-foreground">
-            Date
-          </Label>
-          <Input
-            id="in-date"
-            type="date"
-            className={field}
-            value={inDate}
-            required
-            onChange={(e) => {
-              const next = e.target.value;
-              // A cleared date field sends "": nothing to move the clock-out by.
-              if (!next) return setInDate(next);
-              // Keep the clock-out on the same day (or the next day for night shifts).
-              if (outDate === inDate || outDate === addDays(inDate, 1)) {
-                setOutDate(outDate === inDate ? next : addDays(next, 1));
-              }
-              setInDate(next);
-            }}
-          />
-        </div>
-        <div className="grid gap-1">
-          <Label htmlFor="in-time" className="text-muted-foreground">
-            Time
-          </Label>
-          <Input
+      <div className="grid min-w-0 gap-2">
+        <Label htmlFor="in-date">Date (the day it started)</Label>
+        <DateField
+          id="in-date"
+          label="Shift date"
+          value={inDate}
+          onChange={setInDate}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="grid min-w-0 content-start gap-1">
+          <Label htmlFor="in-time">Clock-in</Label>
+          <TimeField
             id="in-time"
-            type="time"
-            className={field}
             value={inTime}
             required
-            onChange={(e) => setInTime(e.target.value)}
+            onChange={setInTime}
+          />
+        </div>
+        <div className="grid min-w-0 content-start gap-1">
+          <Label htmlFor="out-time" className="flex items-center gap-2">
+            Clock-out
+            {outNextDay && (
+              <span className="font-sans text-xs leading-none font-semibold normal-case tracking-normal text-foreground">
+                +1 day
+              </span>
+            )}
+          </Label>
+          <TimeField
+            id="out-time"
+            value={outTime}
+            near={inTime}
+            disabled={stillWorking}
+            hint={(t) => (inTime ? endTimeHint(inTime, t) : null)}
+            onChange={setOutTime}
           />
         </div>
         {inRepeated && (
           <RepeatedTimePick
             name="in-which"
+            label="Clock-in"
             time={inTime}
             value={inFirst}
             onChange={setInFirst}
           />
         )}
-      </fieldset>
-
-      <fieldset className="grid grid-cols-2 gap-3" disabled={stillWorking}>
-        <legend className="label-mono mb-2 text-xs">Clock-out</legend>
-        <div className="grid gap-1">
-          <Label htmlFor="out-date" className="text-muted-foreground">
-            Date
-          </Label>
-          <Input
-            id="out-date"
-            type="date"
-            className={field}
-            value={outDate}
-            min={inDate}
-            onChange={(e) => setOutDate(e.target.value)}
-          />
-        </div>
-        <div className="grid gap-1">
-          <Label htmlFor="out-time" className="text-muted-foreground">
-            Time
-          </Label>
-          <Input
-            id="out-time"
-            type="time"
-            className={field}
-            value={outTime}
-            onChange={(e) => setOutTime(e.target.value)}
-          />
-        </div>
         {outRepeated && (
           <RepeatedTimePick
             name="out-which"
+            label="Clock-out"
             time={outTime}
             value={outFirst}
             onChange={setOutFirst}
           />
         )}
-      </fieldset>
+      </div>
 
       <label className="flex min-h-11 items-center gap-2 text-base">
         <input
@@ -403,6 +470,88 @@ function ShiftForm({
         />
         Still clocked in (no clock-out time yet)
       </label>
+
+      {editsBreaks && (
+        <fieldset className="grid gap-2 border-t border-border pt-3">
+          <legend className="label-mono float-left mb-1 text-sm">
+            Breaks (not paid)
+          </legend>
+          {breaks.length === 0 && (
+            <p className="clear-left text-sm text-muted-foreground">
+              No breaks recorded. Over 6 hours, the legal minimum (30 min, 45
+              min over 9 hours) is taken off anyway.
+            </p>
+          )}
+          {breaks.map((b, i) => (
+            <div
+              key={i}
+              className="clear-left grid grid-cols-[1fr_1fr_auto] items-end gap-3"
+            >
+              <div className="grid min-w-0 gap-1">
+                <Label htmlFor={`break-${i}-start`}>Break {i + 1} start</Label>
+                <TimeField
+                  id={`break-${i}-start`}
+                  value={b.start}
+                  near={inTime}
+                  onChange={(v) =>
+                    setBreaks((list) =>
+                      list.map((x, j) => (j === i ? { ...x, start: v } : x)),
+                    )
+                  }
+                />
+              </div>
+              <div className="grid min-w-0 gap-1">
+                <Label htmlFor={`break-${i}-end`}>End</Label>
+                <TimeField
+                  id={`break-${i}-end`}
+                  value={b.end}
+                  near={b.start}
+                  onChange={(v) =>
+                    setBreaks((list) =>
+                      list.map((x, j) => (j === i ? { ...x, end: v } : x)),
+                    )
+                  }
+                />
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-11 p-0"
+                aria-label={`Remove break ${i + 1}`}
+                title="Remove this break"
+                onClick={() => setBreaks((list) => list.filter((_, j) => j !== i))}
+              >
+                <X aria-hidden className="size-5" />
+              </Button>
+            </div>
+          ))}
+          <div className="clear-left flex flex-wrap items-end gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 px-3 text-sm"
+              onClick={() => setBreaks((list) => [...list, { start: "", end: "" }])}
+            >
+              <Plus aria-hidden className="size-4" /> Add break
+            </Button>
+            <div className="grid gap-1">
+              <Label htmlFor="declared-break">Declared (min)</Label>
+              <Input
+                id="declared-break"
+                inputMode="numeric"
+                className="h-11 w-28 text-base"
+                value={declared}
+                placeholder="–"
+                onChange={(e) => setDeclared(e.target.value.trim())}
+                aria-describedby="declared-help"
+              />
+            </div>
+            <p id="declared-help" className="min-w-0 flex-1 basis-40 text-sm text-muted-foreground">
+              What they said at clock-out (&ldquo;Break taken?&rdquo;). Empty = not said.
+            </p>
+          </div>
+        </fieldset>
+      )}
 
       {preview && (
         <p className="text-base font-medium" aria-live="polite">
@@ -445,19 +594,21 @@ function ShiftForm({
  */
 function RepeatedTimePick({
   name,
+  label,
   time,
   value,
   onChange,
 }: {
   name: string;
+  label: string;
   time: string;
   value: boolean | undefined;
   onChange: (first: boolean) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={`Which ${time}?`} className="col-span-2 grid gap-1">
+    <div role="radiogroup" aria-label={`${label}: which ${time}?`} className="col-span-2 grid gap-1">
       <p className="text-sm">
-        {time} happens twice that night (the clocks go back). Which one?
+        {label}: {time} happens twice that night (the clocks go back). Which one?
       </p>
       {[
         { first: true, label: `First ${time} (summer time, before the change)` },

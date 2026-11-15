@@ -1,4 +1,4 @@
-// Builds the .xlsx export of the Hours page (roadmap step 10). Runs in the manager's
+// Builds the .xlsx export of the Timesheet page (roadmap step 10). Runs in the admin's
 // browser; exceljs is loaded only when they click Export, so the page stays light.
 
 import {
@@ -29,7 +29,17 @@ export type ExportRow = {
   dayCheck?: { reason: string; byName: string };
   // Every admin change, oldest first, as readable lines (see HoursCards `historyLines`).
   historyLines?: string[];
+  // Breaks (ArbZG §4, lib/breaks.ts): all break time taken off (tapped, declared, legal
+  // minimum) and the paid time left. Missing = no breaks (paid = clocked time).
+  breakMs?: number;
+  paidMs?: number;
+  breakNote?: string; // "12:30–12:45 (15m) · declared 30m · legal minimum +15m"
 };
+
+/** Paid time of a finished shift: clocked time minus breaks. */
+function paidOf(r: ExportRow): number {
+  return r.paidMs ?? r.clockOut! - r.clockIn;
+}
 
 export type ExportInput = {
   from: string;
@@ -70,6 +80,7 @@ function notes(r: ExportRow): string {
             : "not checked yet"
       }`,
     );
+  if (r.breakNote) parts.push(`Breaks: ${r.breakNote}`);
   if (r.editReason) parts.push(`Reason: ${r.editReason}`);
   if (r.editedByName) parts.push(`by ${r.editedByName}`);
   if (
@@ -128,7 +139,7 @@ function slug(text: string): string {
 export function exportFileName(input: ExportInput): string {
   const who = input.employeeName ? `_${slug(input.employeeName)}` : "";
   const where = input.placeName ? `_${slug(input.placeName)}` : "";
-  return `hours_${input.from}_to_${input.to}${where}${who}.xlsx`;
+  return `timesheet_${input.from}_to_${input.to}${where}${who}.xlsx`;
 }
 
 /** Creates the workbook: a "Shifts" sheet (one row per shift) and a "Totals" sheet. */
@@ -162,6 +173,8 @@ export async function buildHoursWorkbook(
     { key: "place", width: 12 },
     { key: "in", width: 8 },
     { key: "out", width: 10 },
+    { key: "clocked", width: 9 },
+    { key: "break", width: 9 },
     { key: "hours", width: 9 },
     { key: "duration", width: 10 },
     { key: "source", width: 13 },
@@ -174,8 +187,10 @@ export async function buildHoursWorkbook(
     "Place",
     "In",
     "Out",
-    "Hours",
-    "Duration",
+    "Clocked hours",
+    "Break (min)",
+    "Paid hours",
+    "Paid",
     "How",
     "Notes",
   ]);
@@ -193,13 +208,17 @@ export async function buildHoursWorkbook(
       in: formatTime(r.clockIn),
       out: closed ? `${formatTime(r.clockOut!)}${nextDay ? " (+1)" : ""}` : "",
       // Voided and open shifts get no hours, so a SUM over this column matches the totals.
-      hours: counted ? decimalHours(r.clockOut! - r.clockIn) : null,
-      duration: counted ? formatDuration(r.clockOut! - r.clockIn) : "",
+      clocked: counted ? decimalHours(r.clockOut! - r.clockIn) : null,
+      break: counted ? Math.round((r.breakMs ?? 0) / 60_000) : null,
+      // Paid hours: breaks (tapped, declared, legal minimum) taken off, stored exactly.
+      hours: counted ? decimalHours(paidOf(r)) : null,
+      duration: counted ? formatDuration(paidOf(r)) : "",
       source: r.source === "manual" ? "Added by hand" : "Tapped",
       notes: notes(r),
     });
     row.getCell("date").numFmt = "dd.mm.yyyy";
     row.getCell("hours").numFmt = "0.00";
+    row.getCell("clocked").numFmt = "0.00";
     if (r.voided) row.font = { strike: true, color: { argb: "FF808080" } };
   }
 
@@ -221,7 +240,7 @@ export async function buildHoursWorkbook(
     };
     if (r.clockOut === undefined) t.open += 1;
     else {
-      t.ms += r.clockOut - r.clockIn;
+      t.ms += paidOf(r);
       t.shifts += 1;
     }
     totals.set(r.employeeId, t);
@@ -229,7 +248,7 @@ export async function buildHoursWorkbook(
   const sheet = wb.addWorksheet("Totals");
   sheet.addRow([`Totals · ${range} · ${who}`]).font = { bold: true };
   sheet.addRow([
-    "Counts finished worked shifts only. Removed shifts and shifts without a clock-out time are not counted.",
+    "Paid hours of finished worked shifts: breaks (tapped, declared and the legal minimum) are taken off. Removed shifts and shifts without a clock-out time are not counted.",
   ]);
   sheet.addRow([]);
   sheet.columns = [
@@ -239,7 +258,7 @@ export async function buildHoursWorkbook(
     { key: "duration", width: 11 },
     { key: "missing", width: 34 },
   ];
-  sheet.addRow(["Person", "Shifts", "Hours", "Duration", "Not counted"]).font = {
+  sheet.addRow(["Person", "Shifts", "Paid hours", "Paid", "Not counted"]).font = {
     bold: true,
   };
   let allMs = 0;

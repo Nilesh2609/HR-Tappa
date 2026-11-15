@@ -31,6 +31,9 @@
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  --color-table-head: var(--table-head);
+  --color-table-head-today: var(--table-head-today);
+  --color-page-head: var(--page-head);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -71,6 +74,13 @@
   --brand-foreground: #faf9f6;
   --destructive: #720b03;
   --border: #c9c6be;
+  /* Table header band (Nilesh 2026-11-15): solid light band = ink at ~8% on paper; header
+     text is ink (15:1), maroon "Today" 8:1. Today's column is a step darker in the band. */
+  --table-head: #e1e0dc;
+  --table-head-today: #d2d0ca;
+  /* Page header band: a lighter step than --table-head, so it never reads as a table head
+     glued above the toolbar (muted text 6:1, ink 15:1 on it). */
+  --page-head: #e9e8e3;
   --input: #8f8c85;
   --ring: #141414;
   --chart-1: #141414;
@@ -106,6 +116,9 @@
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
+  --table-head: oklch(0.25 0 0);
+  --table-head-today: oklch(0.32 0 0);
+  --page-head: oklch(0.22 0 0);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
   --chart-1: oklch(0.87 0 0);
@@ -141,6 +154,18 @@
 }
 
 /* Typewriter-style label: Geist Mono in capitals, for labels, dates and codes. */
+/* Every table header band (Nilesh 2026-11-15): solid light band, ink mono caps, semibold.
+   The firm ink rule under it sits on the header row (border-foreground). */
+@utility thead-band {
+  /* --th-bg lets one cell (today on the Schedule) use the darker step. */
+  background-color: var(--th-bg, var(--table-head));
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
 @utility label-mono {
   font-family: var(--font-mono);
   text-transform: uppercase;
@@ -164,5 +189,21 @@
   ::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Compact density (Nilesh, 2026-11-15: "everything seems big, make it small"). Admin and
+   manager pages (AdminShell marks itself with data-density="compact") on a desk: at least
+   1024px wide and a mouse/trackpad. Instead of per-page overrides the theme scales: body text
+   14px (root font size), spacing so that h-11 controls are 36px, and the small text sizes kept
+   readable (text-sm 13px, text-xs/mono labels 12px). `html:has(…)` also covers dialogs, which
+   are rendered outside the shell. Touch screens, phones and worker pages (/tap, /me, sign-in)
+   have no marker, so they keep 16px text and 44px targets. */
+@media (min-width: 1024px) and (pointer: fine) {
+  html:has([data-density="compact"]) {
+    font-size: 87.5%;
+    --spacing: calc(36px / 11);
+    --text-sm: 13px;
+    --text-xs: 12px;
   }
 }

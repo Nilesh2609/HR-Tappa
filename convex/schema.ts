@@ -2,6 +2,20 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { staffStatus } from "./lib/staff";
 
+/**
+ * A break inside a worked shift (unpaid, ArbZG §4), from the worker's taps: "Start break" and
+ * the next tap ends it. Server time only (rule 1). `end` missing = on a break right now. The tap
+ * ids make a retried request a no-op, as for clock-in/out.
+ */
+export const breakSpan = v.object({
+  start: v.number(),
+  end: v.optional(v.number()),
+  startTapId: v.optional(v.string()),
+  endTapId: v.optional(v.string()),
+});
+/** A break in a history snapshot (times only). */
+const breakTimes = v.object({ start: v.number(), end: v.optional(v.number()) });
+
 // Data model: see CLAUDE.md §5. All times are UTC milliseconds from the server.
 export default defineSchema({
   employees: defineTable({
@@ -45,6 +59,10 @@ export default defineSchema({
     name: v.string(),
     tagToken: v.string(), // random 24-char URL-safe string, printed on the NFC sticker URL
     active: v.boolean(),
+    // Has hotel rooms: the Schedule shows a "Rooms" line per day (booked rooms that night),
+    // to plan housekeeping and breakfast against. Missing = no rooms (Gasthaus, Office).
+    // Switched on once with `setup:enableRooms`.
+    hasRooms: v.optional(v.boolean()),
   }).index("by_token", ["tagToken"]),
 
   shifts: defineTable({
@@ -76,8 +94,24 @@ export default defineSchema({
           reason: v.string(),
           clockIn: v.number(),
           clockOut: v.optional(v.number()),
+          // Breaks right after that change (missing on entries from before breaks existed).
+          breaks: v.optional(v.array(breakTimes)),
+          declaredBreakMin: v.optional(v.number()),
         }),
       ),
+    ),
+    // Breaks the worker tapped (Start break → next tap ends it). Missing = none.
+    breaks: v.optional(v.array(breakSpan)),
+    // "Break taken? 30 min", answered on the clock-out receipt (or typed by an admin) when no
+    // break was tapped. 0 = "None". The legal minimum still applies on top (lib/breaks.ts).
+    declaredBreakMin: v.optional(v.number()),
+    // Audit (rule 7): the breaks as they were before the first admin change after breaks
+    // existed. Copied once, like originalClockIn/Out.
+    originalBreaks: v.optional(
+      v.object({
+        breaks: v.array(breakTimes),
+        declaredBreakMin: v.optional(v.number()),
+      }),
     ),
     // Id the /tap page made for the tap that clocked this shift in / out. A "Try again" after
     // an answer got lost sends the same id, so the tap is never recorded twice.
@@ -103,6 +137,16 @@ export default defineSchema({
     confirmedTotalMs: v.optional(v.number()),
   }).index("by_employee_date", ["employeeId", "date"]),
 
+  // Booked rooms per night at a place with rooms (the Hotel), typed in on the Schedule by an
+  // admin or manager. One row per place and Berlin date; no row = not set yet.
+  roomCounts: defineTable({
+    locationId: v.id("locations"),
+    date: v.string(), // Berlin date "YYYY-MM-DD" (the night that starts that day)
+    rooms: v.number(), // whole number 0–999
+    updatedBy: v.id("employees"),
+    updatedAt: v.number(),
+  }).index("by_location_date", ["locationId", "date"]),
+
   // The rota: shifts a manager plans ahead. Separate from `shifts` (what was actually worked),
   // so a plan can never change recorded hours. Times are UTC ms (rule 2); a planned shift
   // belongs to the Berlin date it starts (rule 3).
@@ -112,6 +156,11 @@ export default defineSchema({
     start: v.number(),
     end: v.number(),
     jobId: v.optional(v.id("jobs")), // the job for this shift (set from their usual job)
+    // "End not fixed" (e.g. a Gasthaus evening that ends when the last guest leaves). `end` is
+    // then the expected end, used for planned hours and checks; shown as "17:00–open".
+    openEnd: v.optional(v.boolean()),
+    // Planned unpaid break in minutes (0/15/30/45/60). Planned hours subtract it. Missing = none.
+    breakMin: v.optional(v.number()),
     updatedBy: v.id("employees"),
     updatedAt: v.number(),
     // "Not coming today" (sick, no-show…), marked by an admin on the dashboard. The plan

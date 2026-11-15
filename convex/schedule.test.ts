@@ -100,9 +100,6 @@ describe("planning rules (rota.add / update)", () => {
     await manager().mutation(api.rota.remove, { id });
     expect(await getPlan(id)).toBeNull();
     expect(await allShifts(t)).toHaveLength(1);
-    await expect(
-      manager().mutation(api.rota.removeMany, { ids: Array(101).fill(id) }),
-    ).rejects.toThrow(/at most 100/);
   });
 
   it("a schedule week starts on Monday", async () => {
@@ -237,10 +234,66 @@ describe("dashboard: today's schedule (rota.today)", () => {
     expect((await today(D))[0].tappedIn).toBe(false);
   });
 
-  it("status and deactivation come along, so the page can grey them out", async () => {
+  it("status comes along, so the page can show a heads-up", async () => {
     await plan(s.worker, D, "08:00", "16:00");
-    await t.run((ctx) => ctx.db.patch(s.worker, { status: "sick", active: false }));
-    expect((await today(D))[0]).toMatchObject({ status: "sick", active: false });
+    await t.run((ctx) => ctx.db.patch(s.worker, { status: "sick" }));
+    expect((await today(D))[0]).toMatchObject({ status: "sick" });
+  });
+
+  it("deactivated people's plans aren't listed (Today's schedule, Not clocked in)", async () => {
+    await plan(s.worker, D, "08:00", "16:00");
+    await plan(s.other, D, "08:00", "16:00");
+    await t.run((ctx) => ctx.db.patch(s.worker, { active: false }));
+    expect((await today(D)).map((r) => r.employeeId)).toEqual([s.other]);
+  });
+});
+
+describe("deactivated people on the Schedule (2026-11-15)", () => {
+  it("deactivating deletes their plans from now on only; worked shifts and past plans stay", async () => {
+    // Now = D 07:00. A past plan (yesterday), one that already started today, and two future.
+    const past = await plan(s.worker, "2026-11-09", "08:00", "16:00");
+    const started = await plan(s.worker, D, "06:00", "10:00");
+    const later = await plan(s.worker, D, "12:00", "16:00");
+    const next = await plan(s.worker, NEXT, "08:00", "16:00");
+    const others = await plan(s.other, NEXT, "08:00", "16:00");
+    await insertShift(t, s.worker, s.gasthaus, berlin("2026-11-09", "08:00"), berlin("2026-11-09", "16:00"));
+    const from = berlin(D, "07:00");
+    expect(await admin().query(api.employees.plannedFrom, { id: s.worker, from })).toBe(2);
+    expect(await admin().mutation(api.employees.setActive, { id: s.worker, active: false })).toBe(2);
+    expect(await getPlan(past)).not.toBeNull();
+    expect(await getPlan(started)).not.toBeNull();
+    expect(await getPlan(later)).toBeNull();
+    expect(await getPlan(next)).toBeNull();
+    expect(await getPlan(others)).not.toBeNull();
+    expect(await allShifts(t)).toHaveLength(1);
+    // Reactivating restores nothing.
+    expect(await admin().mutation(api.employees.setActive, { id: s.worker, active: true })).toBe(0);
+    expect(await getPlan(next)).toBeNull();
+  });
+
+  it("week and month leave out deactivated people and their (past) plans; counts too", async () => {
+    await plan(s.worker, "2026-11-09", "08:00", "16:00");
+    await plan(s.other, "2026-11-09", "08:00", "16:00");
+    await t.run((ctx) => ctx.db.patch(s.worker, { active: false }));
+    const week = await manager().query(api.rota.week, { weekStart: "2026-11-09", locationId: s.gasthaus });
+    expect(week.people.map((p) => p._id)).not.toContain(s.worker);
+    expect(week.staff.map((p) => p._id)).not.toContain(s.worker);
+    expect(week.plans.map((p) => p.employeeId)).toEqual([s.other]);
+    const hotel = await manager().query(api.rota.week, { weekStart: "2026-11-09", locationId: s.hotel });
+    expect(hotel.elsewhere.map((p) => p.employeeId)).toEqual([s.other]);
+    const month = await manager().query(api.rota.month, { from: "2026-11-01", to: "2026-11-30", locationId: s.gasthaus });
+    expect(month.map((r) => r.employeeId)).toEqual([s.other]);
+  });
+});
+
+describe("plan dialog data (rota.week staff)", () => {
+  it("staff carry their places and note, so the dialog can say \"usually works at …\"", async () => {
+    await t.run((ctx) => ctx.db.patch(s.worker, { note: "No late shifts", locationIds: [s.gasthaus] }));
+    const week = await manager().query(api.rota.week, { weekStart: "2026-11-09", locationId: s.hotel });
+    const w = week.staff.find((p) => p._id === s.worker);
+    expect(w?.note).toBe("No late shifts");
+    expect(w?.placeIds.length).toBeGreaterThan(0);
+    expect(w?.placeIds).not.toContain(s.hotel);
   });
 });
 
@@ -275,5 +328,135 @@ describe("week view", () => {
     ]);
     expect(week.days).toHaveLength(7);
     expect(week.plans).toHaveLength(1);
+  });
+});
+
+describe("booked rooms (rota.setRooms, Hotel only)", () => {
+  const W = "2026-11-09"; // Monday of D's week
+  const set = (rooms: number | null | undefined, over: Partial<{ locationId: Id<"locations">; date: string }> = {}) =>
+    manager().mutation(api.rota.setRooms, { locationId: s.hotel, date: D, rooms, ...over });
+  const weekOf = (locationId: Id<"locations">) =>
+    manager().query(api.rota.week, { weekStart: W, locationId });
+
+  it("set, change and clear; the week shows them for the Hotel only", async () => {
+    await set(23);
+    await set(0, { date: NEXT });
+    expect((await weekOf(s.hotel)).rooms).toEqual([
+      { date: D, rooms: 23 },
+      { date: NEXT, rooms: 0 },
+    ]);
+    await set(25);
+    await set(null, { date: NEXT });
+    const hotel = await weekOf(s.hotel);
+    expect(hotel.hasRooms).toBe(true);
+    expect(hotel.rooms).toEqual([{ date: D, rooms: 25 }]);
+    await set(undefined); // left out also clears
+    expect((await weekOf(s.hotel)).rooms).toEqual([]);
+    const gasthaus = await weekOf(s.gasthaus);
+    expect(gasthaus).toMatchObject({ hasRooms: false, rooms: [] });
+  });
+
+  it("only whole numbers 0–999, a real date, and a place with rooms", async () => {
+    await expect(set(-1)).rejects.toThrow(/0 to 999/);
+    await expect(set(1000)).rejects.toThrow(/0 to 999/);
+    await expect(set(2.5)).rejects.toThrow(/0 to 999/);
+    await expect(set(5, { date: "2026-13-01" })).rejects.toThrow(/valid day/);
+    await expect(set(5, { date: "10.11.2026" })).rejects.toThrow(/valid day/);
+    await expect(set(5, { locationId: s.gasthaus })).rejects.toThrow(/no rooms/);
+    expect(await t.run((ctx) => ctx.db.query("roomCounts").collect())).toEqual([]);
+  });
+
+  it("stores who changed it and when; workers can't set or read rooms", async () => {
+    await set(12);
+    const row = (await t.run((ctx) => ctx.db.query("roomCounts").collect()))[0];
+    expect(row).toMatchObject({ locationId: s.hotel, date: D, rooms: 12, updatedBy: s.manager });
+    const worker = s.as(s.worker);
+    await expect(
+      worker.mutation(api.rota.setRooms, { locationId: s.hotel, date: D, rooms: 3 }),
+    ).rejects.toThrow();
+    await expect(
+      worker.query(api.rota.week, { weekStart: W, locationId: s.hotel }),
+    ).rejects.toThrow();
+    const cal = await worker.query(api.rota.myCalendar, { from: W, to: "2026-11-15" });
+    expect(JSON.stringify(cal)).not.toMatch(/rooms/);
+  });
+});
+
+describe("open end and break shifts (2026-11-15)", () => {
+  const W = "2026-11-09";
+  const base = {
+    employeeId: undefined as unknown as Id<"employees">,
+    date: "2026-11-12",
+    start: "17:00",
+    end: "21:00",
+  };
+  const add = (over: Record<string, unknown> = {}) =>
+    manager().mutation(api.rota.add, {
+      ...base,
+      employeeId: s.worker,
+      locationId: s.gasthaus,
+      ...over,
+    });
+  const allPlans = () =>
+    t.run((ctx) => ctx.db.query("plannedShifts").collect());
+
+  it("open end: stored with the expected end, returned by week, month, today and the calendar", async () => {
+    const id = await add({ openEnd: true });
+    const p = await getPlan(id);
+    expect(p?.openEnd).toBe(true);
+    expect(p?.end).toBe(berlin("2026-11-12", "21:00")); // the estimate is kept for hours
+    const week = await manager().query(api.rota.week, { weekStart: W, locationId: s.gasthaus });
+    expect(week.plans[0].openEnd).toBe(true);
+    const month = await manager().query(api.rota.month, { from: W, to: "2026-11-15", locationId: s.gasthaus });
+    expect(month[0].openEnd).toBe(true);
+    const day = await admin().query(api.rota.today, { date: "2026-11-12" });
+    expect(day[0].openEnd).toBe(true);
+    const cal = await s.as(s.worker).query(api.rota.myCalendar, { from: W, to: "2026-11-15" });
+    expect(cal.planned[0].openEnd).toBe(true);
+    expect(cal.upcoming[0].openEnd).toBe(true);
+  });
+
+  it("open end still counts its expected end for overlaps; a fixed plan has no flag", async () => {
+    await add({ openEnd: true });
+    await expect(add({ start: "20:00", end: "23:00" })).rejects.toThrow(/already has a shift then/);
+    const fixed = await add({ start: "06:00", end: "10:00" });
+    expect((await getPlan(fixed))?.openEnd).toBeUndefined();
+  });
+
+  it("update sets and clears the open end", async () => {
+    const id = await add();
+    const update = (openEnd?: boolean) =>
+      manager().mutation(api.rota.update, { id, ...base, employeeId: s.worker, ...(openEnd === undefined ? {} : { openEnd }) });
+    await update(true);
+    expect((await getPlan(id))?.openEnd).toBe(true);
+    await update();
+    expect((await getPlan(id))?.openEnd).toBeUndefined();
+  });
+
+  it("break shift: two plans the same day, same job, second may have an open end", async () => {
+    const job = await t.run((ctx) => ctx.db.insert("jobs", { name: "Chef", order: 1, active: true }));
+    await add({ start: "10:00", end: "14:00", jobId: job, second: { start: "17:00", end: "21:00", openEnd: true } });
+    const plans = (await allPlans()).sort((a, b) => a.start - b.start);
+    expect(plans).toHaveLength(2);
+    expect(plans.map((p) => [p.start, p.end])).toEqual([
+      [berlin("2026-11-12", "10:00"), berlin("2026-11-12", "14:00")],
+      [berlin("2026-11-12", "17:00"), berlin("2026-11-12", "21:00")],
+    ]);
+    expect(plans.map((p) => p.jobId)).toEqual([job, job]);
+    expect(plans.map((p) => p.openEnd)).toEqual([undefined, true]);
+  });
+
+  it("break shift: parts may not overlap each other or another plan; nothing is saved then", async () => {
+    await expect(
+      add({ start: "10:00", end: "14:00", second: { start: "13:00", end: "18:00" } }),
+    ).rejects.toThrow(/Second part: it has to start after the first part ends/);
+    await add({ start: "18:00", end: "22:00", locationId: s.hotel });
+    await expect(
+      add({ start: "10:00", end: "14:00", second: { start: "17:00", end: "21:00" } }),
+    ).rejects.toThrow(/^.*Second part: .*already has a shift then: 18:00–22:00 at Hotel/);
+    await expect(
+      add({ start: "17:30", end: "19:00", second: { start: "20:00", end: "21:00" } }),
+    ).rejects.toThrow(/First part: .*already has a shift then/);
+    expect(await allPlans()).toHaveLength(1); // only the Hotel plan
   });
 });

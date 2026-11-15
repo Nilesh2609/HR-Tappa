@@ -9,6 +9,7 @@ import {
 import { requireAdmin, requireEmployee, requirePlanner } from "./lib/auth";
 import { placesOf, staffStatus } from "./lib/staff";
 import { tappedInFor } from "./lib/planTaps";
+import { PLANNED_BREAK_CHOICES } from "../lib/breaks";
 import {
   addDays,
   berlinDateKey,
@@ -37,6 +38,8 @@ const planRow = v.object({
   start: v.number(),
   end: v.number(),
   jobId: v.optional(v.id("jobs")), // the job for this shift
+  openEnd: v.optional(v.boolean()), // end not fixed; `end` is the expected end
+  breakMin: v.optional(v.number()), // planned unpaid break (minutes)
   absenceReason: v.optional(v.string()), // marked "Not coming" on the dashboard, with why
 });
 
@@ -49,6 +52,8 @@ function toRow(p: Doc<"plannedShifts">) {
     start: p.start,
     end: p.end,
     jobId: p.jobId,
+    ...(p.openEnd ? { openEnd: true } : {}),
+    ...(p.breakMin ? { breakMin: p.breakMin } : {}),
     absenceReason: p.absence?.reason,
   };
 }
@@ -89,7 +94,6 @@ export const week = query({
         jobId: v.optional(v.id("jobs")), // their usual job
         note: v.optional(v.string()), // private note (admins and managers only)
         status: staffStatus, // working / on vacation / sick / day off / training
-        active: v.boolean(), // false = deactivated, but still has plans here this week
       }),
     ),
     // Every job (incl. archived ones still used by a plan this week), for names and grouping.
@@ -109,13 +113,18 @@ export const week = query({
         _id: v.id("employees"),
         name: v.string(),
         homeLocationName: v.optional(v.string()),
+        placeIds: v.array(v.id("locations")), // every place they work at (placesOf)
         jobId: v.optional(v.id("jobs")),
+        note: v.optional(v.string()), // private note (admins and managers only)
         status: staffStatus,
       }),
     ),
     elsewhere: v.array(
       v.object({ ...planRow.fields, locationName: v.string() }),
     ),
+    // Only places with rooms (the Hotel) show the Rooms line; rooms = booked that night.
+    hasRooms: v.boolean(),
+    rooms: v.array(v.object({ date: v.string(), rooms: v.number() })),
   }),
   handler: async (ctx, args) => {
     await requirePlanner(ctx);
@@ -127,16 +136,33 @@ export const week = query({
     const places = new Map(
       (await ctx.db.query("locations").collect()).map((l) => [l._id, l]),
     );
-    const all = await plansBetween(ctx, days[0], days[6]);
-    const here = all.filter((p) => p.locationId === args.locationId);
-
     const employees = await ctx.db.query("employees").collect(); // ~50 rows
+    // Deactivated people and their plans aren't shown or counted (2026-11-15). Their future
+    // plans are deleted when they're deactivated; past ones stay in the database, hidden.
+    const activeIds = new Set(employees.filter((e) => e.active).map((e) => e._id));
+    const all = (await plansBetween(ctx, days[0], days[6])).filter((p) =>
+      activeIds.has(p.employeeId),
+    );
+    const here = all.filter((p) => p.locationId === args.locationId);
+    const hasRooms = places.get(args.locationId)?.hasRooms === true;
+    const rooms = hasRooms
+      ? await ctx.db
+          .query("roomCounts")
+          .withIndex("by_location_date", (q) =>
+            q
+              .eq("locationId", args.locationId)
+              .gte("date", days[0])
+              .lte("date", days[6]),
+          )
+          .collect()
+      : [];
+
     const plannedHere = new Set(here.map((p) => p.employeeId));
     const people = employees
       .filter(
         (e) =>
-          (e.active && placesOf(e).includes(args.locationId)) ||
-          plannedHere.has(e._id),
+          e.active &&
+          (placesOf(e).includes(args.locationId) || plannedHere.has(e._id)),
       )
       .map((e) => ({
         _id: e._id,
@@ -150,7 +176,6 @@ export const week = query({
         jobId: e.jobId,
         note: e.note,
         status: e.status ?? ("working" as const),
-        active: e.active,
       }))
       // Managers first, then workers; people from another place at the end.
       .sort(
@@ -181,7 +206,9 @@ export const week = query({
             e.homeLocationId !== undefined
               ? places.get(e.homeLocationId)?.name
               : undefined,
+          placeIds: placesOf(e),
           jobId: e.jobId,
+          note: e.note,
           status: e.status ?? ("working" as const),
         }))
         .sort((a, b) => a.name.localeCompare(b.name)),
@@ -193,7 +220,53 @@ export const week = query({
           ...toRow(p),
           locationName: places.get(p.locationId)?.name ?? "Other place",
         })),
+      hasRooms,
+      rooms: rooms.map((r) => ({ date: r.date, rooms: r.rooms })),
     };
+  },
+});
+
+/**
+ * Booked rooms for one night at a place with rooms (the Hotel), typed in on the Schedule so
+ * housekeeping and breakfast can be planned against it. `rooms` left out or null = not set.
+ */
+export const setRooms = mutation({
+  args: {
+    locationId: v.id("locations"),
+    date: v.string(), // Berlin date "YYYY-MM-DD"
+    rooms: v.optional(v.union(v.number(), v.null())),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const me = await requirePlanner(ctx);
+    if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
+    const place = await ctx.db.get(args.locationId);
+    if (place === null || !place.active)
+      throw new ConvexError("That place doesn't exist any more");
+    if (place.hasRooms !== true)
+      throw new ConvexError(`${place.name} has no rooms to count`);
+    const rooms = args.rooms ?? null;
+    if (rooms !== null && (!Number.isInteger(rooms) || rooms < 0 || rooms > 999))
+      throw new ConvexError("Enter a whole number of rooms from 0 to 999");
+    const existing = await ctx.db
+      .query("roomCounts")
+      .withIndex("by_location_date", (q) =>
+        q.eq("locationId", place._id).eq("date", args.date),
+      )
+      .unique();
+    if (rooms === null) {
+      if (existing) await ctx.db.delete(existing._id);
+      return null;
+    }
+    const row = { rooms, updatedBy: me._id, updatedAt: Date.now() };
+    if (existing) await ctx.db.patch(existing._id, row);
+    else
+      await ctx.db.insert("roomCounts", {
+        locationId: place._id,
+        date: args.date,
+        ...row,
+      });
+    return null;
   },
 });
 
@@ -212,8 +285,9 @@ export const month = query({
       end: v.number(),
       name: v.string(),
       jobName: v.optional(v.string()),
+      openEnd: v.optional(v.boolean()),
+      breakMin: v.optional(v.number()),
       status: staffStatus, // the person's status now (it has no dates yet)
-      active: v.boolean(),
       absenceReason: v.optional(v.string()), // marked "Not coming"
     }),
   ),
@@ -235,16 +309,18 @@ export const month = query({
       if (!people.has(p.employeeId))
         people.set(p.employeeId, await ctx.db.get(p.employeeId));
       const person = people.get(p.employeeId);
+      if (!person?.active) continue; // deactivated: not shown (2026-11-15)
       rows.push({
         _id: p._id,
         employeeId: p.employeeId,
         date: berlinDateKey(p.start),
         start: p.start,
         end: p.end,
-        name: person?.name ?? "Unknown",
+        name: person.name,
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
-        status: person?.status ?? ("working" as const),
-        active: person?.active ?? false,
+        ...(p.openEnd ? { openEnd: true } : {}),
+        ...(p.breakMin ? { breakMin: p.breakMin } : {}),
+        status: person.status ?? ("working" as const),
         absenceReason: p.absence?.reason,
       });
     }
@@ -274,7 +350,6 @@ export const today = query({
       locationName: v.string(),
       jobName: v.optional(v.string()),
       tappedIn: v.boolean(),
-      active: v.boolean(),
       status: staffStatus,
       absence: v.optional(v.object({ reason: v.string(), byName: v.string() })),
     }),
@@ -293,6 +368,7 @@ export const today = query({
     const rows = [];
     for (const p of plans) {
       const employee = await ctx.db.get(p.employeeId);
+      if (!employee?.active) continue; // deactivated: not shown (2026-11-15)
       const place = await ctx.db.get(p.locationId);
       const job = p.jobId ? await ctx.db.get(p.jobId) : null;
       const nearby = await ctx.db
@@ -306,7 +382,7 @@ export const today = query({
         .collect();
       rows.push({
         ...toRow(p),
-        name: employee?.name ?? "Unknown",
+        name: employee.name,
         locationName: place?.name ?? "Other place",
         jobName: job?.name,
         tappedIn: tappedInFor(
@@ -316,8 +392,7 @@ export const today = query({
             (q) => q.employeeId === p.employeeId && q._id !== p._id,
           ),
         ),
-        active: employee?.active ?? false,
-        status: employee?.status ?? ("working" as const),
+        status: employee.status ?? ("working" as const),
         absence: p.absence && {
           reason: p.absence.reason,
           byName: (await ctx.db.get(p.absence.markedBy))?.name ?? "Unknown",
@@ -367,6 +442,8 @@ const calendarResult = v.object({
       end: v.number(),
       locationName: v.optional(v.string()),
       jobName: v.optional(v.string()),
+      openEnd: v.optional(v.boolean()),
+      breakMin: v.optional(v.number()),
     }),
   ),
   worked: v.array(
@@ -376,6 +453,10 @@ const calendarResult = v.object({
       clockIn: v.number(),
       clockOut: v.optional(v.number()),
       locationName: v.optional(v.string()),
+      breaks: v.optional(
+        v.array(v.object({ start: v.number(), end: v.optional(v.number()) })),
+      ),
+      declaredBreakMin: v.optional(v.number()),
     }),
   ),
   // Their next few planned shifts (may be in a later month). The page picks "Next shift"
@@ -386,6 +467,8 @@ const calendarResult = v.object({
       end: v.number(),
       locationName: v.optional(v.string()),
       jobName: v.optional(v.string()),
+      openEnd: v.optional(v.boolean()),
+      breakMin: v.optional(v.number()),
     }),
   ),
 });
@@ -447,6 +530,8 @@ async function calendarFor(
         end: p.end,
         locationName: places.get(p.locationId),
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+        ...(p.openEnd ? { openEnd: true } : {}),
+        ...(p.breakMin ? { breakMin: p.breakMin } : {}),
       })),
     worked: shifts
       .filter((s) => !s.voided && inRange(s.clockIn))
@@ -456,6 +541,8 @@ async function calendarFor(
         clockIn: s.clockIn,
         clockOut: s.clockOut,
         locationName: s.locationId ? places.get(s.locationId) : undefined,
+        breaks: s.breaks?.map((b) => ({ start: b.start, end: b.end })),
+        declaredBreakMin: s.declaredBreakMin,
       })),
     upcoming: upcoming
       .filter((p) => p.absence === undefined)
@@ -464,6 +551,8 @@ async function calendarFor(
         end: p.end,
         locationName: places.get(p.locationId),
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
+        ...(p.openEnd ? { openEnd: true } : {}),
+        ...(p.breakMin ? { breakMin: p.breakMin } : {}),
       })),
   };
 }
@@ -490,7 +579,24 @@ const planInput = {
   start: v.string(), // "HH:mm"
   end: v.string(), // "HH:mm"; at or before start = ends the next day (night shift)
   jobId: v.optional(v.id("jobs")), // job for this shift; left out = no job
+  // End not fixed ("17:00–open"); `end` is then the expected end (planned hours, checks).
+  openEnd: v.optional(v.boolean()),
+  // Planned unpaid break in minutes (0, 15, 30, 45 or 60); planned hours subtract it.
+  breakMin: v.optional(v.number()),
 };
+
+/** A planned break: one of the choices, and shorter than the shift. 0 = none (not stored). */
+function checkBreakMin(
+  minutes: number | undefined,
+  times: { start: number; end: number },
+): number | undefined {
+  if (minutes === undefined || minutes === 0) return undefined;
+  if (!(PLANNED_BREAK_CHOICES as readonly number[]).includes(minutes))
+    throw new ConvexError("Planned break: pick none, 15, 30, 45 or 60 minutes");
+  if (minutes * 60_000 >= times.end - times.start)
+    throw new ConvexError("Planned break: it must be shorter than the shift");
+  return minutes;
+}
 
 async function checkJob(ctx: MutationCtx, id: Id<"jobs"> | undefined) {
   if (id === undefined) return undefined;
@@ -558,22 +664,65 @@ async function checkPlan(
   return { start, end };
 }
 
-/** Plan a shift for someone at a place. */
+/**
+ * Plan a shift for someone at a place. With `second`, a break shift: two shifts the same day
+ * (e.g. 10:00–14:00, then 17:00–21:00), both with the same job, saved together or not at all.
+ * Errors then start with "First part:" or "Second part:" so the dialog can show them there.
+ */
 export const add = mutation({
-  args: { ...planInput, locationId: v.id("locations") },
+  args: {
+    ...planInput,
+    locationId: v.id("locations"),
+    second: v.optional(
+      v.object({
+        start: v.string(), // "HH:mm", the same day as the first part
+        end: v.string(),
+        openEnd: v.optional(v.boolean()),
+      }),
+    ),
+  },
   returns: v.id("plannedShifts"),
   handler: async (ctx, args) => {
     const me = await requirePlanner(ctx);
-    const { start, end } = await checkPlan(ctx, args);
-    return await ctx.db.insert("plannedShifts", {
-      employeeId: args.employeeId,
-      locationId: args.locationId,
-      start,
-      end,
-      jobId: await checkJob(ctx, args.jobId),
-      updatedBy: me._id,
-      updatedAt: Date.now(),
-    });
+    const { second, ...first } = args;
+    const part = async (label: string, run: () => Promise<{ start: number; end: number }>) => {
+      try {
+        return await run();
+      } catch (err) {
+        if (second !== undefined && err instanceof ConvexError && typeof err.data === "string")
+          throw new ConvexError(`${label}: ${err.data}`);
+        throw err;
+      }
+    };
+    const a = await part("First part", () => checkPlan(ctx, first));
+    const b =
+      second === undefined
+        ? null
+        : await part("Second part", () =>
+            checkPlan(ctx, { ...first, start: second.start, end: second.end }),
+          );
+    if (b !== null && b.start < a.end)
+      throw new ConvexError(
+        "Second part: it has to start after the first part ends (after the break)",
+      );
+    const jobId = await checkJob(ctx, args.jobId);
+    // A break shift's two parts already have their break between them.
+    const breakMin = b === null ? checkBreakMin(args.breakMin, a) : undefined;
+    const insert = (times: { start: number; end: number }, openEnd?: boolean) =>
+      ctx.db.insert("plannedShifts", {
+        employeeId: args.employeeId,
+        locationId: args.locationId,
+        start: times.start,
+        end: times.end,
+        jobId,
+        ...(openEnd ? { openEnd: true } : {}),
+        updatedBy: me._id,
+        updatedAt: Date.now(),
+      });
+    const id = await insert(a, args.openEnd);
+    if (breakMin !== undefined) await ctx.db.patch(id, { breakMin });
+    if (b !== null) await insert(b, second?.openEnd);
+    return id;
   },
 });
 
@@ -601,6 +750,8 @@ export const update = mutation({
       employeeId: args.employeeId,
       start,
       end,
+      openEnd: args.openEnd ? true : undefined,
+      breakMin: checkBreakMin(args.breakMin, { start, end }),
       ...(handedOverOrMoved ? { absence: undefined } : {}),
       jobId: await checkJob(ctx, args.jobId),
       updatedBy: me._id,
@@ -622,28 +773,6 @@ export const remove = mutation({
     const plan = await ctx.db.get(args.id);
     if (plan !== null) await ctx.db.delete(plan._id);
     return null;
-  },
-});
-
-/**
- * Remove several planned shifts at once, e.g. the leftover plans of someone who was
- * deactivated. Same rule as `remove`: plans only, never worked shifts.
- */
-export const removeMany = mutation({
-  args: { ids: v.array(v.id("plannedShifts")) },
-  returns: v.number(),
-  handler: async (ctx, args) => {
-    await requirePlanner(ctx);
-    if (args.ids.length > 100)
-      throw new ConvexError("Remove at most 100 shifts at once");
-    let removed = 0;
-    for (const id of args.ids) {
-      const plan = await ctx.db.get(id);
-      if (plan === null) continue;
-      await ctx.db.delete(plan._id);
-      removed++;
-    }
-    return removed;
   },
 });
 

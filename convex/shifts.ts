@@ -2,6 +2,8 @@ import { ConvexError, v } from "convex/values";
 import {
   addDays,
   berlinDateKey,
+  berlinToUtcOptions,
+  berlinEndToUtc,
   berlinWallToUtc,
   daysBetween,
   formatDate,
@@ -9,7 +11,13 @@ import {
   isDateKey,
   utcWindowForDates,
 } from "../lib/time";
-import { DAILY_LIMIT_MS, dayTotalMs } from "../lib/worktime";
+import { DAILY_LIMIT_MS } from "../lib/worktime";
+import {
+  DECLARE_CHOICES,
+  dayBreakdown,
+  dayNetMs,
+  shiftBreakdown,
+} from "../lib/breaks";
 import type { Doc, Id } from "./_generated/dataModel";
 import {
   mutation,
@@ -106,7 +114,15 @@ async function plannedBreakDuring(
  *   (leave it open + flagged for the manager, start a new one here).
  * - Open shift older than 16h → starts a new shift and leaves the old one open and flagged.
  *   Never auto-closes it, so no fake 24h shift is recorded (rule 9).
- * - Last clock event < 2 min ago → returns "confirm"; the page calls again with confirm: true.
+ * - Last clock event < 2 min ago (clock-in/out or break start/end) → returns "confirm"; the page
+ *   calls again with confirm: true (or with the action it asked about).
+ * - Breaks (ArbZG §4): clocked in here and not on a break → returns "choose" and changes
+ *   nothing; the worker picks `act: "startBreak"` or `act: "clockOut"`. On a break → the tap
+ *   ends the break at once ("break_ended"; Clock out is offered next, as a new tap). Clocking
+ *   out while on a break ends the break at the clock-out time.
+ * Order when several apply: same tapId (already saved) → an answer to a question → open 12–16h
+ *   (long_shift) → clocked in at another place (other_place) → double tap (confirm) → on a
+ *   break (ends it) → clocked in (choose) → clock in.
  * Answers always use server time at the moment the button is pressed (rule 1). If the situation
  * changed before an answer arrived (shift already closed), nothing changes ("unchanged").
  * `tapId` (made by the page, reused by "Try again") makes a repeated request a no-op.
@@ -120,6 +136,15 @@ export const tap = mutation({
     otherPlace: v.optional(v.union(v.literal("switch"), v.literal("clockOut"))),
     // Answer to "long_shift".
     long: v.optional(v.union(v.literal("clockOut"), v.literal("newShift"))),
+    // Answer to "choose" (Start break / Clock out), to "break_ended" (Clock out) and to a
+    // double-tap question about a break.
+    act: v.optional(
+      v.union(
+        v.literal("startBreak"),
+        v.literal("endBreak"),
+        v.literal("clockOut"),
+      ),
+    ),
   },
   returns: v.union(
     v.object({
@@ -142,6 +167,35 @@ export const tap = mutation({
       dayTotalMs: v.number(), // all of that day's shifts, to flag days over 10 hours
       // A planned break inside the shift: maybe they forgot to clock out over it.
       plannedBreak: v.optional(v.object({ from: v.number(), to: v.number() })),
+      shiftId: v.id("shifts"),
+      netMs: v.number(), // paid time of this shift (breaks and the legal minimum taken off)
+      breakMs: v.number(), // all break time taken off this shift
+      tappedBreakMs: v.number(), // of which tapped
+      legalMs: v.number(), // of which the legal-minimum top-up
+      endedBreakAt: v.optional(v.number()), // was on a break: it ended at the clock-out
+      // Over 6 hours and no break tapped: the receipt asks "Break taken?" (declareBreak).
+      askBreak: v.boolean(),
+    }),
+    v.object({
+      status: v.literal("choose"), // clocked in here, not on a break: Start break or Clock out?
+      at: v.number(),
+      clockIn: v.number(),
+      placeName: v.string(),
+      workedMs: v.number(), // this shift so far, tapped breaks taken off
+    }),
+    v.object({
+      status: v.literal("break_started"),
+      at: v.number(),
+      clockIn: v.number(),
+      placeName: v.string(),
+    }),
+    v.object({
+      status: v.literal("break_ended"),
+      at: v.number(),
+      breakStart: v.number(),
+      clockIn: v.number(),
+      placeName: v.string(),
+      breaksMs: v.number(), // all tapped breaks of this shift so far
     }),
     v.object({
       status: v.literal("other_place"),
@@ -160,7 +214,11 @@ export const tap = mutation({
     }),
     v.object({
       status: v.literal("confirm"),
-      wouldClock: v.union(v.literal("in"), v.literal("out")),
+      wouldClock: v.union(
+        v.literal("in"),
+        v.literal("out"),
+        v.literal("end_break"),
+      ),
       lastEventAt: v.number(),
       lastPlaceName: v.optional(v.string()),
       minutesAgo: v.number(), // from server time, so a wrong phone clock can't skew it
@@ -171,6 +229,7 @@ export const tap = mutation({
       why: v.union(v.literal("already_saved"), v.literal("changed")),
       clockedInSince: v.optional(v.number()),
       placeName: v.optional(v.string()),
+      onBreakSince: v.optional(v.number()),
     }),
     v.object({ status: v.literal("invalid_tag") }),
   ),
@@ -205,16 +264,22 @@ export const tap = mutation({
       age > STALE_OPEN_SHIFT && age <= LONG_OPEN_SHIFT ? open : null;
     const stillOpen = currentShift ?? longShift; // can still be closed by a tap
 
-    const unchanged = async (why: "already_saved" | "changed") => ({
-      status: "unchanged" as const,
-      why,
-      ...(stillOpen !== null
-        ? {
-            clockedInSince: stillOpen.clockIn,
-            placeName: await placeName(stillOpen.locationId),
-          }
-        : {}),
-    });
+    const openBreakOf = (shift: Doc<"shifts"> | null) =>
+      shift?.breaks?.find((b) => b.end === undefined);
+    const unchanged = async (why: "already_saved" | "changed") => {
+      const onBreak = openBreakOf(stillOpen);
+      return {
+        status: "unchanged" as const,
+        why,
+        ...(stillOpen !== null
+          ? {
+              clockedInSince: stillOpen.clockIn,
+              placeName: await placeName(stillOpen.locationId),
+            }
+          : {}),
+        ...(onBreak !== undefined ? { onBreakSince: onBreak.start } : {}),
+      };
+    };
 
     // Same tap sent again ("Try again" after the answer got lost)? Never record it twice.
     if (tapId !== undefined) {
@@ -224,14 +289,29 @@ export const tap = mutation({
           q.eq("employeeId", employee._id).gte("clockIn", now - 2 * DAY),
         )
         .collect();
-      if (recent.some((s) => s.tapInId === tapId || s.tapOutId === tapId))
+      if (
+        recent.some(
+          (s) =>
+            s.tapInId === tapId ||
+            s.tapOutId === tapId ||
+            (s.breaks ?? []).some(
+              (b) => b.startTapId === tapId || b.endTapId === tapId,
+            ),
+        )
+      )
         return await unchanged("already_saved");
     }
 
     const clockOut = async (shift: Doc<"shifts">) => {
+      // On a break: it ends now, with the shift (the break time stays unpaid).
+      const openBreak = openBreakOf(shift);
+      const breaks = shift.breaks?.map((b) =>
+        b.end === undefined ? { ...b, end: now } : b,
+      );
       await ctx.db.patch(shift._id, {
         clockOut: now,
         ...(tapId !== undefined ? { tapOutId: tapId } : {}),
+        ...(breaks !== undefined ? { breaks } : {}),
       });
       const day = await shiftsOnDay(
         ctx,
@@ -246,6 +326,9 @@ export const tap = mutation({
       );
       const elsewhere =
         shift.locationId !== undefined && shift.locationId !== location._id;
+      const days = dayBreakdown(day, now);
+      const mine = days.shifts.find((p) => p.shift._id === shift._id);
+      const tapped = mine?.tappedMs ?? 0;
       return {
         status: "clocked_out" as const,
         at: now,
@@ -253,8 +336,18 @@ export const tap = mutation({
         // The shift's own place (an old shift without a place counts as this sticker's).
         locationName: (await placeName(shift.locationId)) ?? location.name,
         ...(elsewhere ? { stickerName: location.name } : {}),
-        dayTotalMs: dayTotalMs(day, now),
+        dayTotalMs: days.netMs, // working time: breaks are not working time (rule 11)
         ...(plannedBreak !== undefined ? { plannedBreak } : {}),
+        shiftId: shift._id,
+        netMs: mine?.netMs ?? now - shift.clockIn,
+        breakMs: mine?.breakMs ?? 0,
+        tappedBreakMs: tapped,
+        legalMs: mine?.legalMs ?? 0,
+        ...(openBreak !== undefined ? { endedBreakAt: now } : {}),
+        askBreak:
+          now - shift.clockIn > 6 * HOUR &&
+          (shift.breaks ?? []).length === 0 &&
+          shift.declaredBreakMin === undefined,
       };
     };
 
@@ -275,8 +368,41 @@ export const tap = mutation({
         status: "clocked_in" as const,
         at: now,
         locationName: location.name,
-        earlierTodayMs: dayTotalMs(earlier, now),
+        earlierTodayMs: dayNetMs(earlier, now),
         ...extra,
+      };
+    };
+
+    const startBreak = async (shift: Doc<"shifts">) => {
+      await ctx.db.patch(shift._id, {
+        breaks: [
+          ...(shift.breaks ?? []),
+          { start: now, ...(tapId !== undefined ? { startTapId: tapId } : {}) },
+        ],
+      });
+      return {
+        status: "break_started" as const,
+        at: now,
+        clockIn: shift.clockIn,
+        placeName: (await placeName(shift.locationId)) ?? location.name,
+      };
+    };
+
+    const endBreak = async (shift: Doc<"shifts">) => {
+      const open = openBreakOf(shift)!;
+      const breaks = (shift.breaks ?? []).map((b) =>
+        b === open
+          ? { ...b, end: now, ...(tapId !== undefined ? { endTapId: tapId } : {}) }
+          : b,
+      );
+      await ctx.db.patch(shift._id, { breaks });
+      return {
+        status: "break_ended" as const,
+        at: now,
+        breakStart: open.start,
+        clockIn: shift.clockIn,
+        placeName: (await placeName(shift.locationId)) ?? location.name,
+        breaksMs: shiftBreakdown({ ...shift, breaks }, now).tappedMs,
       };
     };
 
@@ -306,6 +432,26 @@ export const tap = mutation({
       if (args.long === "clockOut") return await clockOut(longShift);
       // Left open and flagged for the manager (rule 9), as with any forgotten clock-out.
       return await clockIn({ forgotClockOutSince: longShift.clockIn });
+    }
+
+    // Answer to "Start break or clock out?", "Break over" (Clock out) or a double tap about a
+    // break: only while still clocked in at this sticker's place, never toggling the other way.
+    if (args.act !== undefined) {
+      const here =
+        currentShift !== null &&
+        (currentShift.locationId === undefined ||
+          currentShift.locationId === location._id)
+          ? currentShift
+          : null;
+      if (here === null) return await unchanged("changed");
+      if (args.act === "clockOut") return await clockOut(here);
+      const onBreak = openBreakOf(here);
+      if (args.act === "startBreak") {
+        if (onBreak !== undefined) return await unchanged("changed");
+        return await startBreak(here);
+      }
+      if (onBreak === undefined) return await unchanged("changed");
+      return await endBreak(here);
     }
 
     // Open for 12–16h: a long day or a forgotten clock-out. Only the worker knows, so ask.
@@ -347,13 +493,22 @@ export const tap = mutation({
       .order("desc")
       .filter((q) => q.neq(q.field("voided"), true))
       .first();
+    const onBreak = openBreakOf(currentShift);
     if (latest !== null && !args.confirm) {
-      const lastEventAt = latest.clockOut ?? latest.clockIn;
+      // Break starts and ends count too: a chip read twice must not end a break just begun.
+      const lastEventAt = Math.max(
+        latest.clockOut ?? latest.clockIn,
+        ...(currentShift?.breaks ?? []).map((b) => b.end ?? b.start),
+      );
       if (now - lastEventAt < DOUBLE_TAP_WINDOW) {
         return {
           status: "confirm" as const,
           wouldClock:
-            currentShift !== null ? ("out" as const) : ("in" as const),
+            onBreak !== undefined
+              ? ("end_break" as const)
+              : currentShift !== null
+                ? ("out" as const)
+                : ("in" as const),
           lastEventAt,
           lastPlaceName: await placeName(latest.locationId),
           minutesAgo: Math.floor((now - lastEventAt) / MINUTE),
@@ -361,7 +516,20 @@ export const tap = mutation({
       }
     }
 
-    if (currentShift !== null) return await clockOut(currentShift);
+    if (currentShift !== null) {
+      // On a break: this tap ends it (the usual case, so no question).
+      if (onBreak !== undefined) return await endBreak(currentShift);
+      // "Yes, clock out now" on the double-tap question (older pages send confirm only).
+      if (args.confirm) return await clockOut(currentShift);
+      // Clocked in here: start a break or clock out? Nothing changes until they choose.
+      return {
+        status: "choose" as const,
+        at: now,
+        clockIn: currentShift.clockIn,
+        placeName: (await placeName(currentShift.locationId)) ?? location.name,
+        workedMs: shiftBreakdown(currentShift, now).netMs,
+      };
+    }
     // `open` here is older than 16h: left open and flagged for the manager.
     return await clockIn(
       open !== null ? { forgotClockOutSince: open.clockIn } : {},
@@ -374,10 +542,33 @@ export const tap = mutation({
  * "this month" and a recent list). Workers can only ever see themselves (rule 5).
  * Voided shifts are left out; the manager's user id isn't exposed, only that it was changed.
  */
+/** Break times only (no tap ids), for the pages. */
+const breakTimes = v.object({ start: v.number(), end: v.optional(v.number()) });
+const timesOf = (breaks: Doc<"shifts">["breaks"]) =>
+  breaks?.map((b) => ({ start: b.start, end: b.end }));
+
+/** A shift of a person's day, enough to work out break time and paid time on the page. */
+const dayShift = v.object({
+  _id: v.id("shifts"),
+  clockIn: v.number(),
+  clockOut: v.optional(v.number()),
+  breaks: v.optional(v.array(breakTimes)),
+  declaredBreakMin: v.optional(v.number()),
+});
+const toDayShift = (s: Doc<"shifts">) => ({
+  _id: s._id,
+  clockIn: s.clockIn,
+  clockOut: s.clockOut,
+  breaks: timesOf(s.breaks),
+  declaredBreakMin: s.declaredBreakMin,
+});
+
 const myShift = v.object({
   _id: v.id("shifts"),
   clockIn: v.number(),
   clockOut: v.optional(v.number()),
+  breaks: v.optional(v.array(breakTimes)),
+  declaredBreakMin: v.optional(v.number()),
   source: v.union(v.literal("nfc"), v.literal("manual")),
   changedByManager: v.boolean(),
   changeReason: v.optional(v.string()),
@@ -402,6 +593,8 @@ async function recentShiftsOf(ctx: QueryCtx, employeeId: Id<"employees">) {
       _id: s._id,
       clockIn: s.clockIn,
       clockOut: s.clockOut,
+      breaks: timesOf(s.breaks),
+      declaredBreakMin: s.declaredBreakMin,
       source: s.source,
       changedByManager: s.editedBy !== undefined,
       changeReason: s.editReason,
@@ -437,7 +630,9 @@ export const openNow = query({
       locationName: v.optional(v.string()),
       homeLocationName: v.optional(v.string()), // their main place
       worksHere: v.boolean(), // false = helping out at a place they don't usually work at
-      dayDoneMs: v.number(), // their other, finished shifts of the same day (split days)
+      // Every shift of that day (this one too, split days), for working time without breaks.
+      day: v.array(dayShift),
+      onBreakSince: v.optional(v.number()), // on a break right now
     }),
   ),
   handler: async (ctx) => {
@@ -456,9 +651,7 @@ export const openNow = query({
       for (const s of open) {
         if (s.voided) continue;
         const sameDay = await shiftsOnDay(ctx, e._id, berlinDateKey(s.clockIn));
-        const dayDoneMs = sameDay
-          .filter((x) => x._id !== s._id && x.clockOut !== undefined)
-          .reduce((sum, x) => sum + (x.clockOut! - x.clockIn), 0);
+        const onBreak = s.breaks?.find((b) => b.end === undefined);
         rows.push({
           shiftId: s._id,
           employeeId: e._id,
@@ -474,7 +667,8 @@ export const openNow = query({
               : undefined,
           worksHere:
             s.locationId === undefined || placesOf(e).includes(s.locationId),
-          dayDoneMs,
+          day: sameDay.map(toDayShift),
+          ...(onBreak !== undefined ? { onBreakSince: onBreak.start } : {}),
         });
       }
     }
@@ -487,12 +681,24 @@ const MAX_RANGE_DAYS = 93;
 /** Convex returns at most 8192 items in one array; stay clearly below it. */
 const MAX_ROWS = 8000;
 
-/** Finished time of a day's shifts (a shift without a clock-out time counts 0 here). */
+/**
+ * Finished working time of a day's shifts: clocked time minus breaks and the legal minimum
+ * (lib/breaks.ts), counting only shifts with a clock-out time. Breaks are not working time, so
+ * this is the measure for the 10-hour limit (rule 11) and for confirmed checks.
+ */
 function finishedMs(list: Doc<"shifts">[]): number {
-  return list.reduce(
-    (sum, s) => (s.clockOut === undefined ? sum : sum + (s.clockOut - s.clockIn)),
-    0,
+  return dayNetMs(
+    list.filter((s) => s.clockOut !== undefined),
+    0, // only closed shifts: the time doesn't matter
   );
+}
+
+/** Break time (tapped, declared, legal minimum) of a day's finished shifts. */
+function finishedBreakMs(list: Doc<"shifts">[]): number {
+  return dayBreakdown(
+    list.filter((s) => s.clockOut !== undefined),
+    0,
+  ).breakMs;
 }
 
 /**
@@ -532,11 +738,12 @@ const historyEntry = v.object({
   reason: v.string(),
   clockIn: v.number(),
   clockOut: v.optional(v.number()),
+  breaks: v.optional(v.array(breakTimes)),
+  declaredBreakMin: v.optional(v.number()),
 });
 
 type DayInfo = {
   finished: number;
-  openSince?: number;
   check?: { reason: string; byName: string };
 };
 
@@ -578,10 +785,17 @@ export const list = query({
         originalClockOut: v.optional(v.number()),
         voided: v.boolean(),
         history: v.optional(v.array(historyEntry)),
-        // The whole day of this person (all places), for the 10-hour flag: finished time,
-        // and the start of the latest shift that day without a clock-out time (if any).
-        dayFinishedMs: v.number(),
-        dayOpenSince: v.optional(v.number()),
+        breaks: v.optional(v.array(breakTimes)),
+        declaredBreakMin: v.optional(v.number()),
+        originalBreaks: v.optional(
+          v.object({
+            breaks: v.array(breakTimes),
+            declaredBreakMin: v.optional(v.number()),
+          }),
+        ),
+        // The whole day of this person (all places, not removed): the page works out break
+        // time, paid time and the 10-hour flag from these with its own clock (lib/breaks.ts).
+        dayShifts: v.array(dayShift),
         // Only when the confirmation still covers the day's finished total.
         dayCheck: v.optional(
           v.object({ reason: v.string(), byName: v.string() }),
@@ -644,12 +858,7 @@ export const list = query({
     const days = new Map<string, DayInfo>();
     for (const [key, list] of byDay) {
       const finished = finishedMs(list);
-      const open = list.filter((s) => s.clockOut === undefined);
-      const day: DayInfo = {
-        finished,
-        openSince:
-          open.length > 0 ? Math.max(...open.map((s) => s.clockIn)) : undefined,
-      };
+      const day: DayInfo = { finished };
       if (finished > DAILY_LIMIT_MS) {
         const [employeeId, date] = key.split("|") as [Id<"employees">, string];
         const check = await dayCheckFor(ctx, employeeId, date);
@@ -675,6 +884,8 @@ export const list = query({
           reason: h.reason,
           clockIn: h.clockIn,
           clockOut: h.clockOut,
+          breaks: h.breaks,
+          declaredBreakMin: h.declaredBreakMin,
         });
       rows.push({
         _id: s._id,
@@ -695,8 +906,10 @@ export const list = query({
         originalClockOut: s.originalClockOut,
         voided: s.voided === true,
         history: history.length > 0 ? history : undefined,
-        dayFinishedMs: day?.finished ?? 0,
-        dayOpenSince: day?.openSince,
+        breaks: timesOf(s.breaks),
+        declaredBreakMin: s.declaredBreakMin,
+        originalBreaks: s.originalBreaks,
+        dayShifts: (byDay.get(`${s.employeeId}|${date}`) ?? []).map(toDayShift),
         dayCheck: day?.check,
       });
     }
@@ -711,7 +924,8 @@ const longDayShape = v.object({
   employeeId: v.id("employees"),
   name: v.string(),
   date: v.string(),
-  totalMs: v.number(), // finished time only
+  totalMs: v.number(), // finished working time: breaks and the legal minimum taken off
+  breakMs: v.number(), // break time taken off the finished shifts
   shifts: v.array(
     v.object({
       _id: v.id("shifts"),
@@ -772,6 +986,7 @@ export const longDays = query({
         name: (await ctx.db.get(employeeId))?.name ?? "Unknown",
         date,
         totalMs: total,
+        breakMs: finishedBreakMs(list),
         shifts: list
           .sort((a, b) => a.clockIn - b.clockIn)
           .map((s) => ({
@@ -807,7 +1022,8 @@ export const dayDetail = query({
       employeeId: args.employeeId,
       name: employee.name,
       date: args.date,
-      totalMs: finishedMs(list), // finished time only, as in `longDays`
+      totalMs: finishedMs(list), // finished working time, as in `longDays`
+      breakMs: finishedBreakMs(list),
       shifts: list.map((s) => ({
         _id: s._id,
         clockIn: s.clockIn,
@@ -908,6 +1124,19 @@ function toUtc(
   return ms;
 }
 
+/**
+ * Typed clock-out → UTC ms. A clock-out that isn't after the clock-in on the typed date
+ * means the next day (night shift 22:00–06:00 typed on one date, as on the Schedule).
+ */
+function toUtcEnd(
+  clockIn: number,
+  at: { date: string; time: string; first?: boolean },
+  keep?: number,
+): number {
+  const { date } = berlinEndToUtc(clockIn, at.date, at.time, { keep, first: at.first });
+  return toUtc({ ...at, date }, "Clock-out", keep);
+}
+
 function cleanReason(reason: string): string {
   const trimmed = reason.trim();
   if (trimmed.length < 3)
@@ -993,6 +1222,126 @@ async function assertValidShift(
   }
 }
 
+// ---------- Breaks typed by an admin ----------
+
+/** A break typed in the Edit / Add worked shift dialog: Berlin "HH:mm" times. */
+const typedBreak = v.object({
+  start: v.string(),
+  end: v.optional(v.string()), // missing = still on this break (only in a shift without clock-out)
+});
+type Break = { start: number; end?: number };
+
+/**
+ * A typed "HH:mm" inside a shift: the shift's start date or the next day (night shifts),
+ * whichever lies between clock-in and the end (clock-out, or now). `keep` = the stored time,
+ * kept exactly (seconds) when it still reads the same.
+ */
+function breakTimeToUtc(
+  time: string,
+  from: number,
+  to: number,
+  label: string,
+  keep?: number,
+): number {
+  if (keep !== undefined && formatTime(keep) === time && keep >= from && keep <= to)
+    return keep;
+  const day = berlinDateKey(from);
+  for (const date of [day, addDays(day, 1)]) {
+    for (const ms of berlinToUtcOptions(date, time)) {
+      if (minuteOf(ms) >= minuteOf(from) && ms <= to) return Math.max(ms, from);
+    }
+  }
+  throw new ConvexError(
+    `${label}: ${time} isn't inside the shift (${formatTime(from)}–${formatTime(to)}).`,
+  );
+}
+
+/**
+ * Breaks typed by an admin → stored breaks, checked: inside the shift, at least 1 minute,
+ * no overlap, at most one still running (the last, only while the shift has no clock-out).
+ * `old` = the stored breaks (by position), so untouched times keep their seconds and tap ids.
+ */
+function resolveBreaks(
+  typed: { start: string; end?: string }[],
+  clockIn: number,
+  clockOut: number | undefined,
+  now: number,
+  old: NonNullable<Doc<"shifts">["breaks"]>,
+): NonNullable<Doc<"shifts">["breaks"]> {
+  if (typed.length > 20) throw new ConvexError("That's too many breaks for one shift");
+  const end = clockOut ?? now;
+  const out = typed.map((b, i) => {
+    const label = `Break ${typed.length > 1 ? i + 1 : ""}`.trim();
+    const was = old[i];
+    const start = breakTimeToUtc(b.start, clockIn, end, `${label} start`, was?.start);
+    if (b.end === undefined || b.end === "") {
+      if (clockOut !== undefined)
+        throw new ConvexError(`${label}: add when the break ended.`);
+      if (i !== typed.length - 1)
+        throw new ConvexError(`${label}: only the last break can still be running.`);
+      return keepTapIds({ start }, was);
+    }
+    const stop = breakTimeToUtc(b.end, start, end, `${label} end`, was?.end);
+    if (stop - start < MINUTE)
+      throw new ConvexError(`${label}: a break must be at least 1 minute.`);
+    return keepTapIds({ start, end: stop }, was);
+  });
+  const sorted = [...out].sort((a, b) => a.start - b.start);
+  for (let i = 1; i < sorted.length; i++) {
+    const prevEnd = sorted[i - 1].end ?? Number.POSITIVE_INFINITY;
+    if (minuteOf(sorted[i].start) < minuteOf(prevEnd))
+      throw new ConvexError(
+        `Breaks overlap (${formatTime(sorted[i - 1].start)} and ${formatTime(sorted[i].start)}). Change one of them.`,
+      );
+  }
+  return sorted;
+}
+
+/** A break's tap ids stay only while its time is unchanged (they say which tap recorded it). */
+function keepTapIds(
+  b: Break,
+  was: NonNullable<Doc<"shifts">["breaks"]>[number] | undefined,
+): NonNullable<Doc<"shifts">["breaks"]>[number] {
+  return {
+    start: b.start,
+    ...(b.end !== undefined ? { end: b.end } : {}),
+    ...(was?.startTapId !== undefined && was.start === b.start
+      ? { startTapId: was.startTapId }
+      : {}),
+    ...(was?.endTapId !== undefined && b.end !== undefined && was.end === b.end
+      ? { endTapId: was.endTapId }
+      : {}),
+  };
+}
+
+/** Stored breaks still fit the (possibly changed) shift times? Used when breaks aren't sent. */
+function assertBreaksInside(breaks: Break[], clockIn: number, clockOut: number | undefined) {
+  for (const b of breaks) {
+    const outside =
+      b.start < clockIn ||
+      (clockOut !== undefined && (b.end ?? b.start) > clockOut);
+    if (outside)
+      throw new ConvexError(
+        `The break at ${formatTime(b.start)} is outside the new times. Change the breaks too.`,
+      );
+  }
+}
+
+/** Declared break minutes typed by an admin: a whole number from 0 to 240, shorter than the shift. */
+function cleanDeclared(
+  minutes: number,
+  clockIn: number,
+  clockOut: number | undefined,
+): number {
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 240)
+    throw new ConvexError("Declared break: whole minutes from 0 to 240");
+  if (clockOut === undefined && minutes > 0)
+    throw new ConvexError("Declared break: only for a shift with a clock-out time");
+  if (clockOut !== undefined && minutes * MINUTE >= clockOut - clockIn)
+    throw new ConvexError("Declared break: must be shorter than the shift");
+  return minutes;
+}
+
 async function getEditableShift(
   ctx: MutationCtx,
   shiftId: Id<"shifts">,
@@ -1033,6 +1382,24 @@ function withHistory(shift: Doc<"shifts">, entry: HistoryItem): HistoryItem[] {
   return [...earlier, entry];
 }
 
+/** Break fields of a history snapshot / original copy (times only). */
+function breakSnapshot(
+  breaks: Doc<"shifts">["breaks"],
+  declaredBreakMin: number | undefined,
+) {
+  return {
+    breaks: (breaks ?? []).map((b) => ({ start: b.start, end: b.end })),
+    ...(declaredBreakMin !== undefined ? { declaredBreakMin } : {}),
+  };
+}
+
+/** Rule 7 for breaks: on the first admin change, keep the breaks as they were. */
+function originalBreaksOf(shift: Doc<"shifts">) {
+  return shift.originalBreaks === undefined
+    ? { originalBreaks: breakSnapshot(shift.breaks, shift.declaredBreakMin) }
+    : {};
+}
+
 /**
  * Change a shift's times. Leave clockOut out to keep it open (still working). `seen` = the
  * times the dialog was opened with: if the shift changed since (a tap, another admin), the
@@ -1047,7 +1414,13 @@ export const edit = mutation({
     seen: v.object({
       clockIn: v.number(),
       clockOut: v.optional(v.number()),
+      // The breaks the dialog showed (missing from older pages = not checked).
+      breaks: v.optional(v.array(breakTimes)),
     }),
+    // The whole list of breaks after the edit. Missing = leave the breaks as they are.
+    breaks: v.optional(v.array(typedBreak)),
+    // Declared break minutes; null = remove it; missing = leave it.
+    declaredBreakMin: v.optional(v.union(v.number(), v.null())),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1060,17 +1433,44 @@ export const edit = mutation({
       throw new ConvexError(
         "This shift changed while you were editing (for example, they tapped out). Close and look again.",
       );
+    if (
+      args.seen.breaks !== undefined &&
+      JSON.stringify(args.seen.breaks) !==
+        JSON.stringify(breakSnapshot(shift.breaks, undefined).breaks)
+    )
+      throw new ConvexError(
+        "Their breaks changed while you were editing (for example, they tapped a break). Close and look again.",
+      );
     const reason = cleanReason(args.reason);
     const clockIn = toUtc(args.clockIn, "Clock-in", shift.clockIn);
     const clockOut = args.clockOut
-      ? toUtc(args.clockOut, "Clock-out", shift.clockOut)
+      ? toUtcEnd(clockIn, args.clockOut, shift.clockOut)
       : undefined;
     await assertValidShift(ctx, shift.employeeId, clockIn, clockOut, shift._id);
 
     const at = Date.now();
+    let breaks: Doc<"shifts">["breaks"];
+    if (args.breaks !== undefined) {
+      breaks = resolveBreaks(args.breaks, clockIn, clockOut, at, shift.breaks ?? []);
+    } else {
+      // Not sent: keep them; a running break ends at a newly typed clock-out (as on a tap).
+      breaks = shift.breaks?.map((b) =>
+        b.end === undefined && clockOut !== undefined ? { ...b, end: clockOut } : b,
+      );
+      assertBreaksInside(breaks ?? [], clockIn, clockOut);
+    }
+    const declaredBreakMin =
+      args.declaredBreakMin === undefined
+        ? shift.declaredBreakMin
+        : args.declaredBreakMin === null
+          ? undefined
+          : cleanDeclared(args.declaredBreakMin, clockIn, clockOut);
     await ctx.db.patch(shift._id, {
       clockIn,
       clockOut,
+      breaks: breaks !== undefined && breaks.length > 0 ? breaks : undefined,
+      declaredBreakMin,
+      ...originalBreaksOf(shift),
       // First edit: keep what was originally recorded (rule 7). Later edits leave it alone.
       ...(shift.originalClockIn === undefined
         ? { originalClockIn: shift.clockIn, originalClockOut: shift.clockOut }
@@ -1085,6 +1485,7 @@ export const edit = mutation({
         reason,
         clockIn,
         clockOut,
+        ...breakSnapshot(breaks, declaredBreakMin),
       }),
     });
     return null;
@@ -1099,6 +1500,8 @@ export const addManual = mutation({
     clockIn: wallClock,
     clockOut: v.optional(wallClock),
     reason: v.string(),
+    breaks: v.optional(v.array(typedBreak)),
+    declaredBreakMin: v.optional(v.number()),
   },
   returns: v.id("shifts"),
   handler: async (ctx, args) => {
@@ -1113,22 +1516,40 @@ export const addManual = mutation({
     const reason = cleanReason(args.reason);
     const clockIn = toUtc(args.clockIn, "Clock-in");
     const clockOut = args.clockOut
-      ? toUtc(args.clockOut, "Clock-out")
+      ? toUtcEnd(clockIn, args.clockOut)
       : undefined;
     await assertValidShift(ctx, employee._id, clockIn, clockOut);
 
     const at = Date.now();
+    const breaks =
+      args.breaks !== undefined && args.breaks.length > 0
+        ? resolveBreaks(args.breaks, clockIn, clockOut, at, [])
+        : undefined;
+    const declaredBreakMin =
+      args.declaredBreakMin !== undefined
+        ? cleanDeclared(args.declaredBreakMin, clockIn, clockOut)
+        : undefined;
     return await ctx.db.insert("shifts", {
       employeeId: employee._id,
       locationId: args.locationId,
       clockIn,
       clockOut,
       source: "manual",
+      ...(breaks !== undefined ? { breaks } : {}),
+      ...(declaredBreakMin !== undefined ? { declaredBreakMin } : {}),
       editedBy: manager._id,
       editedAt: at,
       editReason: reason,
       history: [
-        { action: "add", by: manager._id, at, reason, clockIn, clockOut },
+        {
+          action: "add",
+          by: manager._id,
+          at,
+          reason,
+          clockIn,
+          clockOut,
+          ...breakSnapshot(breaks, declaredBreakMin),
+        },
       ],
     });
   },
@@ -1148,6 +1569,7 @@ export const voidShift = mutation({
       ...(shift.originalClockIn === undefined
         ? { originalClockIn: shift.clockIn, originalClockOut: shift.clockOut }
         : {}),
+      ...originalBreaksOf(shift),
       editedBy: manager._id,
       editedAt: at,
       editReason: reason,
@@ -1158,8 +1580,65 @@ export const voidShift = mutation({
         reason,
         clockIn: shift.clockIn,
         clockOut: shift.clockOut,
+        ...breakSnapshot(shift.breaks, shift.declaredBreakMin),
       }),
     });
     return null;
+  },
+});
+
+// ---------- "Break taken?" on the clock-out receipt (ArbZG §4) ----------
+
+/** How long after clocking out the worker can still answer "Break taken?" themselves. */
+const DECLARE_WINDOW = 10 * MINUTE;
+
+/**
+ * The worker's answer to "Break taken?" (None · 15 · 30 · 45 min) right after clocking out a
+ * shift of over 6 hours without a tapped break. Only their own shift, only within 10 minutes of
+ * its clock-out (server time), never after an admin changed it; they can change the answer in
+ * that time. The legal minimum still applies on top (lib/breaks.ts). Returns the shift's paid
+ * time after the answer.
+ */
+export const declareBreak = mutation({
+  args: { shiftId: v.id("shifts"), minutes: v.number() },
+  returns: v.object({
+    netMs: v.number(),
+    breakMs: v.number(),
+    legalMs: v.number(),
+    dayTotalMs: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    const me = await requireEmployee(ctx);
+    const shift = await ctx.db.get(args.shiftId);
+    // Same answer for someone else's shift as for a missing one: nothing to learn from it.
+    if (shift === null || shift.employeeId !== me._id || shift.voided)
+      throw new ConvexError("This shift isn't there any more.");
+    if (shift.clockOut === undefined)
+      throw new ConvexError("Clock out first, then say how long your break was.");
+    const now = Date.now();
+    if (now - shift.clockOut > DECLARE_WINDOW)
+      throw new ConvexError(
+        "It's too late to change this here. Tell your manager how long your break was.",
+      );
+    if (shift.editedBy !== undefined)
+      throw new ConvexError(
+        "Your manager has already changed this shift. Tell them how long your break was.",
+      );
+    if ((shift.breaks ?? []).length > 0)
+      throw new ConvexError("Your breaks were already recorded with the sticker.");
+    if (!(DECLARE_CHOICES as readonly number[]).includes(args.minutes))
+      throw new ConvexError("Pick None, 15, 30 or 45 minutes.");
+    if (args.minutes * MINUTE >= shift.clockOut - shift.clockIn)
+      throw new ConvexError("That break is longer than the shift.");
+    await ctx.db.patch(shift._id, { declaredBreakMin: args.minutes });
+    const day = await shiftsOnDay(ctx, me._id, berlinDateKey(shift.clockIn));
+    const days = dayBreakdown(day, now);
+    const mine = days.shifts.find((p) => p.shift._id === shift._id);
+    return {
+      netMs: mine?.netMs ?? 0,
+      breakMs: mine?.breakMs ?? 0,
+      legalMs: mine?.legalMs ?? 0,
+      dayTotalMs: days.netMs,
+    };
   },
 });

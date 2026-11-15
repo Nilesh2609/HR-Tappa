@@ -19,7 +19,7 @@ type NavLink = { href: string; label: string };
 const ADMIN_LINKS: NavLink[] = [
   { href: "/admin", label: "Dashboard" },
   { href: "/schedule", label: "Schedule" },
-  { href: "/admin/hours", label: "Hours" },
+  { href: "/admin/timesheet", label: "Timesheet" },
   { href: "/admin/employees", label: "Staff" },
 ];
 const ADMIN_SETUP: NavLink[] = [
@@ -41,7 +41,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const home = asManager ? "/schedule" : "/admin";
 
   return (
-    <div className="flex min-h-dvh flex-1 flex-col">
+    // data-density: compact sizes on a desk (see the compact block in app/globals.css).
+    <div data-density="compact" className="flex min-h-dvh flex-1 flex-col">
       <div className="flex flex-1">
         {/* Desktop: sidebar. */}
         <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-foreground bg-card lg:flex">
@@ -132,7 +133,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </BrandBar>
             <nav aria-label="Main" className="border-b border-foreground">
               <ul className="flex w-full overflow-x-auto px-4 py-3 sm:px-6">
-                {/* Main pages only, so 4 tabs fit a 360px phone; Places & stickers is on the dashboard. */}
+                {/* Main pages only, so 4 tabs fit a 360px phone (tighter padding below 400px since "Hours" became "Timesheet"); Places & stickers is on the dashboard. */}
                 {links.map((l) => {
                   const current = pathname === l.href;
                   return (
@@ -141,7 +142,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                         href={l.href}
                         aria-current={current ? "page" : undefined}
                         className={cn(
-                          "relative inline-flex h-11 items-center border border-foreground px-3 text-base whitespace-nowrap hover:bg-muted focus-visible:z-10 sm:px-4",
+                          "relative inline-flex h-11 items-center border border-foreground px-1.5 text-base whitespace-nowrap hover:bg-muted focus-visible:z-10 min-[400px]:px-3 sm:px-4",
                           current &&
                             "border-brand bg-brand font-bold text-brand-foreground hover:bg-brand",
                         )}

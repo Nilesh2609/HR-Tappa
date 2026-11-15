@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatDateRange,
   addDays,
   berlinDateKey,
+  berlinEndToUtc,
   berlinToUtc,
   berlinToUtcOptions,
   berlinWallToUtc,
@@ -13,6 +15,8 @@ import {
   isRepeatedBerlinTime,
   isTimeString,
   monthRange,
+  relativeMonthLabel,
+  relativeWeekLabel,
   utcWindowForDates,
   weekDateKeys,
 } from "./time";
@@ -172,5 +176,65 @@ describe("durations", () => {
     expect(formatDuration(8 * 3_600_000 + 29 * 60_000 + 59_000)).toBe("8h 29m");
     expect(formatDuration(59_999)).toBe("0h 0m");
     expect(formatDuration(-5_000)).toBe("0h 0m");
+  });
+});
+
+describe("date ranges (dd.MM.yyyy, shared parts once)", () => {
+  it("same month", () => {
+    expect(formatDateRange("2026-11-09", "2026-11-15")).toBe("9 – 15 Nov 2026");
+  });
+  it("across months", () => {
+    expect(formatDateRange("2026-11-30", "2026-12-06")).toBe("30 Nov – 6 Dec 2026");
+  });
+  it("across years", () => {
+    expect(formatDateRange("2026-12-28", "2027-01-03")).toBe(
+      "28 Dec 2026 – 3 Jan 2027",
+    );
+    expect(formatDateRange("2025-12-29", "2026-01-04")).toBe(
+      "29 Dec 2025 – 4 Jan 2026",
+    );
+  });
+  it("one day", () => {
+    expect(formatDateRange("2026-11-09", "2026-11-09")).toBe("9 Nov 2026");
+  });
+});
+
+describe("relative words for the Schedule and Timesheet header", () => {
+  it("weeks", () => {
+    const w = "2026-11-09";
+    expect(relativeWeekLabel(w, w)).toBe("This week");
+    expect(relativeWeekLabel(w, "2026-11-16")).toBe("Next week");
+    expect(relativeWeekLabel(w, "2026-11-02")).toBe("Last week");
+    expect(relativeWeekLabel(w, "2026-11-30")).toBe("In 3 weeks");
+    expect(relativeWeekLabel(w, "2026-10-19")).toBe("3 weeks ago");
+  });
+  it("months, across a year", () => {
+    expect(relativeMonthLabel("2026-11-01", "2026-11-01")).toBe("This month");
+    expect(relativeMonthLabel("2026-11-01", "2026-12-01")).toBe("Next month");
+    expect(relativeMonthLabel("2026-11-01", "2026-10-01")).toBe("Last month");
+    expect(relativeMonthLabel("2026-11-01", "2027-01-01")).toBe("In 2 months");
+    expect(relativeMonthLabel("2027-01-01", "2026-10-01")).toBe("3 months ago");
+  });
+});
+
+describe("berlinEndToUtc (clock-out typed on the start date)", () => {
+  const start = berlinToUtc("2026-11-10", "22:00")!;
+  it("later the same day stays on that date", () => {
+    expect(berlinEndToUtc(start, "2026-11-10", "23:30")).toEqual({
+      ms: berlinToUtc("2026-11-10", "23:30"),
+      date: "2026-11-10",
+    });
+  });
+  it("not after the start means the next day", () => {
+    expect(berlinEndToUtc(start, "2026-11-10", "06:00").date).toBe("2026-11-11");
+    expect(berlinEndToUtc(start, "2026-11-10", "22:00").date).toBe("2026-11-11");
+  });
+  it("keeps a stored next-day clock-out exactly (seconds)", () => {
+    const keep = berlinToUtc("2026-11-11", "06:00")! + 42_000;
+    expect(berlinEndToUtc(start, "2026-11-10", "06:00", { keep }).ms).toBe(keep);
+  });
+  it("October night: a repeated next-day time asks which one", () => {
+    const s = berlinToUtc("2026-10-24", "22:00")!;
+    expect(berlinEndToUtc(s, "2026-10-24", "02:30")).toEqual({ ms: "repeated", date: "2026-10-25" });
   });
 });

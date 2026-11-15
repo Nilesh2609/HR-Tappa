@@ -55,13 +55,18 @@ if (!outDir) {
 const VIEWPORTS = {
   phone: { width: 390, height: 844, isMobile: true, hasTouch: true },
   laptop: { width: 1440, height: 900, isMobile: false, hasTouch: false },
+  // Extra widths for layout checks (not in the default run): --viewports phone360,w768,…
+  phone360: { width: 360, height: 780, isMobile: true, hasTouch: true },
+  w768: { width: 768, height: 1024, isMobile: false, hasTouch: false },
+  w1024: { width: 1024, height: 800, isMobile: false, hasTouch: false },
+  w1280: { width: 1280, height: 800, isMobile: false, hasTouch: false },
 };
 
 // Default list. `{token:Hotel}` becomes that place's sticker token. `reseed: true` = the page
 // changes data (a tap clocks in/out), so the sample data is reset before each visit.
 const DEFAULT_SHOTS = [
   { role: "admin", path: "/admin" },
-  { role: "admin", path: "/admin/hours" },
+  { role: "admin", path: "/admin/timesheet" },
   { role: "admin", path: "/admin/employees" },
   { role: "admin", path: "/admin/sticker" },
   { role: "admin", path: "/schedule" },
@@ -87,7 +92,9 @@ if (routesOpt) {
 }
 const viewports = (viewportsOpt ?? "phone,laptop").split(",");
 for (const v of viewports) {
-  if (!VIEWPORTS[v]) throw new Error(`Unknown viewport ${v} (phone, laptop)`);
+  if (!VIEWPORTS[v]) throw new Error(
+      `Unknown viewport ${v} (${Object.keys(VIEWPORTS).join(", ")})`,
+    );
 }
 
 // ---------- helpers ----------

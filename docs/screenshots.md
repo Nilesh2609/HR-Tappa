@@ -18,23 +18,23 @@ few minutes; later runs are faster.
 |---|---|---|
 | `--roles` | `--roles admin,worker` | Only these roles (`admin`, `manager`, `worker`, `public`) |
 | `--routes` | `--routes /admin,/schedule` | Only these pages (path without `?…`) |
-| `--viewports` | `--viewports phone` | `phone`, `laptop` or both (default) |
-| `--config` | `--config shots.json` | Your own list: `[{"role":"admin","path":"/admin/hours","name":"hours"}]`. `{token:Hotel}` in a path becomes that sticker's token; `"reseed": true` resets the data first (for pages that change data, like `/tap`) |
+| `--viewports` | `--viewports phone` | `phone`, `laptop` or both (default); extra widths for layout checks: `phone360`, `w768`, `w1024`, `w1280` |
+| `--config` | `--config shots.json` | Your own list: `[{"role":"admin","path":"/admin/timesheet","name":"timesheet"}]`. `{token:Hotel}` in a path becomes that sticker's token; `"reseed": true` resets the data first (for pages that change data, like `/tap`) |
 | Config: `seed` | `"seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 95}}` | Resets the data with extra state first (here: Sabrina already clocked in at the Hotel) |
 | Config: `steps` | `[{"click": "button:has-text('Add person')"}, {"waitFor": "role=dialog"}]` | Small Playwright steps before the shot: `click`, `fill` + `value`, `check`, `waitFor`, `scrollTo`, `press`, `wait` (ms) |
 | Config: `fullPage`, `viewports`, `email` | `"fullPage": false` | Only the visible window (for dialogs); only some viewports; sign in with another email. Role `stranger` = signed in with an email that isn't on the staff list |
 | `--keep-running` | | Leave the app running afterwards (http://localhost:3123) to click around; Ctrl+C stops it |
 | `--port`, `--backend-port`, `--issuer-port` | | Change ports (defaults 3123, 3218/3219 and 3220) |
 
-The default list: `/admin`, `/admin/hours`, `/admin/employees`, `/admin/sticker`, `/schedule`,
+The default list: `/admin`, `/admin/timesheet`, `/admin/employees`, `/admin/sticker`, `/schedule`,
 `/me` (admin); `/schedule`, `/me` (manager); `/me`, `/tap?t=…` (worker; the tap clocks Sabrina
 in at the Hotel); `/sign-in`, `/not-registered` (signed out).
 
 ## Dialogs and special states
 
 `scripts/screenshot-states.json` captures the dialogs and states a page visit alone doesn't show
-(Not coming today, export check, Remove, Add person, plan dialog and Who list, status list,
-replace sticker link, tap at the other place, double tap, not registered with an email):
+(Not coming today, export check, Hotel rooms being typed in on the Schedule, Remove, Add person, plan dialog and Who list, the chosen-person note, Plan schedule, status list, Add a place,
+plan dialog states (Gasthaus quick picks, break shift, open end, time list, typed times), Add worked shift with the new fields and a 22:00–06:00 night shift, the Staff deactivate dialog with planned shifts to remove, Timesheet rows with Details opened, the worker's open-end day, replace sticker link, tap at the other place, double tap, not registered with an email; breaks: tap choice, on break, break over, "Break taken?" before and after answering, /me on break, dashboard In now, Timesheet break details, Edit with breaks, Plan dialog planned break):
 
 ```bash
 npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.json
@@ -60,12 +60,13 @@ npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.js
 
 Times are relative to the moment you run it, so the dashboard always shows the same situations:
 
-- Places **Gasthaus** and **Hotel** (fixed local sticker tokens), the usual jobs.
+- Places **Gasthaus** and **Hotel** (fixed local sticker tokens; the Hotel has rooms, with booked rooms typed in for every night except the last few of next week), the usual jobs.
 - **Admin** Katharina Berg, **manager** Stefan Maier, **workers** Leon, Noha, Mandala, Dev,
   Quina, Renn, Sabrina (the worker you're signed in as) and Angie (all `@example.com`).
+- Breaks (2026-11-15): Leon taps a 7-min smoke break + 30-min meal break each day, Renn a 15-min break, Quina declared 30 min at clock-out, everyone else gets the legal minimum; Leon's and Renn's long plans have a 30-min planned break. Seed option `workerBreakMinutesAgo` (with `workerOpenAt`) puts Sabrina on a break, so `/tap` shows "Break over".
 - Planned shifts from last Monday to the end of next week; worked shifts on every planned day
   before today, one edited ("Forgot to clock out") and one manual ("Phone battery dead").
-- Today: Leon, Quina (Gasthaus) and Renn (Hotel) **in now**; Stefan in for 9h 40m (**heads-up**, almost 10 hours); Dev's **forgotten clock-out**
+- Today: Leon, Quina (Gasthaus) and Renn (Hotel) **in now**; Stefan in for 10h 20m without a break (9h 35m of work after the legal 45 minutes: **heads-up**, almost 10 hours); Renn **on break** (started 12 min ago); Dev's **forgotten clock-out**
   (open ~20h); Noha **over 10 hours** yesterday (needs check); Mandala **planned but not
   clocked in**; Angie **Sick** and planned; Sabrina planned later today.
 

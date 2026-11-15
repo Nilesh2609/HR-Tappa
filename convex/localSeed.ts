@@ -233,12 +233,16 @@ export const seed = internalMutation({
         minutesAgo: v.number(),
       }),
     ),
+    // Sabrina's open shift (workerOpenAt) has a break that started this many minutes ago
+    // (the tap then ends it: "Break over").
+    workerBreakMinutesAgo: v.optional(v.number()),
     // Replace the worker's plans today with these (minutes from now; negative = in the past),
     // e.g. a split day with a break, for the "planned break" note when clocking out.
     workerPlans: v.optional(
       v.array(v.object({ startMin: v.number(), endMin: v.number() })),
     ),
-    // Stefan (manager) has been in this many minutes instead of 9h 40m (e.g. 640 = over 10h).
+    // Stefan (manager) has been in this many minutes instead of 10h 20m (= 9h 35m of work after
+    // the legal 45-minute break, a heads-up; e.g. 700 = over 10h of work).
     managerOpenMinutes: v.optional(v.number()),
     // Edge cases for the dashboard and Schedule (edge-case review 2026-11-08):
     nightNoShow: v.optional(v.boolean()), // Noha planned yesterday 23:00–07:00 at the Hotel, no tap
@@ -265,6 +269,7 @@ export const seed = internalMutation({
     // Wipe everything (throwaway local database).
     for (const table of [
       "dayChecks",
+      "roomCounts",
       "plannedShifts",
       "shifts",
       "employees",
@@ -286,6 +291,7 @@ export const seed = internalMutation({
         name: place,
         tagToken: LOCAL_TOKENS[place],
         active: true,
+        ...(place === "Hotel" ? { hasRooms: true } : {}),
       });
     }
 
@@ -332,6 +338,19 @@ export const seed = internalMutation({
     // Plans: last week to the end of next week, from each person's usual pattern.
     // Worked shifts: every planned day before today (with a little jitter), except sick days.
     const from = addDays(mondayOf(today), -7);
+    // Booked Hotel rooms per night: busier at weekends; the last days of next week are
+    // not typed in yet, so the Schedule shows "–" there.
+    const ROOMS_BY_WEEKDAY = [14, 12, 16, 19, 27, 31, 22]; // Mon … Sun
+    for (let i = 0; i < 18; i++) {
+      const date = addDays(from, i);
+      await ctx.db.insert("roomCounts", {
+        locationId: placeIds.Hotel,
+        date,
+        rooms: ROOMS_BY_WEEKDAY[i % 7] + (i >= 7 && i < 14 ? 2 : 0),
+        updatedBy: ids.get("manager")!,
+        updatedAt: now,
+      });
+    }
     for (let i = 0; i < 21; i++) {
       const date = addDays(from, i);
       for (const p of PEOPLE) {
@@ -349,6 +368,10 @@ export const seed = internalMutation({
           start,
           end,
           jobId: jobIds.get(p.job),
+          // Planned breaks (2026-11-15): Leon and Renn get 30 min on their long shifts.
+          ...((p.key === "leon" || p.key === "renn") && end - start >= 7 * HOUR
+            ? { breakMin: 30 }
+            : {}),
           updatedBy: adminId,
           updatedAt: now,
         });
@@ -357,12 +380,28 @@ export const seed = internalMutation({
           date < today &&
           !(p.status === "sick" && date >= addDays(today, -2))
         ) {
+          const clockIn = start + jitter(`${p.key}${date}in`);
           await ctx.db.insert("shifts", {
             employeeId,
             locationId,
-            clockIn: start + jitter(`${p.key}${date}in`),
+            clockIn,
             clockOut: end + jitter(`${p.key}${date}out`),
             source: "nfc",
+            // Breaks (2026-11-15): Leon taps a 7-minute smoke break and a 30-minute meal
+            // break; Renn a 15-minute break; Quina tapped none and said "30 min" at
+            // clock-out. Everyone else tapped none: the legal minimum comes off.
+            ...(p.key === "leon"
+              ? {
+                  breaks: [
+                    { start: clockIn + 2 * HOUR, end: clockIn + 2 * HOUR + 7 * MINUTE },
+                    { start: clockIn + 4 * HOUR, end: clockIn + 4.5 * HOUR },
+                  ],
+                }
+              : p.key === "renn"
+                ? { breaks: [{ start: clockIn + 3 * HOUR, end: clockIn + 3.25 * HOUR }] }
+                : p.key === "quina"
+                  ? { declaredBreakMin: 30 }
+                  : {}),
           });
         }
       }
@@ -381,6 +420,7 @@ export const seed = internalMutation({
       place: Place,
       start: number,
       end: number,
+      openEnd?: boolean,
     ) => {
       const p = PEOPLE.find((x) => x.key === key)!;
       handMade.push({ table: "plannedShifts", key, from: start, to: end });
@@ -389,6 +429,7 @@ export const seed = internalMutation({
         locationId: placeIds[place],
         start,
         end,
+        ...(openEnd ? { openEnd: true } : {}),
         jobId: jobIds.get(p.job),
         updatedBy: adminId,
         updatedAt: now,
@@ -399,6 +440,7 @@ export const seed = internalMutation({
       place: Place,
       clockIn: number,
       clockOut?: number,
+      breaks?: { start: number; end?: number }[],
     ) => {
       handMade.push({
         table: "shifts",
@@ -412,23 +454,33 @@ export const seed = internalMutation({
         clockIn,
         clockOut,
         source: "nfc",
+        ...(breaks ? { breaks } : {}),
       });
     };
 
     // In now: Leon and Quina at the Gasthaus, Renn at the Hotel (planned and tapped in).
-    for (const [key, place, hoursAgo, length] of [
-      ["leon", "Gasthaus", 3, 8],
-      ["quina", "Gasthaus", 2, 7],
-      ["renn", "Hotel", 4, 8],
+    // Quina's end isn't fixed ("…–open", 2026-11-15).
+    for (const [key, place, hoursAgo, length, openEnd] of [
+      ["leon", "Gasthaus", 3, 8, false],
+      ["quina", "Gasthaus", 2, 7, true],
+      ["renn", "Hotel", 4, 8, false],
     ] as const) {
       const start = roundToQuarter(now - hoursAgo * HOUR);
-      await plan(key, place, start, start + length * HOUR);
-      await work(key, place, start + jitter(`${key}now`));
+      await plan(key, place, start, start + length * HOUR, openEnd);
+      // Renn is on a break right now (tapped "Start break" 12 minutes ago).
+      await work(
+        key,
+        place,
+        start + jitter(`${key}now`),
+        undefined,
+        key === "renn" ? [{ start: now - 12 * MINUTE }] : undefined,
+      );
     }
 
-    // Heads-up: Stefan has been in at the Gasthaus for 9h 40m (live warning from 9h 30m).
+    // Heads-up: Stefan has been in at the Gasthaus for 10h 20m, no break tapped: 9h 35m of
+    // work after the legal 45 minutes (live warning from 9h 30m of work).
     {
-      const start = now - (args.managerOpenMinutes ?? 9 * 60 + 40) * MINUTE;
+      const start = now - (args.managerOpenMinutes ?? 10 * 60 + 20) * MINUTE;
       await plan(
         "manager",
         "Gasthaus",
@@ -517,6 +569,10 @@ export const seed = internalMutation({
         "sabrina",
         args.workerOpenAt.place,
         now - args.workerOpenAt.minutesAgo * MINUTE,
+        undefined,
+        args.workerBreakMinutesAgo !== undefined
+          ? [{ start: now - args.workerBreakMinutesAgo * MINUTE }]
+          : undefined,
       );
     }
     if (args.workerPlans) {
@@ -531,6 +587,33 @@ export const seed = internalMutation({
     } else {
       const start = roundToQuarter(now + 2 * HOUR);
       await plan("sabrina", "Hotel", start, start + 8 * HOUR);
+    }
+
+    // Break shift and open ends (2026-11-15), on Friday of this week so the Schedule shows
+    // them: Stefan (Head Chef) 10:00–14:00 + 17:00–21:00, Leon 18:00–open at the Gasthaus;
+    // Sabrina 17:00–open at the Hotel tomorrow (her calendar and Next shift).
+    {
+      const fri = addDays(mondayOf(today), 4);
+      if (fri !== today) {
+        // Their usual plans that day go first (same start minute would look hand-made).
+        for (const key of ["manager", "leon"]) {
+          const usual = await ctx.db
+            .query("plannedShifts")
+            .withIndex("by_employee_start", (q) =>
+              q
+                .eq("employeeId", ids.get(key)!)
+                .gte("start", at(fri, "00:00"))
+                .lt("start", at(addDays(fri, 1), "00:00")),
+            )
+            .collect();
+          for (const r of usual) await ctx.db.delete(r._id);
+        }
+        await plan("manager", "Gasthaus", at(fri, "10:00"), at(fri, "14:00"));
+        await plan("manager", "Gasthaus", at(fri, "17:00"), at(fri, "21:00"));
+        await plan("leon", "Gasthaus", at(fri, "18:00"), at(fri, "22:00"), true);
+      }
+      const tomorrow = addDays(today, 1);
+      await plan("sabrina", "Hotel", at(tomorrow, "17:00"), at(tomorrow, "21:00"), true);
     }
 
     // An edited and a manual shift from earlier this week or last week, for the audit notes.

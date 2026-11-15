@@ -2,8 +2,12 @@
 
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
+import { useState, type MouseEvent, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { StateTag } from "@/components/StateTag";
 import { Button } from "@/components/ui/button";
+import { RowAction } from "@/components/admin/RowAction";
+import { PlaceTags } from "@/components/admin/StaffStatus";
 import {
   berlinDateKey,
   formatDateKey,
@@ -12,13 +16,22 @@ import {
   formatWeekday,
 } from "@/lib/time";
 import { DAILY_LIMIT_MS } from "@/lib/worktime";
+import {
+  dayBreakdown,
+  minutes,
+  shiftBreakdown,
+  type ShiftBreakdown,
+} from "@/lib/breaks";
 
 type ListRow = FunctionReturnType<typeof api.shifts.list>["rows"][number];
 
-/** A row of the Hours list with its day total worked out on the page's clock. */
+/** A row of the Timesheet list with its day total worked out on the page's clock. */
 export type HoursRow = ListRow & {
-  dayTotalMs: number; // all of that person's shifts that day, a running one up to now
+  // All of that person's shifts that day, a running one up to now, as working time: breaks
+  // (tapped, declared, the legal minimum) taken off (rule 11, lib/breaks.ts).
+  dayTotalMs: number;
   dayRunning: boolean; // a shift of that day is still running (≤ 12h), so it can't be checked yet
+  pay: ShiftBreakdown; // this shift: clocked, break and paid time (its day's legal top-up included)
 };
 
 /** Same "forgot to clock out" rule as the tap, My hours and the dashboard (rule 9). */
@@ -31,15 +44,45 @@ export const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
  */
 export function withDayTotals(rows: ListRow[], now: number): HoursRow[] {
   return rows.map((r) => {
-    const running =
-      r.dayOpenSince !== undefined && now - r.dayOpenSince <= STALE_OPEN_MS;
+    const running = r.dayShifts.some(
+      (d) => d.clockOut === undefined && now - d.clockIn <= STALE_OPEN_MS,
+    );
+    const day = dayBreakdown(r.dayShifts, now);
+    // A removed shift isn't part of its day: shown on its own (it never counts).
+    const pay =
+      day.shifts.find((p) => p.shift._id === r._id) ?? shiftBreakdown(r, now);
     return {
       ...r,
-      dayTotalMs: r.dayFinishedMs + (running ? Math.max(0, now - r.dayOpenSince!) : 0),
+      dayTotalMs: day.netMs,
       dayRunning: running,
       dayCheck: running ? undefined : r.dayCheck,
+      pay,
     };
   });
+}
+
+/** "12:30–12:45 (15m)", an open one "14:05–now (12m)". */
+export function breakLine(b: { start: number; end?: number }, now: number): string {
+  const end = b.end ?? now;
+  return `${formatTime(b.start)}–${b.end === undefined ? "now" : formatTime(b.end)} (${formatDuration(end - b.start)})`;
+}
+
+/**
+ * The breaks of a shift in words, for its details and the Excel notes:
+ * "12:30–12:45 (15m) · declared 30m · legal minimum +15m". Empty when there were none.
+ */
+export function breakSummary(
+  r: Pick<HoursRow, "breaks" | "declaredBreakMin" | "pay">,
+  now: number,
+): string {
+  const parts = (r.breaks ?? []).map((b) => breakLine(b, now));
+  if (r.declaredBreakMin !== undefined)
+    parts.push(
+      r.declaredBreakMin === 0 ? "declared none" : `declared ${r.declaredBreakMin}m`,
+    );
+  if (r.pay.legalMs > 0)
+    parts.push(`legal minimum +${minutes(r.pay.legalMs)}m`);
+  return parts.join(" · ");
 }
 
 const ACTION_WORD = { add: "Added", edit: "Edited", remove: "Removed" } as const;
@@ -54,73 +97,202 @@ export function historyLines(r: Pick<ListRow, "history" | "date">): string[] {
     }`;
     const day =
       berlinDateKey(h.clockIn) !== r.date ? `${formatDateKey(berlinDateKey(h.clockIn))} ` : "";
-    return `${ACTION_WORD[h.action]} ${formatDateKey(berlinDateKey(h.at))} by ${h.byName}: “${h.reason}” (${day}${times})`;
+    // Breaks after that change (entries from before breaks existed have none to show).
+    const breaks = [
+      ...(h.breaks ?? []).map(
+        (b) => `${formatTime(b.start)}–${b.end === undefined ? "open" : formatTime(b.end)}`,
+      ),
+      ...(h.declaredBreakMin !== undefined ? [`declared ${h.declaredBreakMin}m`] : []),
+    ];
+    const breakText = breaks.length > 0 ? `, breaks ${breaks.join(", ")}` : "";
+    return `${ACTION_WORD[h.action]} ${formatDateKey(berlinDateKey(h.at))} by ${h.byName}: “${h.reason}” (${day}${times}${breakText})`;
   });
 }
 
-/** "03:20 next day" for a night shift (it ends the next Berlin day but belongs to its start date). */
-export function OutTime({ row: r }: { row: HoursRow }) {
-  if (r.clockOut === undefined) return <>–</>;
-  const nextDay = berlinDateKey(r.clockOut) !== r.date;
+/** "Mon 09.11." (with the year only when the list crosses a year: "Mon 09.11.2026"). */
+export function shortDate(r: Pick<HoursRow, "clockIn" | "date">, withYear: boolean): string {
+  const [y, m, d] = r.date.split("-");
+  return `${formatWeekday(r.clockIn)} ${d}.${m}.${withYear ? y : ""}`;
+}
+
+/**
+ * The shift's own times, first line of the details: "In 07:00 · Out 18:30", a night shift
+ * "Out 03:20 +1 day", an open one "In 16:00 · still clocked in" (or "no clock-out time" once
+ * it's a forgotten clock-out, rule 9).
+ */
+export function InOut({ row: r, now }: { row: HoursRow; now: number }) {
+  const stale = r.clockOut === undefined && now - r.clockIn > STALE_OPEN_MS;
+  return (
+    <span className="tabular-nums">
+      <span className="text-muted-foreground">In</span> {formatTime(r.clockIn)} ·{" "}
+      {r.clockOut === undefined ? (
+        <span>{stale ? "no clock-out time" : "still clocked in"}</span>
+      ) : (
+        <>
+          <span className="text-muted-foreground">Out</span> {formatTime(r.clockOut)}
+          {berlinDateKey(r.clockOut) !== r.date && (
+            <span className="text-muted-foreground"> +1 day</span>
+          )}
+        </>
+      )}
+    </span>
+  );
+}
+
+/** What a Timesheet row needs to show: worked out once, used by the tags, details and actions. */
+export function shiftFacts(r: HoursRow, now: number) {
+  const open = r.clockOut === undefined;
+  const stale = open && now - r.clockIn > STALE_OPEN_MS;
+  const wasChanged =
+    r.originalClockIn !== undefined &&
+    (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut);
+  // 10-hour daily limit (all of that person's shifts that day). Never cut, only flagged (rule 11).
+  const overLimit = !r.voided && r.dayTotalMs > DAILY_LIMIT_MS;
+  const needsCheck = overLimit && !r.dayCheck && !r.dayRunning;
+  const onBreak = r.pay.openBreakSince !== undefined;
+  // Tag only for breaks someone took or said (the legal minimum alone would tag nearly every
+  // row; it shows in the details instead).
+  const hasBreak = r.pay.tappedMs + r.pay.declaredMs > 0;
+  // Breaks changed by an admin (compared with what was there before their first change).
+  const breaksChanged =
+    r.originalBreaks !== undefined &&
+    (JSON.stringify(r.originalBreaks.breaks) !== JSON.stringify(r.breaks ?? []) ||
+      r.originalBreaks.declaredBreakMin !== r.declaredBreakMin);
+  return { open, stale, wasChanged, overLimit, needsCheck, onBreak, hasBreak, breaksChanged };
+}
+
+/**
+ * One line of state words for a shift (no prose): Removed, Over 10h (maroon until an admin
+ * checked the day, then "10h checked"), Still clocked in / Forgot to clock out, Added by hand
+ * / Edited. The reason, editor, old times and every change sit behind `ShiftDetails`.
+ */
+export function ShiftTags({ row: r, now }: { row: HoursRow; now: number }) {
+  const f = shiftFacts(r, now);
   return (
     <>
-      {formatTime(r.clockOut)}
-      {nextDay && (
-        <span className="text-muted-foreground">
-          {" "}
-          next day
-        </span>
+      {r.voided && <StateTag tone="info">Removed</StateTag>}
+      {f.overLimit &&
+        (r.dayCheck ? (
+          <StateTag tone="info">10h checked</StateTag>
+        ) : (
+          <StateTag tone="action">Over 10h</StateTag>
+        ))}
+      {f.open && !f.stale && !r.voided && (
+        <StateTag tone="live">Still clocked in</StateTag>
+      )}
+      {f.onBreak && !r.voided && <StateTag tone="live">On break</StateTag>}
+      {!f.onBreak && f.hasBreak && !r.voided && <StateTag tone="info">Break</StateTag>}
+      {f.stale && !r.voided && <StateTag tone="action">Forgot to clock out</StateTag>}
+      {r.source === "manual" && <StateTag tone="info">Added by hand</StateTag>}
+      {r.source === "nfc" && r.edited && !r.voided && (
+        <StateTag tone="info">Edited</StateTag>
       )}
     </>
   );
 }
 
 /**
- * Status badges + reason line. Shared by the phone cards and the laptop table. `onReviewDay`
- * opens the long-day check right here (no trip to the dashboard).
+ * Opens / closes a shift's details (a ruled block under it). A real button for keyboards and
+ * screen readers; the whole row also toggles on a click (a mouse convenience only).
  */
-export function ShiftNotes({
+export function DetailsToggle({
+  open,
+  controls,
+  onToggle,
+  name,
+}: {
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+  name: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      aria-label={`${open ? "Hide" : "Show"} details of ${name}'s shift`}
+      title={open ? "Hide details" : "Show details"}
+      onClick={(e) => {
+        e.stopPropagation(); // the row's own click would toggle it back
+        onToggle();
+      }}
+      className="inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground no-underline hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+    >
+      <ChevronDown
+        aria-hidden
+        className={`size-5 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+      />
+    </button>
+  );
+}
+
+/**
+ * A click on the row (not on one of its buttons, and not the end of selecting text) toggles
+ * its details. Keyboards use the chevron button instead.
+ */
+export function rowToggleClick(onToggle: () => void) {
+  return (e: MouseEvent) => {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input, select, textarea, [role='button']")) return;
+    if (window.getSelection()?.toString()) return;
+    onToggle();
+  };
+}
+
+/**
+ * The details of one shift, as ruled label/value lines: the day over 10 hours (with Review
+ * day), the latest reason and who changed it, the times before the first change, and every
+ * admin change (oldest first). Shared by the laptop table's sub-row and the phone list.
+ */
+export function ShiftDetails({
   row: r,
   now,
+  id,
   onReviewDay,
 }: {
   row: HoursRow;
   now: number;
+  id: string;
   onReviewDay?: (row: HoursRow) => void;
 }) {
-  const open = r.clockOut === undefined;
-  const stale = open && now - r.clockIn > STALE_OPEN_MS;
-  const wasChanged =
-    r.originalClockIn !== undefined &&
-    (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut);
-  const overLimit = !r.voided && r.dayTotalMs > DAILY_LIMIT_MS;
-  const hasAny =
-    overLimit ||
-    r.voided ||
-    open ||
-    r.source === "manual" ||
-    r.edited ||
-    r.editReason ||
-    wasChanged;
-  if (!hasAny) return null;
-
-  return (
-    <div className="flex flex-wrap items-center gap-1.5 no-underline">
-      {r.voided && <StateTag tone="info">Removed</StateTag>}
-      {/* 10-hour daily limit (all of that person's shifts that day). Never cut, only flagged. */}
-      {overLimit && (
-        <>
-          <StateTag tone={r.dayCheck ? "info" : "action"}>Over 10h</StateTag>
-          <span className="text-xs text-muted-foreground">
-            Day {formatDuration(r.dayTotalMs)}
+  const f = shiftFacts(r, now);
+  const lines: { label: string; value: ReactNode }[] = [
+    { label: "Times", value: <InOut row={r} now={now} /> },
+  ];
+  const breaks = breakSummary(r, now);
+  if (breaks)
+    lines.push({
+      label: "Breaks",
+      value: (
+        <span className="tabular-nums">
+          {breaks}
+          {r.pay.breakMs > 0 && (
+            <span className="text-muted-foreground">
+              {" "}
+              · {formatDuration(r.pay.breakMs)} off · paid{" "}
+              {formatDuration(r.pay.netMs)}
+              {r.clockOut === undefined ? " so far" : ""}
+            </span>
+          )}
+        </span>
+      ),
+    });
+  if (f.overLimit)
+    lines.push({
+      label: "Day total",
+      value: (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span>
+            <span className="font-semibold">{formatDuration(r.dayTotalMs)}</span>
             {r.dayRunning ? " so far" : ""} ·{" "}
             {r.dayRunning
               ? "still clocked in, check it after they clock out"
               : r.dayCheck
                 ? `confirmed: “${r.dayCheck.reason}” · ${r.dayCheck.byName}`
-                : "needs check"}
+                : "over 10 hours, needs check"}
           </span>
-          {!r.dayCheck && !r.dayRunning && onReviewDay && (
+          {f.needsCheck && onReviewDay && (
             <Button
               variant="outline"
               className="h-11 px-3 text-sm"
@@ -130,64 +302,96 @@ export function ShiftNotes({
               Review day
             </Button>
           )}
+        </div>
+      ),
+    });
+  if (r.editReason)
+    lines.push({
+      label: r.voided ? "Removed" : r.source === "manual" && !f.wasChanged ? "Added" : "Reason",
+      value: (
+        <>
+          “{r.editReason}”
+          {r.editedByName && <span className="text-muted-foreground"> · {r.editedByName}</span>}
         </>
-      )}
-      {open && !stale && !r.voided && <StateTag tone="live">Still clocked in</StateTag>}
-      {stale && !r.voided && (
-        <StateTag tone="action">Forgot to clock out</StateTag>
-      )}
-      {r.source === "manual" && <StateTag tone="info">Added by hand</StateTag>}
-      {r.source === "nfc" && r.edited && !r.voided && (
-        <StateTag tone="info">Edited</StateTag>
-      )}
-      {(r.editReason || wasChanged) && (
-        <span className="text-xs text-muted-foreground">
-          {r.editReason && <>“{r.editReason}”</>}
-          {r.editedByName && <> · {r.editedByName}</>}
-          {wasChanged && (
-            <>
-              {" "}
-              · was{" "}
-              {berlinDateKey(r.originalClockIn!) !== r.date &&
-                `${formatDateKey(berlinDateKey(r.originalClockIn!))} `}
-              {formatTime(r.originalClockIn!)}–
-              {r.originalClockOut !== undefined
-                ? formatTime(r.originalClockOut)
-                : "no clock-out"}
-            </>
-          )}
+      ),
+    });
+  if (f.breaksChanged)
+    lines.push({
+      label: "Breaks were",
+      value: (
+        <span className="tabular-nums">
+          {[
+            ...r.originalBreaks!.breaks.map((b) =>
+              `${formatTime(b.start)}–${b.end === undefined ? "open" : formatTime(b.end)}`,
+            ),
+            ...(r.originalBreaks!.declaredBreakMin !== undefined
+              ? [`declared ${r.originalBreaks!.declaredBreakMin}m`]
+              : []),
+          ].join(" · ") || "none"}
         </span>
-      )}
-      {/* Every change, oldest first (the line above shows only the latest one). */}
-      {(r.history?.length ?? 0) > 1 && (
-        <details className="w-full text-xs text-muted-foreground">
-          <summary className="flex min-h-11 cursor-pointer items-center">
-            All changes ({r.history!.length})
-          </summary>
-          <ol className="grid gap-1 pb-1">
-            {historyLines(r).map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ol>
-        </details>
-      )}
-    </div>
+      ),
+    });
+  if (f.wasChanged)
+    lines.push({
+      label: "Was",
+      value: (
+        <span className="tabular-nums">
+          {berlinDateKey(r.originalClockIn!) !== r.date &&
+            `${formatDateKey(berlinDateKey(r.originalClockIn!))} `}
+          {formatTime(r.originalClockIn!)}–
+          {r.originalClockOut !== undefined
+            ? formatTime(r.originalClockOut)
+            : "no clock-out"}
+        </span>
+      ),
+    });
+  if ((r.history?.length ?? 0) > 1)
+    lines.push({
+      label: `All changes (${r.history!.length})`,
+      value: (
+        <ol className="grid gap-1">
+          {historyLines(r).map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ol>
+      ),
+    });
+
+  return (
+    <dl
+      id={id}
+      className="grid gap-x-4 border-l-2 border-foreground pl-3 text-sm no-underline sm:grid-cols-[9rem_1fr]"
+    >
+      {lines.map((l) => (
+        <div key={l.label} className="contents">
+          <dt className="label-mono flex min-h-8 items-center pt-1 text-xs text-muted-foreground sm:pt-0">
+            {l.label}
+          </dt>
+          <dd className="flex min-h-8 items-center pb-1 sm:pb-0">
+            <div className="py-1">{l.value}</div>
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
 /**
- * Phone layout of the Hours list: one card per day (the Berlin date each shift started,
- * rule 3), one block per shift with Edit / Remove. The laptop table shows the same data.
+ * Phone layout of the Timesheet: one list per day like the Schedule's phone view (the Berlin
+ * date each shift started, rule 3; the day's counted hours on the right), one block per shift
+ * with Edit / Remove. The laptop table shows the same data.
  */
 export function HoursCards({
   rows,
   now,
+  today,
   onEdit,
   onVoid,
   onReviewDay,
 }: {
   rows: HoursRow[];
   now: number;
+  today?: string | null;
   onEdit: (row: HoursRow) => void;
   onVoid: (row: HoursRow) => void;
   onReviewDay?: (row: HoursRow) => void;
@@ -200,80 +404,127 @@ export function HoursCards({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {days.map((day) => (
-        <section
-          key={day.date}
-          aria-label={`${formatWeekday(day.first)} ${formatDateKey(day.date)}`}
-          className="border-t border-foreground"
-        >
-          <h3 className="label-mono px-1 pt-2 text-sm">
-            {formatWeekday(day.first)} {formatDateKey(day.date)}
-          </h3>
-          <ul className="divide-y divide-border">
-            {day.rows.map((r) => (
-              <li
-                key={r._id}
-                className={`flex flex-col gap-2 px-1 py-3 ${r.voided ? "text-muted-foreground" : ""}`}
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <span
-                    className={`text-base font-medium ${r.voided ? "line-through" : ""}`}
-                  >
-                    {r.name}
-                  </span>
-                  <span
-                    className={`text-base font-semibold tabular-nums ${r.voided ? "line-through" : ""}`}
-                  >
-                    {r.clockOut === undefined
-                      ? "–"
-                      : formatDuration(r.clockOut - r.clockIn)}
-                  </span>
-                </div>
-                <div
-                  className={`text-base tabular-nums ${r.voided ? "line-through" : ""}`}
-                >
-                  {formatTime(r.clockIn)} –{" "}
-                  {r.clockOut !== undefined ? (
-                    <OutTime row={r} />
-                  ) : now - r.clockIn > STALE_OPEN_MS ? (
-                    "no clock-out time"
-                  ) : (
-                    "now"
-                  )}
-                  {r.locationName && (
-                    <span className="label-mono text-xs text-muted-foreground">
-                      {" "}
-                      · {r.locationName}
-                    </span>
-                  )}
-                </div>
-                <ShiftNotes row={r} now={now} onReviewDay={onReviewDay} />
-                {!r.voided && (
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      className="h-11 flex-1"
-                      onClick={() => onEdit(r)}
-                      aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      className="h-11 flex-1"
-                      onClick={() => onVoid(r)}
-                      aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
-                    >
-                      Remove
-                    </Button>
-                  </div>
+    <div className="flex flex-col gap-4">
+      {days.map((day) => {
+        // Counted like the totals: finished, not removed.
+        // Paid time: breaks and the legal minimum taken off.
+        const dayMs = day.rows.reduce(
+          (sum, r) =>
+            !r.voided && r.clockOut !== undefined ? sum + r.pay.netMs : sum,
+          0,
+        );
+        return (
+          <section
+            key={day.date}
+            aria-label={`${formatWeekday(day.first)} ${formatDateKey(day.date)}`}
+            aria-current={day.date === today ? "date" : undefined}
+            className="border-t border-foreground"
+          >
+            <div className="flex min-h-11 items-center justify-between gap-2 px-1 pt-1">
+              <h3 className="label-mono text-sm">
+                {formatWeekday(day.first)} {formatDateKey(day.date)}
+                {day.date === today && (
+                  <span className="text-brand"> · Today</span>
                 )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+              </h3>
+              {dayMs > 0 && (
+                <span className="label-mono text-xs whitespace-nowrap">
+                  {/* normal-case: durations read "8h 29m", never "8H 29M". */}
+                  <span className="text-sm font-bold normal-case">
+                    {formatDuration(dayMs)}
+                  </span>{" "}
+                  worked
+                </span>
+              )}
+            </div>
+            <ul className="divide-y divide-border">
+              {day.rows.map((r) => (
+                <ShiftItem
+                  key={r._id}
+                  row={r}
+                  now={now}
+                  onEdit={onEdit}
+                  onVoid={onVoid}
+                  onReviewDay={onReviewDay}
+                />
+              ))}
+            </ul>
+          </section>
+        );
+      })}
     </div>
+  );
+}
+
+/**
+ * One shift in the phone list (the day header above gives its date): name, duration and the
+ * details chevron; the place tag and state tags; then In / Out and the rest behind a tap on
+ * the shift (or the chevron); actions at the bottom.
+ */
+function ShiftItem({
+  row: r,
+  now,
+  onEdit,
+  onVoid,
+  onReviewDay,
+}: {
+  row: HoursRow;
+  now: number;
+  onEdit: (row: HoursRow) => void;
+  onVoid: (row: HoursRow) => void;
+  onReviewDay?: (row: HoursRow) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const f = shiftFacts(r, now);
+  const detailsId = `shift-details-phone-${r._id}`;
+  const strike = r.voided ? "line-through" : "";
+  const toggle = () => setOpen((o) => !o);
+  return (
+    <li
+      onClick={rowToggleClick(toggle)}
+      className={`flex cursor-pointer flex-col gap-2 py-2 pl-1 hover:bg-muted/50 ${open ? "bg-muted/50" : ""} ${r.voided ? "text-muted-foreground" : ""}`}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <span className={`min-w-0 truncate text-base font-medium ${strike}`}>{r.name}</span>
+        <span className="flex shrink-0 items-center">
+          <span className={`text-base font-semibold tabular-nums ${strike}`}>
+            {r.clockOut === undefined ? "–" : formatDuration(r.pay.netMs)}
+          </span>
+          <DetailsToggle open={open} controls={detailsId} onToggle={toggle} name={r.name} />
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {r.locationName && <PlaceTags names={[r.locationName]} />}
+        <ShiftTags row={r} now={now} />
+      </div>
+      {open && <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />}
+      {!r.voided && (
+        // The table's row actions (RowAction), aligned with the text above.
+        <div className="-ml-3 flex">
+          {f.needsCheck && onReviewDay && (
+            <RowAction
+              className="text-brand"
+              onClick={() => onReviewDay(r)}
+              aria-label={`Review ${r.name}'s day on ${formatDateKey(r.date)}`}
+            >
+              Review
+            </RowAction>
+          )}
+          <RowAction
+            onClick={() => onEdit(r)}
+            aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
+          >
+            Edit
+          </RowAction>
+          <RowAction
+            tone="danger"
+            onClick={() => onVoid(r)}
+            aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
+          >
+            Remove
+          </RowAction>
+        </div>
+      )}
+    </li>
   );
 }
