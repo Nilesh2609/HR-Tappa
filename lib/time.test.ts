@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatDateRange,
   addDays,
   berlinDateKey,
   berlinToUtc,
@@ -172,5 +173,22 @@ describe("durations", () => {
     expect(formatDuration(8 * 3_600_000 + 29 * 60_000 + 59_000)).toBe("8h 29m");
     expect(formatDuration(59_999)).toBe("0h 0m");
     expect(formatDuration(-5_000)).toBe("0h 0m");
+  });
+});
+
+describe("date ranges (dd.MM.yyyy, shared parts once)", () => {
+  it("same month", () => {
+    expect(formatDateRange("2026-11-09", "2026-11-15")).toBe("09.–15.11.2026");
+  });
+  it("across months", () => {
+    expect(formatDateRange("2026-11-30", "2026-12-06")).toBe("30.11.–06.12.2026");
+  });
+  it("across years", () => {
+    expect(formatDateRange("2026-12-28", "2027-01-03")).toBe(
+      "28.12.2026–03.01.2027",
+    );
+  });
+  it("one day", () => {
+    expect(formatDateRange("2026-11-09", "2026-11-09")).toBe("09.11.2026");
   });
 });

@@ -2,10 +2,9 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { api } from "@/convex/_generated/api";
-import { Button } from "@/components/ui/button";
+import { DateNav } from "@/components/DateNav";
 import { placeColor } from "@/components/admin/StaffStatus";
 import {
   addDays,
@@ -126,27 +125,19 @@ export function WorkerCalendar({ now }: { now: number }) {
         Calendar
       </h2>
 
-      {/* Month navigation */}
-      <div className="flex items-center justify-between gap-2 border-t border-foreground pt-2">
-        <Button
-          variant="outline"
-          className="size-11 p-0"
-          aria-label="Previous month"
-          onClick={() => goMonth(-1)}
-        >
-          <ChevronLeft aria-hidden className="size-5" />
-        </Button>
-        <span className="label-mono text-base" aria-live="polite">
-          {formatMonth(month.from)}
-        </span>
-        <Button
-          variant="outline"
-          className="size-11 p-0"
-          aria-label="Next month"
-          onClick={() => goMonth(1)}
-        >
-          <ChevronRight aria-hidden className="size-5" />
-        </Button>
+      {/* Month navigation (same control as the Schedule): ‹ month › + Today. */}
+      <div className="border-t border-foreground pt-2">
+        <DateNav
+          className="w-full"
+          unit="month"
+          range={formatMonth(month.from)}
+          onStep={goMonth}
+          atToday={month.from === monthRange(today).from}
+          onToday={() => {
+            setMonthStart(monthRange(today).from);
+            setSelected(today);
+          }}
+        />
       </div>
 
       {/* The grid: 7 columns, Monday first. */}
