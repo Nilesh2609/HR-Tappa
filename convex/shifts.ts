@@ -2,6 +2,7 @@ import { ConvexError, v } from "convex/values";
 import {
   addDays,
   berlinDateKey,
+  berlinEndToUtc,
   berlinWallToUtc,
   daysBetween,
   formatDate,
@@ -908,6 +909,19 @@ function toUtc(
   return ms;
 }
 
+/**
+ * Typed clock-out → UTC ms. A clock-out that isn't after the clock-in on the typed date
+ * means the next day (night shift 22:00–06:00 typed on one date, as on the Schedule).
+ */
+function toUtcEnd(
+  clockIn: number,
+  at: { date: string; time: string; first?: boolean },
+  keep?: number,
+): number {
+  const { date } = berlinEndToUtc(clockIn, at.date, at.time, { keep, first: at.first });
+  return toUtc({ ...at, date }, "Clock-out", keep);
+}
+
 function cleanReason(reason: string): string {
   const trimmed = reason.trim();
   if (trimmed.length < 3)
@@ -1063,7 +1077,7 @@ export const edit = mutation({
     const reason = cleanReason(args.reason);
     const clockIn = toUtc(args.clockIn, "Clock-in", shift.clockIn);
     const clockOut = args.clockOut
-      ? toUtc(args.clockOut, "Clock-out", shift.clockOut)
+      ? toUtcEnd(clockIn, args.clockOut, shift.clockOut)
       : undefined;
     await assertValidShift(ctx, shift.employeeId, clockIn, clockOut, shift._id);
 
@@ -1113,7 +1127,7 @@ export const addManual = mutation({
     const reason = cleanReason(args.reason);
     const clockIn = toUtc(args.clockIn, "Clock-in");
     const clockOut = args.clockOut
-      ? toUtc(args.clockOut, "Clock-out")
+      ? toUtcEnd(clockIn, args.clockOut)
       : undefined;
     await assertValidShift(ctx, employee._id, clockIn, clockOut);
 

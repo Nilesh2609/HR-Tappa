@@ -249,3 +249,26 @@ export function berlinWallToUtc(
   if (opts.first === undefined) return "repeated";
   return opts.first ? options[0] : options[1];
 }
+
+/**
+ * A typed clock-out ("HH:mm") for a shift that started at `startMs`, typed against the
+ * shift's start date: if it isn't after the start on that date, it means the next day
+ * (a night shift, 22:00–06:00), as on the Schedule. Compares real moments, not wall times,
+ * so the October night (02:30 summer time → 02:15 winter time) stays on the same date.
+ * `keep` / `first` work as in `berlinWallToUtc`; `date` = the Berlin date that was used.
+ */
+export function berlinEndToUtc(
+  startMs: number,
+  date: string,
+  time: string,
+  opts: { keep?: number; first?: boolean } = {},
+): { ms: number | null | "repeated"; date: string } {
+  const same = berlinWallToUtc(date, time, opts);
+  const later =
+    typeof same === "number"
+      ? same > startMs
+      : berlinToUtcOptions(date, time).some((o) => o > startMs);
+  if (later || same === null || !isDateKey(date)) return { ms: same, date };
+  const next = addDays(date, 1);
+  return { ms: berlinWallToUtc(next, time, opts), date: next };
+}

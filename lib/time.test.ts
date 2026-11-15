@@ -3,6 +3,7 @@ import {
   formatDateRange,
   addDays,
   berlinDateKey,
+  berlinEndToUtc,
   berlinToUtc,
   berlinToUtcOptions,
   berlinWallToUtc,
@@ -190,5 +191,27 @@ describe("date ranges (dd.MM.yyyy, shared parts once)", () => {
   });
   it("one day", () => {
     expect(formatDateRange("2026-11-09", "2026-11-09")).toBe("09.11.2026");
+  });
+});
+
+describe("berlinEndToUtc (clock-out typed on the start date)", () => {
+  const start = berlinToUtc("2026-11-10", "22:00")!;
+  it("later the same day stays on that date", () => {
+    expect(berlinEndToUtc(start, "2026-11-10", "23:30")).toEqual({
+      ms: berlinToUtc("2026-11-10", "23:30"),
+      date: "2026-11-10",
+    });
+  });
+  it("not after the start means the next day", () => {
+    expect(berlinEndToUtc(start, "2026-11-10", "06:00").date).toBe("2026-11-11");
+    expect(berlinEndToUtc(start, "2026-11-10", "22:00").date).toBe("2026-11-11");
+  });
+  it("keeps a stored next-day clock-out exactly (seconds)", () => {
+    const keep = berlinToUtc("2026-11-11", "06:00")! + 42_000;
+    expect(berlinEndToUtc(start, "2026-11-10", "06:00", { keep }).ms).toBe(keep);
+  });
+  it("October night: a repeated next-day time asks which one", () => {
+    const s = berlinToUtc("2026-10-24", "22:00")!;
+    expect(berlinEndToUtc(s, "2026-10-24", "02:30")).toEqual({ ms: "repeated", date: "2026-10-25" });
   });
 });

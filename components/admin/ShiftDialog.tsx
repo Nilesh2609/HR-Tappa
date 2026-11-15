@@ -30,6 +30,7 @@ import { endTimeHint } from "@/lib/timeInput";
 import {
   addDays,
   berlinDateKey,
+  berlinEndToUtc,
   berlinWallToUtc,
   formatDateKey,
   formatDuration,
@@ -124,9 +125,6 @@ function ShiftForm({
         ? formatTime(planned.start)
         : "",
   );
-  const [outDate, setOutDate] = useState(
-    shift?.clockOut !== undefined ? berlinDateKey(shift.clockOut) : startKey,
-  );
   const [outTime, setOutTime] = useState(
     shift?.clockOut !== undefined ? formatTime(shift.clockOut) : "",
   );
@@ -154,23 +152,33 @@ function ShiftForm({
   const inRepeated =
     inTime !== "" &&
     berlinWallToUtc(inDate, inTime, { keep: shift?.clockIn }) === "repeated";
-  const outRepeated =
-    !stillWorking &&
-    outTime !== "" &&
-    berlinWallToUtc(outDate, outTime, { keep: shift?.clockOut }) ===
-      "repeated";
   const inMs = inTime ? toMs(inDate, inTime, shift?.clockIn, inFirst) : null;
-  const outMs =
+  // One date for the shift (rule 3: it belongs to the day it started). A clock-out that
+  // isn't after the clock-in means the next day (night shift), as on the Schedule; the
+  // server decides the same way (`berlinEndToUtc`).
+  const end =
     !stillWorking && outTime
-      ? toMs(outDate, outTime, shift?.clockOut, outFirst)
+      ? inMs !== null
+        ? berlinEndToUtc(inMs, inDate, outTime, {
+            keep: shift?.clockOut,
+            first: outFirst,
+          })
+        : {
+            ms: null,
+            date: outTime <= inTime ? addDays(inDate, 1) : inDate,
+          }
       : null;
+  const outDate = end?.date ?? inDate;
+  const outNextDay = outDate !== inDate;
+  const outRepeated =
+    end !== null &&
+    berlinWallToUtc(outDate, outTime, { keep: shift?.clockOut }) === "repeated";
+  const outMs = typeof end?.ms === "number" ? end.ms : null;
   const preview =
     inMs !== null && outMs !== null
       ? outMs > inMs
-        ? `Duration: ${formatDuration(outMs - inMs)}`
-        : outDate === inDate
-          ? "Clock-out is before clock-in. Ending the next day? Change the clock-out date."
-          : "Clock-out must be after clock-in"
+        ? `Duration: ${formatDuration(outMs - inMs)}${outNextDay ? ` · ends the next day (${formatDateKey(outDate)})` : ""}`
+        : "Clock-out must be after clock-in"
       : null;
 
   const employeeItems = Object.fromEntries(
@@ -313,30 +321,19 @@ function ShiftForm({
         </div>
       )}
 
-      {/* Date over time on phones; side by side from 640px (the dialog is 576px wide). */}
-      <fieldset className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
-        <legend className="label-mono mb-2 text-xs">Clock-in</legend>
-        <div className="grid min-w-0 gap-1">
-          <Label htmlFor="in-date" className="text-muted-foreground">
-            Date
-          </Label>
-          <DateField
-            id="in-date"
-            label="Clock-in date"
-            value={inDate}
-            onChange={(next) => {
-              // Keep the clock-out on the same day (or the next day for night shifts).
-              if (outDate === inDate || outDate === addDays(inDate, 1)) {
-                setOutDate(outDate === inDate ? next : addDays(next, 1));
-              }
-              setInDate(next);
-            }}
-          />
-        </div>
-        <div className="grid min-w-0 gap-1">
-          <Label htmlFor="in-time" className="text-muted-foreground">
-            Time
-          </Label>
+      <div className="grid min-w-0 gap-2">
+        <Label htmlFor="in-date">Date (the day it started)</Label>
+        <DateField
+          id="in-date"
+          label="Shift date"
+          value={inDate}
+          onChange={setInDate}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="grid min-w-0 content-start gap-1">
+          <Label htmlFor="in-time">Clock-in</Label>
           <TimeField
             id="in-time"
             value={inTime}
@@ -344,60 +341,43 @@ function ShiftForm({
             onChange={setInTime}
           />
         </div>
-        {inRepeated && (
-          <RepeatedTimePick
-            name="in-which"
-            time={inTime}
-            value={inFirst}
-            onChange={setInFirst}
-          />
-        )}
-      </fieldset>
-
-      <fieldset
-        className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]"
-        disabled={stillWorking}
-      >
-        <legend className="label-mono mb-2 text-xs">Clock-out</legend>
-        <div className="grid min-w-0 gap-1">
-          <Label htmlFor="out-date" className="text-muted-foreground">
-            Date
-          </Label>
-          <DateField
-            id="out-date"
-            label="Clock-out date"
-            value={outDate}
-            min={inDate}
-            disabled={stillWorking}
-            onChange={setOutDate}
-          />
-        </div>
-        <div className="grid min-w-0 gap-1">
-          <Label htmlFor="out-time" className="text-muted-foreground">
-            Time
+        <div className="grid min-w-0 content-start gap-1">
+          <Label htmlFor="out-time" className="flex items-center gap-2">
+            Clock-out
+            {outNextDay && (
+              <span className="font-sans text-xs font-semibold normal-case tracking-normal text-foreground">
+                +1 day
+              </span>
+            )}
           </Label>
           <TimeField
             id="out-time"
             value={outTime}
             near={inTime}
             disabled={stillWorking}
-            hint={(t) =>
-              inTime && outDate === inDate && t > inTime
-                ? endTimeHint(inTime, t)
-                : null
-            }
+            hint={(t) => (inTime ? endTimeHint(inTime, t) : null)}
             onChange={setOutTime}
           />
         </div>
+        {inRepeated && (
+          <RepeatedTimePick
+            name="in-which"
+            label="Clock-in"
+            time={inTime}
+            value={inFirst}
+            onChange={setInFirst}
+          />
+        )}
         {outRepeated && (
           <RepeatedTimePick
             name="out-which"
+            label="Clock-out"
             time={outTime}
             value={outFirst}
             onChange={setOutFirst}
           />
         )}
-      </fieldset>
+      </div>
 
       <label className="flex min-h-11 items-center gap-2 text-base">
         <input
@@ -450,19 +430,21 @@ function ShiftForm({
  */
 function RepeatedTimePick({
   name,
+  label,
   time,
   value,
   onChange,
 }: {
   name: string;
+  label: string;
   time: string;
   value: boolean | undefined;
   onChange: (first: boolean) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label={`Which ${time}?`} className="grid gap-1 sm:col-span-2">
+    <div role="radiogroup" aria-label={`${label}: which ${time}?`} className="col-span-2 grid gap-1">
       <p className="text-sm">
-        {time} happens twice that night (the clocks go back). Which one?
+        {label}: {time} happens twice that night (the clocks go back). Which one?
       </p>
       {[
         { first: true, label: `First ${time} (summer time, before the change)` },
