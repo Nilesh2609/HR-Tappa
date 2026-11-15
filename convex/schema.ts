@@ -2,6 +2,20 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { staffStatus } from "./lib/staff";
 
+/**
+ * A break inside a worked shift (unpaid, ArbZG §4), from the worker's taps: "Start break" and
+ * the next tap ends it. Server time only (rule 1). `end` missing = on a break right now. The tap
+ * ids make a retried request a no-op, as for clock-in/out.
+ */
+export const breakSpan = v.object({
+  start: v.number(),
+  end: v.optional(v.number()),
+  startTapId: v.optional(v.string()),
+  endTapId: v.optional(v.string()),
+});
+/** A break in a history snapshot (times only). */
+const breakTimes = v.object({ start: v.number(), end: v.optional(v.number()) });
+
 // Data model: see CLAUDE.md §5. All times are UTC milliseconds from the server.
 export default defineSchema({
   employees: defineTable({
@@ -80,8 +94,24 @@ export default defineSchema({
           reason: v.string(),
           clockIn: v.number(),
           clockOut: v.optional(v.number()),
+          // Breaks right after that change (missing on entries from before breaks existed).
+          breaks: v.optional(v.array(breakTimes)),
+          declaredBreakMin: v.optional(v.number()),
         }),
       ),
+    ),
+    // Breaks the worker tapped (Start break → next tap ends it). Missing = none.
+    breaks: v.optional(v.array(breakSpan)),
+    // "Break taken? 30 min", answered on the clock-out receipt (or typed by an admin) when no
+    // break was tapped. 0 = "None". The legal minimum still applies on top (lib/breaks.ts).
+    declaredBreakMin: v.optional(v.number()),
+    // Audit (rule 7): the breaks as they were before the first admin change after breaks
+    // existed. Copied once, like originalClockIn/Out.
+    originalBreaks: v.optional(
+      v.object({
+        breaks: v.array(breakTimes),
+        declaredBreakMin: v.optional(v.number()),
+      }),
     ),
     // Id the /tap page made for the tap that clocked this shift in / out. A "Try again" after
     // an answer got lost sends the same id, so the tap is never recorded twice.
@@ -129,6 +159,8 @@ export default defineSchema({
     // "End not fixed" (e.g. a Gasthaus evening that ends when the last guest leaves). `end` is
     // then the expected end, used for planned hours and checks; shown as "17:00–open".
     openEnd: v.optional(v.boolean()),
+    // Planned unpaid break in minutes (0/15/30/45/60). Planned hours subtract it. Missing = none.
+    breakMin: v.optional(v.number()),
     updatedBy: v.id("employees"),
     updatedAt: v.number(),
     // "Not coming today" (sick, no-show…), marked by an admin on the dashboard. The plan

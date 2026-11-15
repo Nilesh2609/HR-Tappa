@@ -9,6 +9,7 @@ import {
 import { requireAdmin, requireEmployee, requirePlanner } from "./lib/auth";
 import { placesOf, staffStatus } from "./lib/staff";
 import { tappedInFor } from "./lib/planTaps";
+import { PLANNED_BREAK_CHOICES } from "../lib/breaks";
 import {
   addDays,
   berlinDateKey,
@@ -38,6 +39,7 @@ const planRow = v.object({
   end: v.number(),
   jobId: v.optional(v.id("jobs")), // the job for this shift
   openEnd: v.optional(v.boolean()), // end not fixed; `end` is the expected end
+  breakMin: v.optional(v.number()), // planned unpaid break (minutes)
   absenceReason: v.optional(v.string()), // marked "Not coming" on the dashboard, with why
 });
 
@@ -51,6 +53,7 @@ function toRow(p: Doc<"plannedShifts">) {
     end: p.end,
     jobId: p.jobId,
     ...(p.openEnd ? { openEnd: true } : {}),
+    ...(p.breakMin ? { breakMin: p.breakMin } : {}),
     absenceReason: p.absence?.reason,
   };
 }
@@ -283,6 +286,7 @@ export const month = query({
       name: v.string(),
       jobName: v.optional(v.string()),
       openEnd: v.optional(v.boolean()),
+      breakMin: v.optional(v.number()),
       status: staffStatus, // the person's status now (it has no dates yet)
       absenceReason: v.optional(v.string()), // marked "Not coming"
     }),
@@ -315,6 +319,7 @@ export const month = query({
         name: person.name,
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
         ...(p.openEnd ? { openEnd: true } : {}),
+        ...(p.breakMin ? { breakMin: p.breakMin } : {}),
         status: person.status ?? ("working" as const),
         absenceReason: p.absence?.reason,
       });
@@ -438,6 +443,7 @@ const calendarResult = v.object({
       locationName: v.optional(v.string()),
       jobName: v.optional(v.string()),
       openEnd: v.optional(v.boolean()),
+      breakMin: v.optional(v.number()),
     }),
   ),
   worked: v.array(
@@ -447,6 +453,10 @@ const calendarResult = v.object({
       clockIn: v.number(),
       clockOut: v.optional(v.number()),
       locationName: v.optional(v.string()),
+      breaks: v.optional(
+        v.array(v.object({ start: v.number(), end: v.optional(v.number()) })),
+      ),
+      declaredBreakMin: v.optional(v.number()),
     }),
   ),
   // Their next few planned shifts (may be in a later month). The page picks "Next shift"
@@ -458,6 +468,7 @@ const calendarResult = v.object({
       locationName: v.optional(v.string()),
       jobName: v.optional(v.string()),
       openEnd: v.optional(v.boolean()),
+      breakMin: v.optional(v.number()),
     }),
   ),
 });
@@ -520,6 +531,7 @@ async function calendarFor(
         locationName: places.get(p.locationId),
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
         ...(p.openEnd ? { openEnd: true } : {}),
+        ...(p.breakMin ? { breakMin: p.breakMin } : {}),
       })),
     worked: shifts
       .filter((s) => !s.voided && inRange(s.clockIn))
@@ -529,6 +541,8 @@ async function calendarFor(
         clockIn: s.clockIn,
         clockOut: s.clockOut,
         locationName: s.locationId ? places.get(s.locationId) : undefined,
+        breaks: s.breaks?.map((b) => ({ start: b.start, end: b.end })),
+        declaredBreakMin: s.declaredBreakMin,
       })),
     upcoming: upcoming
       .filter((p) => p.absence === undefined)
@@ -538,6 +552,7 @@ async function calendarFor(
         locationName: places.get(p.locationId),
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
         ...(p.openEnd ? { openEnd: true } : {}),
+        ...(p.breakMin ? { breakMin: p.breakMin } : {}),
       })),
   };
 }
@@ -566,7 +581,22 @@ const planInput = {
   jobId: v.optional(v.id("jobs")), // job for this shift; left out = no job
   // End not fixed ("17:00–open"); `end` is then the expected end (planned hours, checks).
   openEnd: v.optional(v.boolean()),
+  // Planned unpaid break in minutes (0, 15, 30, 45 or 60); planned hours subtract it.
+  breakMin: v.optional(v.number()),
 };
+
+/** A planned break: one of the choices, and shorter than the shift. 0 = none (not stored). */
+function checkBreakMin(
+  minutes: number | undefined,
+  times: { start: number; end: number },
+): number | undefined {
+  if (minutes === undefined || minutes === 0) return undefined;
+  if (!(PLANNED_BREAK_CHOICES as readonly number[]).includes(minutes))
+    throw new ConvexError("Planned break: pick none, 15, 30, 45 or 60 minutes");
+  if (minutes * 60_000 >= times.end - times.start)
+    throw new ConvexError("Planned break: it must be shorter than the shift");
+  return minutes;
+}
 
 async function checkJob(ctx: MutationCtx, id: Id<"jobs"> | undefined) {
   if (id === undefined) return undefined;
@@ -676,6 +706,8 @@ export const add = mutation({
         "Second part: it has to start after the first part ends (after the break)",
       );
     const jobId = await checkJob(ctx, args.jobId);
+    // A break shift's two parts already have their break between them.
+    const breakMin = b === null ? checkBreakMin(args.breakMin, a) : undefined;
     const insert = (times: { start: number; end: number }, openEnd?: boolean) =>
       ctx.db.insert("plannedShifts", {
         employeeId: args.employeeId,
@@ -688,6 +720,7 @@ export const add = mutation({
         updatedAt: Date.now(),
       });
     const id = await insert(a, args.openEnd);
+    if (breakMin !== undefined) await ctx.db.patch(id, { breakMin });
     if (b !== null) await insert(b, second?.openEnd);
     return id;
   },
@@ -718,6 +751,7 @@ export const update = mutation({
       start,
       end,
       openEnd: args.openEnd ? true : undefined,
+      breakMin: checkBreakMin(args.breakMin, { start, end }),
       ...(handedOverOrMoved ? { absence: undefined } : {}),
       jobId: await checkJob(ctx, args.jobId),
       updatedBy: me._id,

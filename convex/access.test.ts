@@ -54,6 +54,7 @@ function cases(): Case[] {
     // Everyone signed in (own data only).
     { name: "shifts.tap", level: "employee", call: (c) => c.mutation(api.shifts.tap, { token: TOKENS.gasthaus }) },
     { name: "shifts.mine", level: "employee", call: (c) => c.query(api.shifts.mine, {}) },
+    { name: "shifts.declareBreak", level: "employee", call: (c) => c.mutation(api.shifts.declareBreak, { shiftId, minutes: 30 }) },
     { name: "rota.myCalendar", level: "employee", call: (c) => c.query(api.rota.myCalendar, plan) },
     // Managers and admins (the schedule).
     { name: "rota.week", level: "planner", call: (c) => c.query(api.rota.week, { weekStart: "2026-11-09", locationId: s.gasthaus }) },
