@@ -56,6 +56,7 @@ import {
   formatPlannedTotal,
   planRange,
   planRangeLong,
+  planBreak,
   plannedTotal,
 } from "@/lib/plan";
 import { cn } from "@/lib/utils";
@@ -488,8 +489,15 @@ export default function SchedulePage() {
                                 </span>
                               )}
                             </span>
-                            <span className="shrink-0 text-base whitespace-nowrap tabular-nums">
-                              {timeRange(p)}
+                            <span className="flex shrink-0 flex-col items-end">
+                              <span className="text-base whitespace-nowrap tabular-nums">
+                                {timeRange(p)}
+                              </span>
+                              {!!p.breakMin && (
+                                <span className="label-mono text-xs opacity-80">
+                                  {p.breakMin}m break
+                                </span>
+                              )}
                             </span>
                           </button>
                         </li>
@@ -778,13 +786,19 @@ export default function SchedulePage() {
                                       key={p._id}
                                       type="button"
                                       onClick={() => openEdit(p)}
-                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${planRangeLong(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
+                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${planRangeLong(p)}${planBreak(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
                                       className={cn(
                                         "min-h-11 border px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
                                         flag ? `border-2 ${PLAN_REPLAN}` : PLAN_OK,
                                       )}
                                     >
                                       {timeRange(p)}
+                                      {/* Planned break: subtle, under the time. */}
+                                      {!!p.breakMin && (
+                                        <span className="label-mono block text-[0.6875rem] opacity-80">
+                                          {p.breakMin}m break
+                                        </span>
+                                      )}
                                       {/* Label on its own line (never cut), the reason under it. */}
                                       {flag && (
                                         <span

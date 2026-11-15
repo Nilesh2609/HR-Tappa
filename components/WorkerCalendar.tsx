@@ -1,5 +1,6 @@
 "use client";
 
+import { dayBreakdown } from "@/lib/breaks";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
@@ -121,6 +122,10 @@ export function WorkerCalendar({ now }: { now: number }) {
     (p) => p.date >= month.from && p.date <= month.to,
   ).length;
   const dayWorked = workedOn(selected);
+  // Paid time per worked shift: breaks and the legal minimum taken off (lib/breaks.ts).
+  const paid = new Map(
+    dayBreakdown(dayWorked, now).shifts.map((p) => [p.shift._id, p]),
+  );
 
   return (
     <section
@@ -313,6 +318,13 @@ export function WorkerCalendar({ now }: { now: number }) {
                       </span>
                       <span className="text-lg font-semibold tabular-nums">
                         {range(p)}
+                        {/* Planned break (not paid), subtle after the times. */}
+                        {!!p.breakMin && (
+                          <span className="font-normal text-muted-foreground">
+                            {" "}
+                            · {p.breakMin}m break
+                          </span>
+                        )}
                       </span>
                       {(p.locationName || p.jobName) && (
                         <span className="flex flex-wrap items-center gap-2 text-base text-muted-foreground">
@@ -343,10 +355,15 @@ export function WorkerCalendar({ now }: { now: number }) {
                       {!open && (
                         <span className="font-normal text-muted-foreground">
                           {" "}
-                          · {formatDuration(w.clockOut! - w.clockIn)}
+                          · {formatDuration(paid.get(w._id)?.netMs ?? w.clockOut! - w.clockIn)}
                         </span>
                       )}
                     </span>
+                    {(paid.get(w._id)?.breakMs ?? 0) > 0 && (
+                      <span className="text-sm text-muted-foreground">
+                        {formatDuration(paid.get(w._id)!.breakMs)} break, not paid
+                      </span>
+                    )}
                     {w.locationName && <PlaceTags names={[w.locationName]} />}
                   </li>
                 );

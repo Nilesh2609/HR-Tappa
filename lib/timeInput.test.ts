@@ -7,7 +7,7 @@ import {
   timeSteps,
   wallMinutesBetween,
 } from "./timeInput";
-import { formatPlannedTotal, planRange, plannedTotal } from "./plan";
+import { formatPlannedTotal, planBreak, planRange, plannedTotal } from "./plan";
 import { quickPicksFor } from "./quickPicks";
 
 describe("typed times (TimeField)", () => {
@@ -69,6 +69,16 @@ describe("planned shifts on screen (lib/plan)", () => {
     ]);
     expect(est).toEqual({ ms: 8 * 3600_000, estimate: true });
     expect(formatPlannedTotal(est)).toBe("~8h 0m");
+  });
+
+  it("planned breaks come off planned hours and read ' · 30m break'", () => {
+    const t = plannedTotal([
+      { start: at(8), end: at(16), breakMin: 30 },
+      { start: at(17), end: at(21) },
+    ]);
+    expect(formatPlannedTotal(t)).toBe("11h 30m");
+    expect(planBreak({ breakMin: 30 })).toBe(" · 30m break");
+    expect(planBreak({})).toBe("");
   });
 
   it("quick picks per place; others keep the standard list", () => {

@@ -34,6 +34,8 @@ import { DateField, dayText } from "@/components/fields/DateField";
 import { TimeField } from "@/components/fields/TimeField";
 import { planRange } from "@/lib/plan";
 import { quickPicksFor } from "@/lib/quickPicks";
+import { Segmented } from "@/components/Segmented";
+import { PLANNED_BREAK_CHOICES } from "@/lib/breaks";
 import {
   addDays,
   berlinToUtc,
@@ -99,6 +101,7 @@ export type PlanDialogMode =
         end: number;
         jobId?: Id<"jobs">;
         openEnd?: boolean; // end not fixed ("17:00–open"); `end` is the expected end
+        breakMin?: number; // planned unpaid break (minutes)
         absenceReason?: string; // marked "Not coming" on the dashboard
       };
     };
@@ -204,6 +207,8 @@ function PlanForm({
         }
       : EMPTY_PART,
   ]);
+  // Planned unpaid break (one shift only; a break shift has its break between the parts).
+  const [breakMin, setBreakMin] = useState<string>(String(plan?.breakMin ?? 0));
   const setPart = (i: number, change: Partial<Part>) =>
     setParts((ps) => ps.map((p, k) => (k === i ? { ...p, ...change } : p)));
   // Job for this shift: starts as the person's usual job and follows the person chosen,
@@ -362,6 +367,7 @@ function PlanForm({
       end: first.end,
       ...(first.openEnd ? { openEnd: true } : {}),
       ...(job !== NO_JOB ? { jobId: job as Id<"jobs"> } : {}),
+      ...(!second && breakMin !== "0" ? { breakMin: Number(breakMin) } : {}),
     };
     const said = parts
       .map((p) => `${p.start}–${p.openEnd ? "open" : p.end}`)
@@ -682,6 +688,31 @@ function PlanForm({
           }
         />
       ))}
+
+      {!two && (
+        <div className="grid gap-2">
+          <span id="plan-break" className="label-mono text-xs">
+            Planned break (not paid)
+          </span>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Segmented
+              label="Planned break"
+              value={breakMin}
+              onChange={setBreakMin}
+              options={PLANNED_BREAK_CHOICES.map((m) => ({
+                value: String(m),
+                label: m === 0 ? "None" : `${m}m`,
+              }))}
+            />
+            {breakMin !== "0" && previews[0] && (
+              <span className="text-sm text-muted-foreground" aria-live="polite">
+                {parts[0].openEnd ? "About " : ""}
+                {formatDuration(previews[0].ms - Number(breakMin) * 60_000)} paid
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {mode.kind === "add" && !two && (
         <Button
