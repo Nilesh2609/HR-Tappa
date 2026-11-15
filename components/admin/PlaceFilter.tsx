@@ -3,6 +3,7 @@
 import { useId } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { placeColor } from "@/components/admin/StaffStatus";
+import { segGroup, segItem } from "@/components/DateNav";
 import { cn } from "@/lib/utils";
 
 export const ALL_PLACES = "all";
@@ -60,8 +61,9 @@ export function PlaceFilter({
         role="group"
         aria-labelledby={labelId}
         className={cn(
-          "flex flex-wrap",
-          look === "tags" && (hideLabel ? "gap-1.5" : "gap-2"),
+          look === "tags"
+            ? cn("flex flex-wrap", hideLabel ? "gap-1.5" : "gap-2")
+            : cn(segGroup, "w-fit"),
         )}
       >
         {options.map((o) => {
@@ -106,7 +108,8 @@ export function PlaceFilter({
               title={tip}
               onClick={toggle}
               className={cn(
-                "relative -ml-px inline-flex h-11 items-center border border-foreground whitespace-nowrap first:ml-0 hover:bg-muted focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                segItem,
+                "whitespace-nowrap",
                 hideLabel ? "px-2.5 text-sm" : "px-3 text-base",
                 on &&
                   "bg-foreground font-bold text-background hover:bg-foreground",
