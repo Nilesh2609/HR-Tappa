@@ -298,7 +298,11 @@ export default function SchedulePage() {
       <PageHeader
         title="Schedule"
         actions={
-          <Button className="h-11 w-full px-5 text-base sm:w-auto" onClick={openCreate}>
+          <Button
+            variant="brand"
+            className="h-11 w-full px-5 text-base sm:w-auto"
+            onClick={openCreate}
+          >
             <Plus aria-hidden className="size-4" /> Create new schedule
           </Button>
         }
