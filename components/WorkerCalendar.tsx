@@ -236,7 +236,7 @@ export function WorkerCalendar({ now }: { now: number }) {
             <span className="flex items-center gap-1">
               <span
                 aria-hidden
-                className="inline-block h-2 w-4 border border-[#C9A35A] bg-[#F3E4C8]"
+                className="inline-block h-2 w-4 border border-[#B5693F] bg-[#EFD5C2]"
               />
               Planned
             </span>

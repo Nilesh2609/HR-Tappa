@@ -257,7 +257,7 @@ export default function SchedulePage() {
       date,
       employeeId,
     });
-  // "Create new schedule" (header): the same dialog, nothing chosen yet; the place can be
+  // "Plan schedule" (header): the same dialog, nothing chosen yet; the place can be
   // changed inside. Day = today if it's on screen, else the first day shown.
   const openCreate = () => {
     if (!place) return;
@@ -303,7 +303,7 @@ export default function SchedulePage() {
             className="h-11 w-full px-5 text-base sm:w-auto"
             onClick={openCreate}
           >
-            <Plus aria-hidden className="size-4" /> Create new schedule
+            <Plus aria-hidden className="size-4" /> Plan schedule
           </Button>
         }
         description={
