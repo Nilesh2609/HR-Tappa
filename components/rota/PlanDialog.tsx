@@ -659,9 +659,12 @@ function PlanForm({
           {/* The main button comes first in the code, so Enter saves and closes; `order`
               puts it on the right on laptops and on top on phones. */}
           <div className="flex flex-col gap-2 sm:flex-row">
+            {/* Maroon main button: Nilesh's choice for this dialog (2026-11-15, exception to
+                "everyday buttons are black"). */}
             <Button
               type="submit"
               value="close"
+              variant="brand"
               className="order-1 h-11 px-5 text-base sm:order-3"
               disabled={saving}
             >
