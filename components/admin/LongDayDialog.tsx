@@ -44,7 +44,7 @@ const REASONS = ["Busy evening", "Private party", "Staff shortage", "Event"];
 const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 
 /**
- * The same check opened from the Hours page, where only the person and the date are known:
+ * The same check opened from the Timesheet page, where only the person and the date are known:
  * loads that whole day (all places) first.
  */
 export function LongDayCheck({
@@ -60,7 +60,7 @@ export function LongDayCheck({
 
 /**
  * Check a day over the 10-hour limit (ArbZG §3) and confirm it with a reason. The times are
- * never cut or changed here; wrong times are fixed on the Hours page as usual.
+ * never cut or changed here; wrong times are fixed on the Timesheet page as usual.
  */
 export function LongDayDialog({
   day,
@@ -165,12 +165,12 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
       <p className="text-sm text-muted-foreground">
         A time is wrong (e.g. forgot to clock out)? Don&apos;t confirm:{" "}
         <Link
-          // Opens Hours on exactly this person and day, so the shift is right there to edit.
-          href={`/admin/hours?from=${day.date}&to=${day.date}&employee=${day.employeeId}`}
+          // Opens the Timesheet on exactly this person and day, so the shift is right there to edit.
+          href={`/admin/timesheet?from=${day.date}&to=${day.date}&employee=${day.employeeId}`}
           onClick={onDone}
           className="underline underline-offset-4 hover:text-brand"
         >
-          fix the times on Hours
+          fix the times on the Timesheet
         </Link>{" "}
         first.
       </p>

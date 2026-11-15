@@ -282,7 +282,7 @@ export default function AdminDashboard() {
                           {formatDuration(now - s.clockIn)}
                         </span>
                       </span>
-                      {/* Left without tapping out? Fix it here instead of on Hours. */}
+                      {/* Left without tapping out? Fix it here instead of on the Timesheet. */}
                       <Button
                         variant="ghost"
                         className="h-11 px-2 text-sm text-foreground underline underline-offset-4"

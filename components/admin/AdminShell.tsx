@@ -19,7 +19,7 @@ type NavLink = { href: string; label: string };
 const ADMIN_LINKS: NavLink[] = [
   { href: "/admin", label: "Dashboard" },
   { href: "/schedule", label: "Schedule" },
-  { href: "/admin/hours", label: "Hours" },
+  { href: "/admin/timesheet", label: "Timesheet" },
   { href: "/admin/employees", label: "Staff" },
 ];
 const ADMIN_SETUP: NavLink[] = [

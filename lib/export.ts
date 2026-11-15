@@ -1,4 +1,4 @@
-// Builds the .xlsx export of the Hours page (roadmap step 10). Runs in the manager's
+// Builds the .xlsx export of the Timesheet page (roadmap step 10). Runs in the admin's
 // browser; exceljs is loaded only when they click Export, so the page stays light.
 
 import {
@@ -128,7 +128,7 @@ function slug(text: string): string {
 export function exportFileName(input: ExportInput): string {
   const who = input.employeeName ? `_${slug(input.employeeName)}` : "";
   const where = input.placeName ? `_${slug(input.placeName)}` : "";
-  return `hours_${input.from}_to_${input.to}${where}${who}.xlsx`;
+  return `timesheet_${input.from}_to_${input.to}${where}${who}.xlsx`;
 }
 
 /** Creates the workbook: a "Shifts" sheet (one row per shift) and a "Totals" sheet. */

@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { REDIRECTS } from "./lib/redirects";
 
 // NEXT_PUBLIC_LOCAL_AUTH=1 is set only by `scripts/screenshots.mjs` (local screenshots, no
 // Clerk keys): Clerk is swapped for a tiny stand-in that signs in with a local test token, and
@@ -6,9 +7,9 @@ import type { NextConfig } from "next";
 const localAuth = process.env.NEXT_PUBLIC_LOCAL_AUTH === "1";
 
 const nextConfig: NextConfig = {
-  // "Rota" was renamed "Schedule" (2026-11-06); old bookmarks and links keep working.
+  // Renamed pages ("Rota" → Schedule, "Hours" → Timesheet); old links keep working.
   async redirects() {
-    return [{ source: "/rota", destination: "/schedule", permanent: true }];
+    return REDIRECTS;
   },
   ...(localAuth && {
     distDir: ".next-local",

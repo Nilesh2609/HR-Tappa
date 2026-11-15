@@ -17,7 +17,8 @@ import {
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import { MonthView } from "@/components/rota/MonthView";
 import { RoomsCell } from "@/components/rota/RoomsCell";
-import { DateNav, navBox } from "@/components/DateNav";
+import { DateNav } from "@/components/DateNav";
+import { Segmented } from "@/components/Segmented";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -41,12 +42,13 @@ import {
   addDays,
   berlinDateKey,
   berlinToUtc,
-  daysBetween,
   formatDateKey,
   formatDateRange,
   formatMonth,
   formatWeekday,
   monthRange,
+  relativeMonthLabel,
+  relativeWeekLabel,
   weekDateKeys,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
@@ -195,33 +197,9 @@ export default function SchedulePage() {
       });
   }
 
-  // "This week", "Next week", "In 2 weeks", "Last week", "3 weeks ago".
-  const weeksAway = Math.round(daysBetween(thisWeek, shownWeek) / 7);
-  const weekLabel =
-    weeksAway === 0
-      ? "This week"
-      : weeksAway === 1
-        ? "Next week"
-        : weeksAway === -1
-          ? "Last week"
-          : weeksAway > 1
-            ? `In ${weeksAway} weeks`
-            : `${-weeksAway} weeks ago`;
-  // The same for months: "This month", "Next month", "In 2 months", "3 months ago".
-  const monthsAway =
-    (Number(shownMonth.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 +
-    Number(shownMonth.slice(5, 7)) -
-    Number(thisMonth.slice(5, 7));
-  const monthLabel =
-    monthsAway === 0
-      ? "This month"
-      : monthsAway === 1
-        ? "Next month"
-        : monthsAway === -1
-          ? "Last month"
-          : monthsAway > 1
-            ? `In ${monthsAway} months`
-            : `${-monthsAway} months ago`;
+  // "This week", "In 3 weeks", "Last month"… (lib/time, shared with the Timesheet).
+  const weekLabel = relativeWeekLabel(thisWeek, shownWeek);
+  const monthLabel = relativeMonthLabel(thisMonth, shownMonth);
   const relativeLabel = view === "week" ? weekLabel : monthLabel;
   const rangeText =
     view === "week" ? formatDateRange(days[0], days[6]) : formatMonth(shownMonth);
@@ -325,24 +303,15 @@ export default function SchedulePage() {
         className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
       >
         <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:w-auto">
-          <div role="group" aria-label="View" className="flex shrink-0">
-            {(["week", "month"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                aria-pressed={view === v}
-                onClick={() => setView(v)}
-                className={cn(
-                  navBox,
-                  "-ml-px px-3 first:ml-0",
-                  view === v &&
-                    "bg-foreground font-bold text-background hover:bg-foreground",
-                )}
-              >
-                {v === "week" ? "Week" : "Month"}
-              </button>
-            ))}
-          </div>
+          <Segmented
+            label="View"
+            options={[
+              { value: "week", label: "Week" },
+              { value: "month", label: "Month" },
+            ]}
+            value={view}
+            onChange={setView}
+          />
           <DateNav
             className="w-full sm:w-auto"
             unit={view}
