@@ -663,7 +663,9 @@ export default function SchedulePage() {
           </div>
 
           {/* Laptops and tablets: people × days. */}
-          <div className="hidden overflow-x-auto border-t border-foreground md:block">
+          {/* `relative` makes this the containing block of the hidden (sr-only, absolute) place
+              labels inside the table, so they are clipped here and can't widen the whole page. */}
+          <div className="relative hidden overflow-x-auto border-t border-foreground md:block">
             {/* 58rem fits next to the sidebar on a 1280px laptop (Sunday and Hours stay in view);
                 narrower screens scroll sideways with the names pinned. */}
             <table className="w-full min-w-[58rem] table-fixed border-collapse text-sm">
