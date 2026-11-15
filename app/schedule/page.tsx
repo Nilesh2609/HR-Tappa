@@ -404,17 +404,21 @@ export default function SchedulePage() {
                       )}
                     </h2>
                     {/* Day summary: at the Hotel, booked rooms that night (tap to change),
-                        then people planned (or the chosen person's shifts). */}
-                    <div className="flex items-center gap-3">
+                        then staff on (or the chosen person's shifts): "23 ROOMS ✎ · 2 STAFF ON". */}
+                    <div className="flex items-center gap-2">
                       {hasRooms && placeId !== null && (
-                        <RoomsCell
-                          withWord
-                          locationId={placeId as Id<"locations">}
-                          date={d}
-                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
-                          rooms={roomsOn(d)}
-                          className="border-r border-border pr-3"
-                        />
+                        <>
+                          <RoomsCell
+                            withWord
+                            locationId={placeId as Id<"locations">}
+                            date={d}
+                            dayLabel={`${dayName(d)} ${shortDate(d)}`}
+                            rooms={roomsOn(d)}
+                          />
+                          <span aria-hidden className="text-muted-foreground">
+                            ·
+                          </span>
+                        </>
                       )}
                       <span className="label-mono text-xs whitespace-nowrap">
                         {chosen ? (
@@ -429,7 +433,7 @@ export default function SchedulePage() {
                             <span className="text-sm font-bold">
                               {uniquePeople(dayPlans)}
                             </span>{" "}
-                            {uniquePeople(dayPlans) === 1 ? "person" : "people"}
+                            staff on
                           </>
                         )}
                       </span>
@@ -567,7 +571,7 @@ export default function SchedulePage() {
               </colgroup>
               <thead>
                 {/* Day summary above the day names: at the Hotel, booked rooms that night
-                    (click to change; first, Nilesh 2026-11-15), then people planned (unique,
+                    (click to change; first, Nilesh 2026-11-15), then staff on (unique people,
                     so a split day counts once; always everyone, also with one person picked). */}
                 {hasRooms && placeId !== null && (
                   <tr className="border-b border-border">
@@ -575,10 +579,7 @@ export default function SchedulePage() {
                       scope="row"
                       className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
                     >
-                      Rooms
-                      <span className="block text-muted-foreground">
-                        Booked
-                      </span>
+                      Rooms booked
                     </th>
                     {days.map((d) => (
                       <td
@@ -602,7 +603,7 @@ export default function SchedulePage() {
                     scope="row"
                     className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
                   >
-                    People
+                    Staff on
                     {chosen && (
                       <span className="block text-muted-foreground">
                         Everyone

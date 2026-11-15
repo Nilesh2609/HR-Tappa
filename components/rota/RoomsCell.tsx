@@ -26,7 +26,7 @@ export function RoomsCell({
   date: string;
   dayLabel: string; // "Mon 16.11.", for screen readers
   rooms: number | undefined;
-  withWord?: boolean; // phone day header: "ROOMS 23" (laptop has the word in the row label)
+  withWord?: boolean; // phone day header: "23 ROOMS" (laptop has the word in the row label)
   className?: string;
 }) {
   const setRooms = useMutation(api.rota.setRooms);
@@ -71,11 +71,6 @@ export function RoomsCell({
           void commit();
         }}
       >
-        {withWord && (
-          <span aria-hidden className="label-mono text-xs">
-            Rooms
-          </span>
-        )}
         <input
           // A plain input (not shadcn's) so it fits a narrow day column.
           autoFocus
@@ -109,6 +104,11 @@ export function RoomsCell({
         >
           <Check aria-hidden className="size-4" />
         </button>
+        {withWord && (
+          <span aria-hidden className="label-mono text-xs">
+            Rooms
+          </span>
+        )}
       </form>
     );
   }
@@ -123,7 +123,6 @@ export function RoomsCell({
         className,
       )}
     >
-      {withWord && <span className="label-mono text-xs">Rooms</span>}
       <span
         className={cn(
           "text-base font-bold",
@@ -132,6 +131,7 @@ export function RoomsCell({
       >
         {rooms ?? "–"}
       </span>
+      {withWord && <span className="label-mono text-xs">Rooms</span>}
       <Pencil
         aria-hidden
         className="size-3 text-muted-foreground group-hover:text-foreground"
