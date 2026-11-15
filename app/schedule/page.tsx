@@ -297,12 +297,14 @@ export default function SchedulePage() {
         }
       />
 
-      {/* One toolbar: view + dates on the left, place + person on the right (wraps on phones). */}
+      {/* One compact toolbar, same as the Timesheet (2026-11-15): view + dates on the left,
+          place + person pushed right from 1280px (wraps below, stacks on phones). No visible
+          PLACE / PERSON labels: screen readers still get them. */}
       <section
         aria-label="Calendar"
-        className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3"
+        className="flex flex-wrap items-center gap-x-2 gap-y-2"
       >
-        <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:w-auto">
+        <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
           <Segmented
             label="View"
             options={[
@@ -327,18 +329,21 @@ export default function SchedulePage() {
             }}
           />
         </div>
-        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+        <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
           {places.length > 1 && (
             <PlaceFilter
               label="Place"
+              hideLabel
               places={places}
               value={placeId ?? ""}
               allowAll={false}
               onChange={setPlaceChoice}
             />
           )}
-          <div className="grid gap-1">
-            <Label htmlFor="schedule-person">Person</Label>
+          <div>
+            <Label htmlFor="schedule-person" className="sr-only">
+              Person
+            </Label>
             <Select
               items={personItems}
               value={chosen?._id ?? EVERYONE}
@@ -346,7 +351,7 @@ export default function SchedulePage() {
                 setPersonChoice(typeof value === "string" ? value : EVERYONE)
               }
             >
-              <SelectTrigger id="schedule-person" className="h-11 w-56 text-base">
+              <SelectTrigger id="schedule-person" className="h-11 w-36 text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -578,11 +583,11 @@ export default function SchedulePage() {
               {/* Column widths here: with table-fixed the first row decides them, and that is
                   now the summary row, not the day names. */}
               <colgroup>
-                <col className="w-36" />
+                <col className="w-[144px]" />
                 {days.map((d) => (
                   <col key={d} />
                 ))}
-                <col className="w-20" />
+                <col className="w-[84px]" />
               </colgroup>
               <thead>
                 {/* Day summary above the day names: at the Hotel, booked rooms that night

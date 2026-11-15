@@ -166,3 +166,19 @@
     transition: none !important;
   }
 }
+
+/* Compact density (Nilesh, 2026-11-15: "everything seems big, make it small"). Admin and
+   manager pages (AdminShell marks itself with data-density="compact") on a desk: at least
+   1024px wide and a mouse/trackpad. Instead of per-page overrides the theme scales: body text
+   14px (root font size), spacing so that h-11 controls are 36px, and the small text sizes kept
+   readable (text-sm 13px, text-xs/mono labels 12px). `html:has(…)` also covers dialogs, which
+   are rendered outside the shell. Touch screens, phones and worker pages (/tap, /me, sign-in)
+   have no marker, so they keep 16px text and 44px targets. */
+@media (min-width: 1024px) and (pointer: fine) {
+  html:has([data-density="compact"]) {
+    font-size: 87.5%;
+    --spacing: calc(36px / 11);
+    --text-sm: 13px;
+    --text-xs: 12px;
+  }
+}

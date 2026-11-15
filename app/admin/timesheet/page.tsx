@@ -89,6 +89,9 @@ type Period = "week" | "month" | "custom";
 
 const ALL = "all";
 const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
+// Totals strip hidden for now (Nilesh, 2026-11-15). The sums are still worked out here and
+// the Excel export keeps its "Totals" sheet; set to true to show the strip again.
+const SHOW_TOTALS = false;
 
 export default function TimesheetPage() {
   // useSearchParams needs a Suspense boundary in the App Router.
@@ -393,14 +396,15 @@ function TimesheetView({
         }
       />
 
-      {/* One toolbar like the Schedule: period + dates on the left, place, person and
-          "Show removed" on the right (wraps on phones). */}
+      {/* One compact toolbar like the Schedule (2026-11-15): period + dates, then place, person
+          and "Removed", one row from 1280px (filters pushed right), up to two rows below,
+          stacked on phones. No visible PLACE / PERSON labels: screen readers still get them. */}
       <section
         aria-label="Period and filters"
         className="flex flex-col gap-3"
       >
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 sm:w-auto">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+          <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
             <Segmented
               label="Period"
               options={[
@@ -466,18 +470,21 @@ function TimesheetView({
               )
             )}
           </div>
-          <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
             {places !== undefined && places.length > 1 && (
               <PlaceFilter
                 label="Place"
+                hideLabel
                 look="tags"
                 places={places}
                 value={place}
                 onChange={setPlace}
               />
             )}
-            <div className="grid gap-1">
-              <Label htmlFor="employee-filter">Person</Label>
+            <div>
+              <Label htmlFor="employee-filter" className="sr-only">
+                Person
+              </Label>
               <Select
                 items={employeeItems}
                 value={employee}
@@ -487,7 +494,7 @@ function TimesheetView({
               >
                 <SelectTrigger
                   id="employee-filter"
-                  className="h-11 w-56 text-base"
+                  className="h-11 w-36 text-sm"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -501,14 +508,19 @@ function TimesheetView({
                 </SelectContent>
               </Select>
             </div>
-            <label className="flex h-11 items-center gap-2 text-base text-muted-foreground">
+            <label
+              title="Show removed shifts"
+              className="flex h-11 items-center gap-2 text-sm text-muted-foreground"
+            >
               <input
                 type="checkbox"
                 className="size-5 accent-foreground"
                 checked={showVoided}
                 onChange={(e) => setShowVoided(e.target.checked)}
               />
-              Show removed shifts{voidedCount > 0 ? ` (${voidedCount})` : ""}
+              <span aria-hidden>Removed</span>
+              <span className="sr-only">Show removed shifts</span>
+              {voidedCount > 0 && <span>({voidedCount})</span>}
             </label>
           </div>
         </div>
@@ -532,7 +544,21 @@ function TimesheetView({
         // Very wide screens (≥1536px): table on the left, totals beside it, staying in view.
         // Otherwise totals sit above the table (names in columns), so the table keeps its
         // full width.
-        <div className="grid items-start gap-x-10 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <div
+          className={
+            SHOW_TOTALS
+              ? "grid items-start gap-x-10 gap-y-6 2xl:grid-cols-[minmax(0,1fr)_22rem]"
+              : "grid items-start gap-y-3"
+          }
+        >
+          {/* Strip hidden: the "not counted" hint stays as a quiet line, only when it matters. */}
+          {!SHOW_TOTALS && openCount > 0 && (
+            <p className="label-mono text-xs text-muted-foreground">
+              <span className="font-bold text-foreground">{openCount}</span>{" "}
+              without clock-out · not counted in the hours
+            </p>
+          )}
+          {SHOW_TOTALS && (
           <section
             aria-labelledby="totals-heading"
             className="border-t border-foreground 2xl:sticky 2xl:top-6 2xl:order-2"
@@ -588,6 +614,7 @@ function TimesheetView({
               </>
             )}
           </section>
+          )}
 
           <div className="min-w-0 2xl:order-1">
             {visible.length === 0 ? (
