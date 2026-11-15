@@ -31,6 +31,7 @@ function tapArgs(a: {
   confirm?: boolean;
   otherPlace?: "switch" | "clockOut";
   long?: "clockOut" | "newShift";
+  act?: "startBreak" | "endBreak" | "clockOut";
 }) {
   return { token: TOKENS.gasthaus, ...a };
 }
@@ -45,12 +46,18 @@ describe("toggle and server time (rule 1)", () => {
     const a = await tap();
     expect(a).toMatchObject({ status: "clocked_in", at: START, locationName: "Gasthaus" });
     advance(8 * HOUR + 30 * 1000);
-    const b = await tap();
+    // Clocked in: the tap asks "Start break or clock out?" and changes nothing yet.
+    expect(await tap()).toMatchObject({ status: "choose", clockIn: START });
+    const b = await tap({ act: "clockOut" });
     expect(b).toMatchObject({
       status: "clocked_out",
       clockIn: START,
       at: START + 8 * HOUR + 30 * 1000,
-      dayTotalMs: 8 * HOUR + 30 * 1000,
+      // Working time: no break tapped, so the legal 30 minutes come off (lib/breaks.ts).
+      dayTotalMs: 7.5 * HOUR + 30 * 1000,
+      netMs: 7.5 * HOUR + 30 * 1000,
+      legalMs: 30 * MINUTE,
+      askBreak: true,
     });
     const [shift] = await allShifts(t);
     expect(shift).toMatchObject({
@@ -122,10 +129,10 @@ describe("double-tap guard (rule 8)", () => {
     expect(await allShifts(t)).toHaveLength(1);
   });
 
-  it("at 2 minutes it toggles normally", async () => {
+  it("at 2 minutes it no longer asks the double-tap question", async () => {
     await tap();
     advance(2 * MINUTE);
-    expect((await tap()).status).toBe("clocked_out");
+    expect((await tap()).status).toBe("choose");
   });
 });
 
@@ -189,9 +196,15 @@ describe("clocked in at the other place", () => {
 });
 
 describe("long open shift: 12–16h asks, over 16h starts new (rule 9: never auto-close)", () => {
-  it("up to 12h a tap simply clocks out", async () => {
-    await insertShift(t, s.worker, s.gasthaus, START - 12 * HOUR);
-    expect(await tap()).toMatchObject({ status: "clocked_out", dayTotalMs: 12 * HOUR });
+  it("up to 12h a tap asks break or clock out, as usual", async () => {
+    await insertShift(t, s.worker, s.gasthaus, START - 12 * HOUR + MINUTE);
+    expect(await tap()).toMatchObject({ status: "choose" });
+    // 12h of work without a break: 45 minutes come off for the 10-hour count.
+    const r = await tap({ act: "clockOut" });
+    expect(r.status).toBe("clocked_out");
+    // (± 1 ms: convex-test moves the clock on after a write)
+    if (r.status === "clocked_out")
+      expect(Math.abs(r.dayTotalMs - (11.25 * HOUR - MINUTE))).toBeLessThan(5);
   });
 
   it("12–16h: asks 'Clock out now?' and changes nothing", async () => {
@@ -224,7 +237,7 @@ describe("long open shift: 12–16h asks, over 16h starts new (rule 9: never aut
       status: "clocked_out",
       clockIn: START - 14 * HOUR,
       at: START + 10 * 1000,
-      dayTotalMs: 14 * HOUR + 10 * 1000,
+      dayTotalMs: 13.25 * HOUR + 10 * 1000, // 14h, 45 min legal break off
     });
     const rows = await allShifts(t);
     expect(rows).toHaveLength(1);
@@ -300,9 +313,9 @@ describe("tapId: a repeated request is never recorded twice", () => {
 
   it("same tapId after a clock-out: doesn't clock in again", async () => {
     await insertShift(t, s.worker, s.gasthaus, START - 8 * HOUR);
-    await tap({ tapId: "tap-out" });
+    await tap({ tapId: "tap-out", act: "clockOut" });
     advance(5 * MINUTE);
-    expect(await tap({ tapId: "tap-out" })).toMatchObject({
+    expect(await tap({ tapId: "tap-out", act: "clockOut" })).toMatchObject({
       status: "unchanged",
       why: "already_saved",
     });
@@ -312,7 +325,8 @@ describe("tapId: a repeated request is never recorded twice", () => {
   it("a new tapId toggles normally", async () => {
     await tap({ tapId: "a" });
     advance(5 * MINUTE);
-    expect((await tap({ tapId: "b" })).status).toBe("clocked_out");
+    expect((await tap({ tapId: "b" })).status).toBe("choose");
+    expect((await tap({ tapId: "b", act: "clockOut" })).status).toBe("clocked_out");
   });
 
   it("another person's tapId doesn't block this one", async () => {
@@ -328,7 +342,7 @@ describe("clock-out over a planned break (split day)", () => {
     await insertPlan(t, s.worker, s.gasthaus, berlin(D, "08:00"), berlin(D, "13:00"), s.manager);
     await insertPlan(t, s.worker, s.gasthaus, berlin(D, "18:00"), berlin(D, "22:00"), s.manager);
     await insertShift(t, s.worker, s.gasthaus, berlin(D, "08:00"));
-    expect(await tap()).toMatchObject({
+    expect(await tap({ act: "clockOut" })).toMatchObject({
       status: "clocked_out",
       plannedBreak: { from: berlin(D, "13:00"), to: berlin(D, "18:00") },
     });
@@ -341,7 +355,7 @@ describe("clock-out over a planned break (split day)", () => {
     await insertPlan(t, s.worker, s.gasthaus, berlin(D, "13:30"), berlin(D, "17:00"), s.manager);
     await insertPlan(t, s.worker, s.gasthaus, berlin(D, "18:00"), berlin(D, "22:00"), s.manager, "Swapped");
     await insertShift(t, s.worker, s.gasthaus, berlin(D, "08:00"));
-    const r = await tap();
+    const r = await tap({ act: "clockOut" });
     expect(r.status).toBe("clocked_out");
     expect(r).not.toHaveProperty("plannedBreak");
   });
@@ -355,7 +369,169 @@ describe("10-hour day (rule 11): flagged, never cut", () => {
     const a = await tap();
     expect(a).toMatchObject({ status: "clocked_in", earlierTodayMs: 6 * HOUR });
     setNow(berlin(D, "19:00"));
-    const b = await tap();
+    const b = await tap({ act: "clockOut" });
     expect(b).toMatchObject({ status: "clocked_out", at: berlin(D, "19:00"), dayTotalMs: 11 * HOUR });
+  });
+});
+
+describe("breaks on the sticker (ArbZG §4)", () => {
+  it("Start break → the next tap ends it → Clock out; break time is unpaid", async () => {
+    await tap({ tapId: "in" });
+    advance(4 * HOUR);
+    expect(await tap({ tapId: "q" })).toMatchObject({ status: "choose", workedMs: 4 * HOUR });
+    advance(5 * 1000);
+    expect(await tap({ tapId: "q", act: "startBreak" })).toMatchObject({
+      status: "break_started",
+      at: START + 4 * HOUR + 5000,
+      placeName: "Gasthaus",
+    });
+    let [shift] = await allShifts(t);
+    expect(shift.breaks).toEqual([{ start: START + 4 * HOUR + 5000, startTapId: "q" }]);
+    expect(shift.clockOut).toBeUndefined();
+
+    advance(30 * MINUTE);
+    expect(await tap({ tapId: "end" })).toMatchObject({
+      status: "break_ended",
+      breakStart: START + 4 * HOUR + 5000,
+      at: START + 4.5 * HOUR + 5000,
+      breaksMs: 30 * MINUTE,
+    });
+    advance(4 * HOUR);
+    const out = await tap({ tapId: "out", act: "clockOut" });
+    expect(out).toMatchObject({
+      status: "clocked_out",
+      tappedBreakMs: 30 * MINUTE,
+      legalMs: 0, // a 30-minute block already meets the minimum
+      netMs: 8 * HOUR + 5000,
+      askBreak: false,
+    });
+    [shift] = await allShifts(t);
+    expect(shift.breaks?.[0].end).toBe(START + 4.5 * HOUR + 5000);
+  });
+
+  it("a second tap within 2 minutes of starting a break asks before ending it", async () => {
+    await insertShift(t, s.worker, s.gasthaus, START - 3 * HOUR);
+    await tap({ act: "startBreak" });
+    advance(40 * 1000);
+    expect(await tap()).toMatchObject({ status: "confirm", wouldClock: "end_break" });
+    expect((await allShifts(t))[0].breaks?.[0].end).toBeUndefined();
+    expect(await tap({ confirm: true })).toMatchObject({ status: "break_ended" });
+  });
+
+  it("clocking out while on a break ends the break at the clock-out time", async () => {
+    await insertShift(t, s.worker, s.gasthaus, START - 7 * HOUR);
+    await tap({ act: "startBreak" });
+    advance(20 * MINUTE);
+    const r = await tap({ act: "clockOut" });
+    expect(r).toMatchObject({
+      status: "clocked_out",
+      endedBreakAt: START + 20 * MINUTE,
+      tappedBreakMs: 20 * MINUTE,
+    });
+    const [shift] = await allShifts(t);
+    expect(shift.clockOut).toBe(START + 20 * MINUTE);
+    expect(shift.breaks).toEqual([{ start: START, end: START + 20 * MINUTE }]);
+  });
+
+  it("the long-shift and other-place answers also end an open break", async () => {
+    await insertShift(t, s.worker, s.hotel, START - 2 * HOUR, undefined, {
+      breaks: [{ start: START - 10 * MINUTE }],
+    });
+    expect((await tap()).status).toBe("other_place");
+    await tap({ otherPlace: "clockOut" });
+    const [shift] = await allShifts(t);
+    expect(shift.breaks?.[0].end).toBe(shift.clockOut);
+  });
+
+  it("retry-safe: the same tapId never starts or ends a break twice", async () => {
+    await insertShift(t, s.worker, s.gasthaus, START - 3 * HOUR);
+    await tap({ tapId: "b1", act: "startBreak" });
+    advance(10 * MINUTE);
+    expect(await tap({ tapId: "b1", act: "startBreak" })).toMatchObject({
+      status: "unchanged",
+      why: "already_saved",
+      onBreakSince: START,
+    });
+    await tap({ tapId: "b2" }); // ends it
+    advance(5 * MINUTE);
+    expect(await tap({ tapId: "b2" })).toMatchObject({ status: "unchanged", why: "already_saved" });
+    const [shift] = await allShifts(t);
+    expect(shift.breaks).toHaveLength(1);
+    expect(shift.breaks?.[0].end).toBe(START + 10 * MINUTE);
+  });
+
+  it("late answers change nothing: break already started, no break to end, not clocked in", async () => {
+    await insertShift(t, s.worker, s.gasthaus, START - 3 * HOUR, undefined, {
+      breaks: [{ start: START - 10 * MINUTE }],
+    });
+    expect(await tap({ act: "startBreak" })).toMatchObject({ status: "unchanged", why: "changed" });
+    await t.run(async (ctx) => {
+      const [only] = await ctx.db.query("shifts").collect();
+      await ctx.db.patch(only._id, { breaks: [{ start: START - 10 * MINUTE, end: START }] });
+    });
+    expect(await tap({ act: "endBreak" })).toMatchObject({ status: "unchanged", why: "changed" });
+    await t.run(async (ctx) => {
+      const [only] = await ctx.db.query("shifts").collect();
+      await ctx.db.patch(only._id, { clockOut: START });
+    });
+    for (const act of ["startBreak", "endBreak", "clockOut"] as const)
+      expect(await tap({ act })).toMatchObject({ status: "unchanged", why: "changed" });
+    expect(await allShifts(t)).toHaveLength(1);
+  });
+
+  it("a break answer at the other place's sticker changes nothing", async () => {
+    await insertShift(t, s.worker, s.hotel, START - 3 * HOUR);
+    expect(await tap({ act: "startBreak" })).toMatchObject({ status: "unchanged", why: "changed" });
+  });
+});
+
+describe('"Break taken?" after clock-out (declared break)', () => {
+  async function clockedOut(hours: number) {
+    await insertShift(t, s.worker, s.gasthaus, Date.now() - hours * HOUR);
+    const r = await tap({ act: "clockOut" });
+    if (r.status !== "clocked_out") throw new Error(`expected a clock-out: ${JSON.stringify(r)}`);
+    return r;
+  }
+  const declare = (shiftId: string, minutes: number, who = s.worker) =>
+    s.as(who).mutation(api.shifts.declareBreak, {
+      shiftId: shiftId as never,
+      minutes,
+    });
+
+  it("asked only over 6 hours with no tapped break", async () => {
+    expect((await clockedOut(6)).askBreak).toBe(false);
+    setNow(START + 7 * HOUR);
+    const r = await clockedOut(7);
+    expect(r.askBreak).toBe(true);
+  });
+
+  it("45 min declared: comes off in full; None keeps the legal 30", async () => {
+    const r = await clockedOut(8);
+    expect(await declare(r.shiftId, 45)).toMatchObject({ netMs: 7.25 * HOUR, legalMs: 0 });
+    // They can change the answer within the window.
+    advance(MINUTE);
+    expect(await declare(r.shiftId, 0)).toMatchObject({ netMs: 7.5 * HOUR, legalMs: 30 * MINUTE });
+    const [shift] = await allShifts(t);
+    expect(shift.declaredBreakMin).toBe(0);
+  });
+
+  it("refused after 10 minutes, for other values, someone else's or an admin-changed shift", async () => {
+    const r = await clockedOut(8);
+    await expect(declare(r.shiftId, 20)).rejects.toThrow(/15, 30 or 45/);
+    await expect(declare(r.shiftId, 30, s.other)).rejects.toThrow(/isn't there/);
+    await expect(declare(r.shiftId, 30, s.admin)).rejects.toThrow(/isn't there/);
+    advance(10 * MINUTE + 1000);
+    await expect(declare(r.shiftId, 30)).rejects.toThrow(/too late/);
+    expect((await allShifts(t))[0].declaredBreakMin).toBeUndefined();
+  });
+
+  it("refused on a still-open shift and after an admin edit", async () => {
+    await insertShift(t, s.worker, s.gasthaus, START - 3 * HOUR);
+    const [open] = await allShifts(t);
+    await expect(declare(open._id, 30)).rejects.toThrow(/Clock out first/);
+    await t.run((ctx) =>
+      ctx.db.patch(open._id, { clockOut: START, editedBy: s.admin }),
+    );
+    await expect(declare(open._id, 30)).rejects.toThrow(/manager/);
   });
 });

@@ -160,7 +160,7 @@ describe("rule 6: remove never deletes", () => {
     expect(await s.as(s.worker).query(api.shifts.mine, {})).toEqual([]);
     const { rows: listed } = await admin().query(api.shifts.list, { from: D, to: D });
     expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ voided: true, dayFinishedMs: 0 });
+    expect(listed[0]).toMatchObject({ voided: true, dayShifts: [] });
   });
 
   it("a removed shift can't be edited or removed again", async () => {
@@ -452,7 +452,12 @@ describe("hours list (rule 3)", () => {
       locationId: s.gasthaus,
     });
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ locationName: "Gasthaus", dayFinishedMs: 11 * HOUR });
+    expect(rows[0]).toMatchObject({ locationName: "Gasthaus" });
+    // The day (both places) comes along, so the page can count 11h across both.
+    expect(rows[0].dayShifts.map((d) => d.clockIn)).toEqual([
+      berlin(D, "06:00"),
+      berlin(D, "17:00"),
+    ]);
   });
 
   it("doesn't depend on the current time (a query isn't re-run as time passes)", async () => {
@@ -463,7 +468,10 @@ describe("hours list (rule 3)", () => {
     advance(3 * HOUR);
     const b = await admin().query(api.shifts.list, { from: D, to: D });
     expect(b).toEqual(a);
-    expect(a.rows[1]).toMatchObject({ dayFinishedMs: 6 * HOUR, dayOpenSince: berlin(D, "13:00") });
+    expect(a.rows[1].dayShifts).toEqual([
+      expect.objectContaining({ clockIn: berlin(D, "06:00"), clockOut: berlin(D, "12:00") }),
+      expect.objectContaining({ clockIn: berlin(D, "13:00") }),
+    ]);
   });
 
   it("refuses bad ranges", async () => {

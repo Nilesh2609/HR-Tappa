@@ -1,13 +1,14 @@
 "use client";
 
 import { SignOutButton, useAuth } from "@clerk/nextjs";
-import { useQuery } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { ConvexHttpClient } from "convex/browser";
 import { ConvexError } from "convex/values";
 import {
   Check,
   CircleAlert,
   Clock,
+  Coffee,
   LogOut,
   MapPin,
   WifiOff,
@@ -16,6 +17,7 @@ import Link from "next/link";
 import {
   useCallback,
   useEffect,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -31,6 +33,8 @@ import {
   formatWeekday,
 } from "@/lib/time";
 import { DAILY_LIMIT_MS, dailyLimitNote, dayWords } from "@/lib/worktime";
+import { DECLARE_CHOICES, minutes } from "@/lib/breaks";
+import { errorMessage } from "@/lib/errors";
 
 type TapArgs = FunctionArgs<typeof api.shifts.tap>;
 type TapResult = FunctionReturnType<typeof api.shifts.tap>;
@@ -41,7 +45,7 @@ type State =
   | { kind: "no_answer" } // sent, but no answer in time (or the connection dropped)
   | { kind: "error"; message: string } // the server said no, e.g. "account switched off"
   | { kind: "done"; result: TapResult }
-  | { kind: "kept"; clockedIn: boolean }; // "No, stay clocked in" on the double-tap question
+  | { kind: "kept"; clockedIn: boolean; onBreak?: boolean }; // "No, stay …" on the double-tap question
 
 /** After this long "One moment…" adds "Still trying…". */
 const SLOW_MS = 4_000;
@@ -152,9 +156,13 @@ export function TapScreen() {
   );
 
   const run = useCallback(
-    async (choice: Choice) => {
+    async (choice: Choice, opts: { fresh?: boolean } = {}) => {
       if (store === null || store === "none") return;
-      const { token, tapId } = store;
+      // A new action after a recorded one (Clock out on "Break over") is a new tap: new id,
+      // or the server would answer "Already saved".
+      const token = store.token;
+      const tapId = opts.fresh ? newTapId() : store.tapId;
+      if (opts.fresh) setStore({ ...store, tapId });
       const setState = (state: State | ((s: State) => State)) =>
         patchSession(tapId, (s) => ({
           state: typeof state === "function" ? state(s.state) : state,
@@ -162,7 +170,11 @@ export function TapScreen() {
       // "Try again" repeats an answer ("Clock out of Hotel…") but never a "Yes, do it anyway".
       // Repeating is safe: the same tapId is sent, so a try that did get through isn't redone.
       patchSession(tapId, () => ({
-        lastChoice: { otherPlace: choice.otherPlace, long: choice.long },
+        lastChoice: {
+          otherPlace: choice.otherPlace,
+          long: choice.long,
+          act: choice.act,
+        },
       }));
       if (typeof navigator !== "undefined" && navigator.onLine === false) {
         setState({ kind: "offline" });
@@ -196,10 +208,10 @@ export function TapScreen() {
   const retry = () => {
     if (store !== null && store !== "none") void run(store.lastChoice);
   };
-  const keep = (clockedIn: boolean) => {
+  const keep = (clockedIn: boolean, onBreak = false) => {
     if (store !== null && store !== "none")
       patchSession(store.tapId, () => ({
-        state: { kind: "kept", clockedIn },
+        state: { kind: "kept", clockedIn, onBreak },
       }));
   };
 
@@ -307,9 +319,11 @@ export function TapScreen() {
         person={person}
       >
         <p className="text-xl">
-          {state.clockedIn
-            ? "You're still clocked in."
-            : "You're still clocked out."}
+          {state.onBreak
+            ? "You're still on your break."
+            : state.clockedIn
+              ? "You're still clocked in."
+              : "You're still clocked out."}
         </p>
         <AllDone />
       </Screen>
@@ -359,59 +373,99 @@ export function TapScreen() {
         </Screen>
       );
     }
-    case "clocked_out": {
-      // A night shift belongs to the day it started (rule 3): don't call that day "today".
-      const startDay = dayWords(r.clockIn, r.at);
+    case "clocked_out":
+      return <ClockedOut r={r} person={person} />;
+    case "choose":
+      // Clocked in here: a break or going home? Nothing changes until they choose.
+      return (
+        <Screen
+          tone="neutral"
+          icon={<Clock aria-hidden className="size-7" />}
+          title="Break or clock out?"
+          hero={formatDuration(r.workedMs)}
+          heroLabel="Worked so far"
+          person={person}
+          hoursLink={false}
+          facts={[
+            ["In", formatTime(r.clockIn)],
+            ["Place", r.placeName],
+          ]}
+          actions={
+            <>
+              <BigButton onClick={() => void run({ act: "startBreak" })}>
+                <Coffee aria-hidden className="mr-3 size-6 shrink-0" />
+                Start break
+              </BigButton>
+              <BigButton
+                variant="outline"
+                onClick={() => void run({ act: "clockOut" })}
+              >
+                <LogOut aria-hidden className="mr-3 size-6 shrink-0" />
+                Clock out
+              </BigButton>
+            </>
+          }
+        >
+          <p className="text-lg opacity-80">
+            Nothing changes until you press a button. Breaks are not paid
+            working time.
+          </p>
+        </Screen>
+      );
+    case "break_started":
       return (
         <Screen
           tone="out"
-          icon={<LogOut aria-hidden className="size-7" />}
-          title="Clocked out"
-          // When leaving, the number people want is how long they worked.
-          hero={formatDuration(r.at - r.clockIn)}
-          heroLabel="Worked"
+          icon={<Coffee aria-hidden className="size-7" />}
+          title="On break"
+          hero={formatTime(r.at)}
+          heroLabel="Break started"
           person={person}
           recorded
-          // Place = the shift's own place, so "I was still in at the Hotel" is easy to spot.
           facts={[
-            ["In", formatTime(r.clockIn)],
-            ["Out", formatTime(r.at)],
-            ["Place", r.locationName],
+            ["In since", formatTime(r.clockIn)],
+            ["Place", r.placeName],
           ]}
         >
-          <p className="label-mono text-sm opacity-80">
-            {dayAndDate(r.at)}
-            {r.stickerName && ` · tapped out at the ${r.stickerName}`}
-          </p>
-          {/* Over the daily limit: never cut, but flagged for the manager. */}
-          {r.dayTotalMs > DAILY_LIMIT_MS ? (
-            <Note label="Over 10 hours">
-              You worked {formatDuration(r.dayTotalMs)} {startDay}, over the
-              10-hour limit. Your manager will check it.
-            </Note>
-          ) : (
-            r.dayTotalMs > r.at - r.clockIn + 60_000 && (
-              <Note
-                label={
-                  startDay === "today"
-                    ? "Today in total"
-                    : `In total ${startDay}`
-                }
-              >
-                {formatDuration(r.dayTotalMs)}
-              </Note>
-            )
-          )}
-          {/* Clocked in over a planned break? Maybe they forgot to clock out at the break. */}
-          {r.plannedBreak && (
-            <Note label="Planned break">
-              Your schedule had a break from {formatTime(r.plannedBreak.from)}{" "}
-              to {formatTime(r.plannedBreak.to)}. If you left during it, tell
-              your manager what time. To start your next shift, tap the sticker
-              again.
-            </Note>
-          )}
+          <Note label="Back to work">
+            Tap the sticker again when your break is over. Your break is not
+            paid.
+          </Note>
           <AllDone />
+        </Screen>
+      );
+    case "break_ended": {
+      const other = r.breaksMs - (r.at - r.breakStart);
+      return (
+        <Screen
+          tone="in"
+          icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
+          title="Break over"
+          hero={formatDuration(r.at - r.breakStart)}
+          heroLabel="Break"
+          person={person}
+          recorded
+          facts={[
+            ["From", formatTime(r.breakStart)],
+            ["To", formatTime(r.at)],
+            ["Place", r.placeName],
+          ]}
+          actions={
+            <BigButton
+              variant="outline"
+              onClick={() => void run({ act: "clockOut" }, { fresh: true })}
+            >
+              <LogOut aria-hidden className="mr-3 size-6 shrink-0" />
+              Clock out instead
+            </BigButton>
+          }
+        >
+          <p className="text-xl">You&apos;re back at work.</p>
+          {other >= 60_000 && (
+            <Note label="Breaks this shift">
+              {formatDuration(r.breaksMs)} in all.
+            </Note>
+          )}
         </Screen>
       );
     }
@@ -475,6 +529,8 @@ export function TapScreen() {
             {r.clockedInSince !== undefined
               ? `You're clocked in${r.placeName ? ` at the ${r.placeName}` : ""} since ${formatTime(r.clockedInSince)}.`
               : "You're clocked out."}
+            {r.onBreakSince !== undefined &&
+              ` You're on a break since ${formatTime(r.onBreakSince)}.`}
           </p>
           {r.why === "changed" && (
             <p className="text-lg opacity-80">
@@ -520,6 +576,39 @@ export function TapScreen() {
     case "confirm": {
       // Most often the phone read the chip twice, so "leave it as it is" is the big button.
       const clockingOut = r.wouldClock === "out";
+      if (r.wouldClock === "end_break")
+        return (
+          <Screen
+            tone="neutral"
+            icon={<CircleAlert aria-hidden className="size-7" />}
+            title="End break already?"
+            person={person}
+            hoursLink={false}
+            actions={
+              <>
+                <BigButton onClick={() => keep(true, true)}>
+                  No, stay on break
+                </BigButton>
+                <BigButton
+                  variant="outline"
+                  onClick={() => void run({ act: "endBreak" })}
+                >
+                  Yes, end my break
+                </BigButton>
+              </>
+            }
+          >
+            <p className="text-xl">
+              Your break started{" "}
+              {r.minutesAgo < 1
+                ? "less than a minute ago"
+                : r.minutesAgo === 1
+                  ? "1 minute ago"
+                  : `${r.minutesAgo} minutes ago`}
+              , at {formatTime(r.lastEventAt)}.
+            </p>
+          </Screen>
+        );
       const ago =
         r.minutesAgo < 1
           ? "less than a minute ago"
@@ -540,7 +629,9 @@ export function TapScreen() {
               </BigButton>
               <BigButton
                 variant="outline"
-                onClick={() => void run({ confirm: true })}
+                onClick={() =>
+                  void run(clockingOut ? { act: "clockOut" } : { confirm: true })
+                }
               >
                 {clockingOut ? "Yes, clock out now" : "Yes, clock in again"}
               </BigButton>
@@ -568,6 +659,147 @@ export function TapScreen() {
         </Screen>
       );
   }
+}
+
+type ClockedOutResult = Extract<TapResult, { status: "clocked_out" }>;
+
+/**
+ * "Clocked out" receipt. The big number is the paid time (breaks off). A shift of over 6 hours
+ * with no break tapped asks "Break taken?" (None · 15 · 30 · 45 min); the answer is saved with
+ * `declareBreak` (only within a few minutes, own shift) and the numbers update.
+ */
+function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
+  const declare = useMutation(api.shifts.declareBreak);
+  const [answer, setAnswer] = useState<{
+    minutes: number;
+    netMs: number;
+    breakMs: number;
+    legalMs: number;
+    dayTotalMs: number;
+  } | null>(null);
+  const [saving, setSaving] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const netMs = answer?.netMs ?? r.netMs;
+  const breakMs = answer?.breakMs ?? r.breakMs;
+  const legalMs = answer?.legalMs ?? r.legalMs;
+  const dayTotalMs = answer?.dayTotalMs ?? r.dayTotalMs;
+  // A night shift belongs to the day it started (rule 3): don't call that day "today".
+  const startDay = dayWords(r.clockIn, r.at);
+
+  async function pick(min: number) {
+    setSaving(min);
+    setError(null);
+    try {
+      const res = await declare({ shiftId: r.shiftId, minutes: min });
+      setAnswer({ minutes: min, ...res });
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  const breakWords = [
+    r.tappedBreakMs > 0 ? `tapped ${formatDuration(r.tappedBreakMs)}` : null,
+    answer && answer.minutes > 0 ? `you said ${answer.minutes} min` : null,
+    legalMs > 0 ? `legal minimum ${minutes(legalMs)} min` : null,
+  ].filter(Boolean);
+
+  return (
+    <Screen
+      tone="out"
+      icon={<LogOut aria-hidden className="size-7" />}
+      title="Clocked out"
+      // When leaving, the number people want is how long they worked (paid: breaks off).
+      hero={formatDuration(netMs)}
+      heroLabel={breakMs > 0 ? "Worked (breaks off)" : "Worked"}
+      person={person}
+      recorded
+      // Place = the shift's own place, so "I was still in at the Hotel" is easy to spot.
+      facts={[
+        ["In", formatTime(r.clockIn)],
+        ["Out", formatTime(r.at)],
+        ["Place", r.locationName],
+      ]}
+    >
+      <p className="label-mono text-sm opacity-80">
+        {dayAndDate(r.at)}
+        {r.stickerName && ` · tapped out at the ${r.stickerName}`}
+      </p>
+      {r.askBreak && (
+        <section
+          aria-labelledby="break-taken"
+          className="flex flex-col gap-3 border-l-4 border-current pl-4"
+        >
+          <h2 id="break-taken" className="label-mono text-sm font-bold">
+            Break taken?
+          </h2>
+          <p className="text-lg">
+            You worked over 6 hours and didn&apos;t tap a break. How long was
+            your break in all?
+          </p>
+          <div className="grid grid-cols-4 gap-2">
+            {DECLARE_CHOICES.map((min) => (
+              <button
+                key={min}
+                type="button"
+                aria-pressed={answer?.minutes === min}
+                disabled={saving !== null}
+                onClick={() => void pick(min)}
+                className="h-14 border-2 border-current text-lg font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current aria-pressed:bg-background aria-pressed:text-foreground disabled:opacity-60"
+              >
+                {min === 0 ? "None" : `${min}`}
+                {min > 0 && <span className="sr-only"> minutes</span>}
+              </button>
+            ))}
+          </div>
+          <p className="label-mono text-xs opacity-80" aria-live="polite">
+            {saving !== null
+              ? "Saving…"
+              : answer
+                ? `Saved: ${answer.minutes === 0 ? "no break" : `${answer.minutes} min`}. You can change it for 10 minutes.`
+                : "Minutes · over 6 hours the law needs a 30-min break; what's missing is taken off"}
+          </p>
+          {error && (
+            <p role="alert" className="text-base font-semibold">
+              {error}
+            </p>
+          )}
+        </section>
+      )}
+      {breakMs > 0 && (
+        <Note label="Breaks">
+          {formatDuration(breakMs)} not paid ({breakWords.join(", ")}).
+          {r.endedBreakAt !== undefined &&
+            " You were on a break: it ended when you clocked out."}
+        </Note>
+      )}
+      {/* Over the daily limit: never cut, but flagged for the manager. */}
+      {dayTotalMs > DAILY_LIMIT_MS ? (
+        <Note label="Over 10 hours">
+          You worked {formatDuration(dayTotalMs)} {startDay}, over the 10-hour
+          limit. Your manager will check it.
+        </Note>
+      ) : (
+        dayTotalMs > netMs + 60_000 && (
+          <Note
+            label={startDay === "today" ? "Today in total" : `In total ${startDay}`}
+          >
+            {formatDuration(dayTotalMs)}
+          </Note>
+        )
+      )}
+      {/* Clocked in over a planned break? Maybe they forgot to clock out at the break. */}
+      {r.plannedBreak && (
+        <Note label="Planned break">
+          Your schedule had a break from {formatTime(r.plannedBreak.from)} to{" "}
+          {formatTime(r.plannedBreak.to)}. If you left during it, tell your
+          manager what time. To start your next shift, tap the sticker again.
+        </Note>
+      )}
+      <AllDone />
+    </Screen>
+  );
 }
 
 /**

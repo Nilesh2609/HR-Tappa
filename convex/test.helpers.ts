@@ -126,7 +126,12 @@ export async function insertShift(
   locationId: Id<"locations"> | undefined,
   clockIn: number,
   clockOut?: number,
-  extra: { voided?: boolean; source?: "nfc" | "manual" } = {},
+  extra: {
+    voided?: boolean;
+    source?: "nfc" | "manual";
+    breaks?: { start: number; end?: number }[];
+    declaredBreakMin?: number;
+  } = {},
 ) {
   return await t.run((ctx) =>
     ctx.db.insert("shifts", {
@@ -136,6 +141,10 @@ export async function insertShift(
       clockOut,
       source: extra.source ?? "nfc",
       ...(extra.voided ? { voided: true } : {}),
+      ...(extra.breaks ? { breaks: extra.breaks } : {}),
+      ...(extra.declaredBreakMin !== undefined
+        ? { declaredBreakMin: extra.declaredBreakMin }
+        : {}),
     }),
   );
 }

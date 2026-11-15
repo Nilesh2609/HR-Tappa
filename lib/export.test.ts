@@ -99,7 +99,21 @@ describe("Excel file", () => {
 
   it("an unchecked long day is marked in the notes", async () => {
     const { shifts } = await sheets([row({ clockIn: at(6), clockOut: at(17), dayTotalMs: 11 * H })]);
-    expect(String(shifts[2][9])).toContain("OVER 10H (day 11h 0m) not checked yet");
+    expect(String(shifts[2][11])).toContain("OVER 10H (day 11h 0m) not checked yet");
+  });
+
+  it("breaks: Break (min) and Paid hours columns; Totals use paid hours", async () => {
+    const { shifts, totals } = await sheets([
+      row({ breakMs: 30 * 60_000, paidMs: 7.5 * H, breakNote: "12:00–12:30 (30m)" }),
+    ]);
+    expect(shifts[1].slice(6, 10)).toEqual(["Clocked hours", "Break (min)", "Paid hours", "Paid"]);
+    const r = shifts[2];
+    expect(r[6]).toBe(8); // clocked
+    expect(r[7]).toBe(30); // break minutes
+    expect(r[8]).toBe(7.5); // paid, exact decimal
+    expect(r[9]).toBe("7h 30m");
+    expect(String(r[11])).toContain("Breaks: 12:00–12:30 (30m)");
+    expect(totals.find((t) => t[0] === "Everyone")![2]).toBe(7.5);
   });
 
   it("formula-like text is stored as text", async () => {

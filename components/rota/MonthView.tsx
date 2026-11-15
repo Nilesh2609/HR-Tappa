@@ -13,7 +13,7 @@ import {
   monthRange,
   weekDateKeys,
 } from "@/lib/time";
-import { planRange } from "@/lib/plan";
+import { planBreak, planRange } from "@/lib/plan";
 import { cn } from "@/lib/utils";
 import {
   PLAN_OK,
@@ -138,7 +138,7 @@ export function MonthView({
                           "flex min-w-0 flex-col border-l-4 px-1 text-xs leading-4",
                           flag ? PLAN_REPLAN : PLAN_OK,
                         )}
-                        title={`${p.name} ${planRange(p)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag)}` : ""}`}
+                        title={`${p.name} ${planRange(p)}${planBreak(p)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag)}` : ""}`}
                       >
                         <span className="truncate">
                           <span className="tabular-nums">

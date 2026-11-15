@@ -2,7 +2,7 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Check, ChevronDown, Clock, LogOut } from "lucide-react";
+import { Check, ChevronDown, Clock, Coffee, LogOut } from "lucide-react";
 import { useState } from "react";
 import { rowToggleClick } from "@/components/admin/HoursCards";
 import { PlaceTags } from "@/components/admin/StaffStatus";
@@ -21,6 +21,7 @@ import {
   dayWords,
 } from "@/lib/worktime";
 import { SignOutButton } from "@clerk/nextjs";
+import { dayBreakdown, minutes, type ShiftBreakdown } from "@/lib/breaks";
 import { StateTag } from "@/components/StateTag";
 import { Stamp } from "@/components/Stamp";
 import {
@@ -63,13 +64,18 @@ export function MyHoursView({
   const forgotten = open.filter((s) => s !== current);
   const lastOut = shifts.find((s) => s.clockOut !== undefined)?.clockOut;
 
-  // Worked time of a shift; the current shift counts up to now, forgotten ones count 0.
-  const worked = (s: Shift) =>
-    s.clockOut !== undefined
-      ? s.clockOut - s.clockIn
-      : s === current
-        ? now - s.clockIn
-        : 0;
+  // Paid (working) time of each shift: breaks taken off, with the legal minimum per day
+  // (lib/breaks.ts). The current shift counts up to now, forgotten ones count 0.
+  const byDay = new Map<string, Shift[]>();
+  for (const s of shifts) {
+    const key = berlinDateKey(s.clockIn);
+    byDay.set(key, [...(byDay.get(key) ?? []), s]);
+  }
+  const pay = new Map<string, ShiftBreakdown>();
+  for (const list of byDay.values())
+    for (const p of dayBreakdown(list, now).shifts) pay.set(p.shift._id, p);
+  const worked = (s: Shift) => pay.get(s._id)?.netMs ?? 0;
+  const onBreakSince = current ? pay.get(current._id)?.openBreakSince : undefined;
 
   const todayKey = berlinDateKey(now);
   // Same arguments as the calendar's first month, so this shares its live query.
@@ -174,14 +180,18 @@ export function MyHoursView({
               aria-live="polite"
               aria-label="Status"
               className={
-                current
-                  ? "bg-brand p-4 text-brand-foreground"
-                  : "border-y border-foreground py-4"
+                onBreakSince !== undefined
+                  ? "bg-foreground p-4 text-background" // on a break: the tap screen's ink band
+                  : current
+                    ? "bg-brand p-4 text-brand-foreground"
+                    : "border-y border-foreground py-4"
               }
             >
               <div className="flex items-start gap-3">
                 <Stamp>
-                  {current ? (
+                  {onBreakSince !== undefined ? (
+                    <Coffee className="size-7" />
+                  ) : current ? (
                     <Check className="size-7" strokeWidth={3} />
                   ) : (
                     <Clock className="size-7" />
@@ -192,21 +202,25 @@ export function MyHoursView({
                     className={`label-mono text-sm ${current ? "" : "text-muted-foreground"}`}
                   >
                     {current
-                      ? `Status: In${current.locationName ? ` · ${current.locationName}` : ""}`
+                      ? `Status: ${onBreakSince !== undefined ? "On break" : "In"}${current.locationName ? ` · ${current.locationName}` : ""}`
                       : "Status: Out"}
                   </p>
                   <p className="text-2xl leading-tight font-bold">
-                    {current
-                      ? `Clocked in since ${formatTime(current.clockIn)}`
-                      : "Not clocked in"}
+                    {onBreakSince !== undefined
+                      ? `On break since ${formatTime(onBreakSince)}`
+                      : current
+                        ? `Clocked in since ${formatTime(current.clockIn)}`
+                        : "Not clocked in"}
                   </p>
                   <p
                     className={
                       current ? "text-lg" : "text-lg text-muted-foreground"
                     }
                   >
-                    {current
-                      ? `${formatDuration(now - current.clockIn)} so far`
+                    {onBreakSince !== undefined
+                      ? `Break ${formatDuration(now - onBreakSince)} · worked ${formatDuration(worked(current!))} so far`
+                      : current
+                      ? `${formatDuration(worked(current))} worked so far`
                       : lastOut !== undefined
                         ? `Last out ${formatTime(lastOut)} on ${formatDate(lastOut)}`
                         : shifts.length === 0
@@ -217,9 +231,11 @@ export function MyHoursView({
                   <p
                     className={`mt-1 text-sm ${current ? "opacity-90" : "text-muted-foreground"}`}
                   >
-                    {current
-                      ? "Tap the sticker again to clock out."
-                      : "Tap your phone on the sticker at the entrance."}
+                    {onBreakSince !== undefined
+                      ? "Tap the sticker when your break is over."
+                      : current
+                        ? "Tap the sticker again for a break or to clock out."
+                        : "Tap your phone on the sticker at the entrance."}
                   </p>
                 </div>
               </div>
@@ -280,11 +296,12 @@ export function MyHoursView({
                   days={daysWorked(inMonth)}
                 />
               </dl>
-              {current && (
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Totals include your current shift so far.
-                </p>
-              )}
+              <p className="mt-1 text-sm text-muted-foreground">
+                {current ? "Totals include your current shift so far. " : ""}
+                Breaks are not paid, so they are taken off. Over 6 hours the
+                law needs a 30-minute break: what you didn&apos;t take is
+                taken off too.
+              </p>
             </div>
           </div>
 
@@ -347,6 +364,7 @@ export function MyHoursView({
                           isCurrent={s === current}
                           isForgotten={forgotten.includes(s)}
                           workedMs={worked(s)}
+                          pay={pay.get(s._id)}
                           overLimit={dayTotal > DAILY_LIMIT_MS}
                         />
                       ))}
@@ -405,12 +423,14 @@ function ShiftRow({
   isCurrent,
   isForgotten,
   workedMs,
+  pay,
   overLimit,
 }: {
   shift: Shift;
   isCurrent: boolean;
   isForgotten: boolean;
   workedMs: number;
+  pay?: ShiftBreakdown;
   overLimit: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -424,7 +444,21 @@ function ShiftRow({
   const long = reason !== undefined && reason.length > LONG_REASON;
   const detailsId = `my-shift-${shift._id}`;
   const toggle = () => setOpen((o) => !o);
+  const onBreak = pay?.openBreakSince !== undefined;
+  // "Breaks 12:30–12:45 · declared 30 min · +15 min by law" (only when something came off).
+  const breakParts = [
+    ...(shift.breaks ?? []).map(
+      (b) =>
+        `${formatTime(b.start)}–${b.end === undefined ? "now" : formatTime(b.end)}`,
+    ),
+    ...(shift.declaredBreakMin
+      ? [`you said ${shift.declaredBreakMin} min`]
+      : []),
+    ...(pay && pay.legalMs > 0 ? [`+${minutes(pay.legalMs)} min by law`] : []),
+  ];
   const tags =
+    onBreak ||
+    (pay?.tappedMs ?? 0) + (pay?.declaredMs ?? 0) > 0 ||
     isCurrent ||
     isForgotten ||
     overLimit ||
@@ -481,7 +515,11 @@ function ShiftRow({
       </div>
       {tags && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {isCurrent && <StateTag tone="live">Clocked in</StateTag>}
+          {isCurrent && !onBreak && <StateTag tone="live">Clocked in</StateTag>}
+          {onBreak && <StateTag tone="live">On break</StateTag>}
+          {!onBreak && (pay?.tappedMs ?? 0) + (pay?.declaredMs ?? 0) > 0 && (
+            <StateTag tone="info">Break</StateTag>
+          )}
           {isForgotten && (
             <StateTag tone="action">Forgot to clock out</StateTag>
           )}
@@ -492,6 +530,12 @@ function ShiftRow({
             shift.changedByManager && <StateTag tone="info">Edited</StateTag>
           )}
         </div>
+      )}
+      {breakParts.length > 0 && (pay?.breakMs ?? 0) > 0 && (
+        <p className="text-sm text-muted-foreground tabular-nums">
+          Breaks {breakParts.join(" · ")} ·{" "}
+          {formatDuration(pay!.breakMs)} not paid
+        </p>
       )}
       {reason && (
         <p
