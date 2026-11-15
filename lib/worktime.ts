@@ -1,7 +1,7 @@
 // The daily working-time limit (German Working Hours Act, ArbZG §3: max. 10 hours a day).
 // Shared by the app and Convex. HR-Tappa never cuts a shift at the limit (the real time must
 // be recorded); a day over the limit is flagged and an admin confirms it with a reason.
-// Breaks aren't recorded yet, so the tapped time counts as working time.
+// The day total is working time: breaks come off first (lib/breaks.ts, 2026-11-15).
 
 import {
   berlinDateKey,
