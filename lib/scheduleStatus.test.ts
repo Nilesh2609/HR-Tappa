@@ -66,3 +66,16 @@ describe("pay period (21st to 20th)", () => {
     expect(payPeriodMonthOf("2026-12-31")).toBe("2027-01-01");
   });
 });
+
+describe("place matters", () => {
+  it("a shift at the Hotel is not the Gasthaus plan: the plan is missed, the work is unplanned", () => {
+    const p = { ...plan(D0, D0 + 8 * H), locationId: "gasthaus" };
+    const s = { ...shift(D0 + 60_000, D0 + 8 * H), locationId: "hotel" };
+    expect(planOutcome(p, [s], [p], D0 + 9 * H)).toBe("missed");
+    expect(unplannedWork([s], [p])).toHaveLength(1);
+  });
+  it("a shift with no place still counts anywhere", () => {
+    const p = { ...plan(D0, D0 + 8 * H), locationId: "gasthaus" };
+    expect(planOutcome(p, [shift(D0 + 60_000, D0 + 8 * H)], [p], D0 + 9 * H)).toBe("worked");
+  });
+});

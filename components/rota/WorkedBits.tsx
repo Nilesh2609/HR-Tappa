@@ -8,9 +8,8 @@ import { formatTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 /**
- * What was really worked, in words, inside a planned shift's box: "✓ 09:03–17:10" plus the
- * flags (In now, No clock-out, Over 10h). `dayShifts` = that person's worked shifts that day,
- * all places, for the 10-hour total.
+ * Worked as planned is shown by the box colour alone (solid green). This only adds the flags
+ * that need a person's eye: In now, No clock-out, Over 10h.
  */
 export function WorkedLine({
   shifts,
@@ -21,7 +20,6 @@ export function WorkedLine({
   workedOfPerson: WorkedLite[];
   now: number;
 }) {
-  const t = useT();
   return (
     <>
       {shifts.map((s) => {
@@ -30,16 +28,11 @@ export function WorkedLine({
           workedOfPerson.filter((w) => w.date === s.date),
           now,
         );
-        return (
+        return (f.inNow || f.noClockOut || f.over10) ? (
           <span key={s._id} className="mt-1 flex flex-col gap-0.5 whitespace-normal">
-            <span className="label-mono block text-xs font-bold normal-case">
-              <span aria-hidden>✓ </span>
-              <span className="sr-only">{t("Worked")} </span>
-              {formatTime(s.clockIn)}–{s.clockOut === undefined ? t("now") : formatTime(s.clockOut)}
-            </span>
             <WorkedFlagTags f={f} />
           </span>
-        );
+        ) : null;
       })}
     </>
   );

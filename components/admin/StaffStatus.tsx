@@ -104,6 +104,9 @@ export const PLAN_OK = "border-[#3FA57B] bg-[#D2F1E4] text-[#0A4A35]";
 export const PLAN_REPLAN = "border-[#C2410C] bg-[#FFA552] text-[#3A1204]";
 // Planned at another place (week grid, one person's day list): the same green family, but
 // dashed and without the fill, so it reads "planned elsewhere" and stays lighter than a box here.
+// Worked as planned: the same shift in a solid, deeper green with white text (colour only;
+// Nilesh 2026-11-17: "as simple as colour coding the scheduled shift"). Legend says "Worked".
+export const PLAN_DONE = "border-[#14664A] bg-[#1B7F5A] text-white";
 // A planned shift in the past that nobody clocked in for: dashed maroon edge on a faint red
 // tint, always with the word MISSED (Nilesh, 2026-11-16). Maroon = needs attention.
 export const PLAN_MISSED = "border-dashed border-[#720B03] bg-[#F7E3E0] text-[#4A0802]";

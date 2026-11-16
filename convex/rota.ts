@@ -319,21 +319,37 @@ export const setRooms = mutation({
  */
 export const month = query({
   args: { from: v.string(), to: v.string(), locationId: v.id("locations") },
-  returns: v.array(
-    v.object({
-      _id: v.id("plannedShifts"),
-      employeeId: v.id("employees"),
-      date: v.string(),
-      start: v.number(),
-      end: v.number(),
-      name: v.string(),
-      jobName: v.optional(v.string()),
-      openEnd: v.optional(v.boolean()),
-      breakMin: v.optional(v.number()),
-      status: staffStatus, // the person's status now (it has no dates yet)
-      absenceReason: v.optional(v.string()), // marked "Not coming"
-    }),
-  ),
+  returns: v.object({
+    plans: v.array(
+      v.object({
+        _id: v.id("plannedShifts"),
+        employeeId: v.id("employees"),
+        locationId: v.id("locations"),
+        date: v.string(),
+        start: v.number(),
+        end: v.number(),
+        name: v.string(),
+        jobName: v.optional(v.string()),
+        openEnd: v.optional(v.boolean()),
+        breakMin: v.optional(v.number()),
+        status: staffStatus, // the person's status now (it has no dates yet)
+        absenceReason: v.optional(v.string()), // marked "Not coming"
+      }),
+    ),
+    // What was worked at this place in the same days (not removed), so the month can colour
+    // planned shifts worked / missed and list worked shifts nobody planned.
+    worked: v.array(
+      v.object({
+        _id: v.id("shifts"),
+        employeeId: v.id("employees"),
+        name: v.string(),
+        date: v.string(),
+        locationId: v.optional(v.id("locations")),
+        clockIn: v.number(),
+        clockOut: v.optional(v.number()),
+      }),
+    ),
+  }),
   handler: async (ctx, args) => {
     await requirePlanner(ctx);
     if (!isDateKey(args.from) || !isDateKey(args.to))
@@ -356,6 +372,7 @@ export const month = query({
       rows.push({
         _id: p._id,
         employeeId: p.employeeId,
+        locationId: p.locationId,
         date: berlinDateKey(p.start),
         start: p.start,
         end: p.end,
@@ -367,9 +384,32 @@ export const month = query({
         absenceReason: p.absence?.reason,
       });
     }
-    return rows.sort(
-      (a, b) => a.start - b.start || a.name.localeCompare(b.name),
-    );
+    const { start: wStart, end: wEnd } = utcWindowForDates(args.from, args.to);
+    const workedRows = [];
+    for (const s of await ctx.db
+      .query("shifts")
+      .withIndex("by_clockIn", (q) => q.gte("clockIn", wStart).lt("clockIn", wEnd))
+      .collect()) {
+      const d = berlinDateKey(s.clockIn);
+      if (s.voided || d < args.from || d > args.to) continue;
+      if (s.locationId !== undefined && s.locationId !== args.locationId) continue;
+      if (!people.has(s.employeeId)) people.set(s.employeeId, await ctx.db.get(s.employeeId));
+      const person = people.get(s.employeeId);
+      if (!person?.active) continue;
+      workedRows.push({
+        _id: s._id,
+        employeeId: s.employeeId,
+        name: person.name,
+        date: d,
+        locationId: s.locationId,
+        clockIn: s.clockIn,
+        clockOut: s.clockOut,
+      });
+    }
+    return {
+      plans: rows.sort((a, b) => a.start - b.start || a.name.localeCompare(b.name)),
+      worked: workedRows.sort((a, b) => a.clockIn - b.clockIn),
+    };
   },
 });
 

@@ -52,7 +52,13 @@ export function matchPlans(plans: PlanRow[], rows: HoursRow[]) {
   const plannedOnly: PlanRow[] = [];
   for (const p of plans) {
     if (p.absenceReason === undefined) {
-      const mine = rows.filter((r) => r.employeeId === p.employeeId && !r.voided);
+      // Same place only (a shift at the Hotel is not the Gasthaus plan).
+      const mine = rows.filter(
+        (r) =>
+          r.employeeId === p.employeeId &&
+          !r.voided &&
+          (r.locationId === undefined || r.locationId === p.locationId),
+      );
       const others = plans.filter((q) => q.employeeId === p.employeeId && q._id !== p._id);
       const shift = tappedInFor(p, mine, others)
         ? mine.find((r) => r.clockIn < p.end && (r.clockOut === undefined || r.clockOut > p.start))
