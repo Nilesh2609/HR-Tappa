@@ -1401,58 +1401,16 @@ export const de: Record<string, string> = {
     "Eine Zeit stimmt nicht (z. B. Ausstempeln vergessen)? Nicht bestätigen: <a>Korrigieren Sie zuerst die Zeiten im Stundenzettel</a>.",
   "Times are right, confirm":
     "Zeiten stimmen, bestätigen",
-  "REMOVED, not counted":
-    "ENTFERNT, nicht gezählt",
-  "NO CLOCK-OUT TIME, not counted":
-    "KEINE AUSSTEMPELZEIT, nicht gezählt",
-  "confirmed: {reason} ({name})":
-    "bestätigt: {reason} ({name})",
-  "not checked yet":
-    "noch nicht geprüft",
-  "OVER 10H (day {day} so far) {state}":
-    "ÜBER 10H (Tag {day} bisher) {state}",
-  "OVER 10H (day {day}) {state}":
-    "ÜBER 10H (Tag {day}) {state}",
-  "Breaks: {note}":
-    "Pausen: {note}",
-  "Reason: {reason}":
-    "Grund: {reason}",
-  "by {name}":
-    "von {name}",
-  "was {was}":
-    "war {was}",
-  "All changes: {list}":
-    "Alle Änderungen: {list}",
   "timesheet":
     "stundenzettel",
   "to":
     "bis",
   "Shifts":
     "Schichten",
-  "HR-Tappa hours · {range} · {who} · times in Berlin time":
-    "HR-Tappa Stunden · {range} · {who} · Zeiten in Berliner Zeit",
-  "Clocked hours":
-    "Gestempelte Stunden",
-  "Break (min)":
-    "Pause (Min.)",
   "Paid hours":
     "Bezahlte Stunden",
-  "Paid":
-    "Bezahlt",
   "How":
     "Art",
-  "Tapped":
-    "Gestempelt",
-  "Totals · {range} · {who}":
-    "Summen · {range} · {who}",
-  "Paid hours of finished worked shifts: breaks (tapped, declared and the legal minimum) are taken off. Removed shifts and shifts without a clock-out time are not counted.":
-    "Bezahlte Stunden beendeter gearbeiteter Schichten: Pausen (gestempelt, angegeben und das gesetzliche Minimum) sind abgezogen. Entfernte Schichten und Schichten ohne Ausstempelzeit werden nicht gezählt.",
-  "Not counted":
-    "Nicht gezählt",
-  "{n} shift without clock-out time":
-    "{n} Schicht ohne Ausstempelzeit",
-  "{n} shifts without clock-out time":
-    "{n} Schichten ohne Ausstempelzeit",
   "The start date must be before the end date":
     "Das Startdatum muss vor dem Enddatum liegen",
   "Pick a range of 3 months or less":
@@ -1658,4 +1616,5 @@ export const de: Record<string, string> = {
     "Gearbeitet {from}–{to} · {duration}",
   "Over 10 hours ({duration}). Your manager will check it.":
     "Über 10 Stunden ({duration}). Ihre Leitung prüft das.",
+  "Total time worked": "Gesamte Arbeitszeit",
 };
