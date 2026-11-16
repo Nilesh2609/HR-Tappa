@@ -545,8 +545,8 @@ export function HoursCards({
           </button>
         </div>
       )}
-      {/* The table scrolls sideways (Nilesh 2026-11-17: "horizontal scroll is fine"); the first
-          column stays pinned, day lines and opened details stay in view (VIEW). */}
+      {/* The table scrolls sideways (Nilesh 2026-11-17: "horizontal scroll is fine"), every
+          column with it; day lines and opened details stay in view (VIEW). */}
       <div className="overflow-x-auto">
       <div className={readOnly ? "min-w-[43rem]" : "min-w-[51rem]"}>
       <PhoneTableHead own={readOnly} />
@@ -666,8 +666,9 @@ const PHONE_COLS = {
   own: "grid grid-cols-[6rem_7rem_6.5rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
 };
 
-// The first column stays put while the table scrolls sideways (needs its own background).
-const PIN = "sticky left-0 z-10 self-stretch flex items-center pl-2";
+// The first column scrolls with the rest (Nilesh 2026-11-17: "name should also be
+// scrollable"); it only keeps its left padding and full-height alignment.
+const PIN = "self-stretch flex items-center pl-2";
 // A block as wide as the screen, pinned to the left edge: day lines, opened details and the
 // second line of a planned row stay readable however far the table is scrolled.
 const VIEW = "sticky left-0 w-[calc(100vw-2rem)] max-w-full";

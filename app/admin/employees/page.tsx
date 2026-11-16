@@ -92,9 +92,6 @@ const groupCount = (role: "admin" | "manager" | "worker", n: number, t: T) =>
 // Status filter: any status, one of the staff statuses (active people), or deactivated.
 const ANY_STATUS = "any";
 
-// Phones: the Name column stays put while the table scrolls sideways.
-const PIN = "max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:border-r max-sm:border-border";
-
 export default function EmployeesPage() {
   const t = useT();
   const STATUS_ITEMS: Record<string, string> = {
@@ -384,7 +381,7 @@ export default function EmployeesPage() {
 
                     {/* Fixed column widths, so the three tables line up. Click a row to edit (a
                         mouse shortcut; the Edit button stays for keyboards). Phones get the same
-                        table (Nilesh 2026-11-17): it scrolls sideways with the name pinned. */}
+                        table (Nilesh 2026-11-17): it scrolls sideways, name and all. */}
                     <Table className="min-w-[36rem] table-fixed sm:min-w-0">
                       <colgroup>
                         <col />
@@ -394,7 +391,7 @@ export default function EmployeesPage() {
                       </colgroup>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className={PIN}>{t("Name")}</TableHead>
+                          <TableHead>{t("Name")}</TableHead>
                           {/* Email is in the Edit dialog, not the table (Nilesh, 2026-11-06). */}
                           <TableHead>{t("Works at")}</TableHead>
                           <TableHead>{t("Status")}</TableHead>
@@ -410,7 +407,7 @@ export default function EmployeesPage() {
                             onClick={rowToggleClick(() => openEdit(e))}
                             className="cursor-pointer"
                           >
-                            <TableCell className={`align-top whitespace-normal ${PIN} max-sm:bg-background`}>
+                            <TableCell className="align-top whitespace-normal">
                               <PersonName row={e} />
                             </TableCell>
                             <TableCell className="label-mono align-top text-sm">
