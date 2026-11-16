@@ -170,6 +170,19 @@ const TRANSLATED = [
   "app/settings/layout.tsx",
   "app/settings/page.tsx",
   "lib/worktime.ts",
+  "app/schedule/page.tsx",
+  "components/rota/MonthView.tsx",
+  "components/rota/RoomsCell.tsx",
+  "components/rota/NoteDialog.tsx",
+  "components/rota/PlanDialog.tsx",
+  "components/admin/StaffStatus.tsx",
+  "components/admin/PlaceFilter.tsx",
+  "components/fields/DateField.tsx",
+  "components/fields/TimeField.tsx",
+  "lib/plan.ts",
+  "lib/quickPicks.ts",
+  "lib/timeInput.ts",
+  "lib/time.ts",
 ];
 
 const STRING = String.raw`"((?:[^"\\]|\\.)*)"`;
@@ -213,9 +226,11 @@ describe("German dictionary", () => {
       "components/TapScreen.tsx",
     ]
       .map(read)
-      .join("\n");
+      .join("\n")
+      // `${employee.name} is …` in the server source = "{name} is …" in the dictionary.
+      .replace(/\$\{[^}]*\}/g, "{}");
     const unused = Object.keys(de).filter(
-      (text) => !used.has(text) && !serverText.includes(text.replaceAll('"', '\\"')),
+      (text) => !used.has(text) && !serverText.includes(text.replaceAll('"', '\\"').replace(/\{\w+\}/g, "{}")),
     );
     expect(unused).toEqual([]);
   });

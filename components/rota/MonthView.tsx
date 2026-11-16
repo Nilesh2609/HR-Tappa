@@ -1,5 +1,6 @@
 "use client";
 
+import { useT, type T } from "@/components/LanguageProvider";
 import { useQuery } from "convex/react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -24,9 +25,18 @@ import {
   type PlanFlag,
 } from "@/components/admin/StaffStatus";
 
-const DAY_HEADS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const dayHeads = (t: T) => [
+  t("Mon"),
+  t("Tue"),
+  t("Wed"),
+  t("Thu"),
+  t("Fri"),
+  t("Sat"),
+  t("Sun"),
+];
 const SHOWN_PER_DAY = 5; // more than this → "+3 more"
-const dayName = (key: string) => formatWeekday(berlinToUtc(key, "12:00") ?? 0);
+const dayName = (key: string, t: T) =>
+  formatWeekday(berlinToUtc(key, "12:00") ?? 0, t.locale);
 
 /**
  * Month calendar of the schedule for one place: who is planned each day, with start times.
@@ -47,6 +57,7 @@ export function MonthView({
   today: string;
   onOpenWeek: (date: string) => void;
 }) {
+  const t = useT();
   const month = monthRange(monthStart);
   const from = weekDateKeys(month.from)[0];
   const to = weekDateKeys(month.to)[6];
@@ -67,7 +78,7 @@ export function MonthView({
           aria-hidden
           className="grid grid-cols-7 border-b border-foreground"
         >
-          {DAY_HEADS.map((h) => (
+          {dayHeads(t).map((h) => (
             <span
               key={h}
               className="thead-band py-1 text-center text-xs md:text-left md:pl-1"
@@ -88,8 +99,8 @@ export function MonthView({
             // "Not coming" (marked on the dashboard) shows on any day.
             const flagOf = (p: (typeof dayPlans)[number]): PlanFlag | null => {
               if (p.absenceReason)
-                return { label: "Not coming", reason: p.absenceReason };
-              const label = d >= today ? shiftFlag(p.status) : null;
+                return { label: t("Not coming"), reason: p.absenceReason };
+              const label = d >= today ? shiftFlag(p.status, t) : null;
               return label ? { label } : null;
             };
             const flagged = dayPlans.filter((p) => flagOf(p) !== null).length;
@@ -99,7 +110,21 @@ export function MonthView({
                 key={d}
                 type="button"
                 onClick={() => onOpenWeek(d)}
-                aria-label={`${dayName(d)} ${formatDateKey(d)}${isToday ? ", today" : ""}: ${count} ${employeeId ? (count === 1 ? "shift" : "shifts") : "staff on"}${flagged > 0 ? `, ${flagged} not available` : ""}. Open this week`}
+                aria-label={t(
+                  "{day}{today}: {count} {unit}{flagged}. Open this week",
+                  {
+                    day: `${dayName(d, t)} ${formatDateKey(d)}`,
+                    today: isToday ? `, ${t("today")}` : "",
+                    count,
+                    unit: employeeId
+                      ? t.plural(count, "shift", "shifts")
+                      : t("staff on"),
+                    flagged:
+                      flagged > 0
+                        ? `, ${t("{n} not available", { n: flagged })}`
+                        : "",
+                  },
+                )}
                 className={cn(
                   "flex min-h-16 min-w-0 flex-col items-stretch gap-0.5 border-r border-b border-border p-1 text-left hover:bg-muted focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-32",
                   !inMonth && "bg-muted/40 text-muted-foreground",
@@ -117,7 +142,7 @@ export function MonthView({
                     {isToday && (
                       <span className="label-mono hidden text-xs text-brand md:inline">
                         {" "}
-                        Today
+                        {t("Today")}
                       </span>
                     )}
                   </span>
@@ -138,7 +163,7 @@ export function MonthView({
                           "flex min-w-0 flex-col border-l-4 px-1 text-xs leading-4",
                           flag ? PLAN_REPLAN : PLAN_OK,
                         )}
-                        title={`${p.name} ${planRange(p)}${planBreak(p)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag)}` : ""}`}
+                        title={`${p.name} ${planRange(p, t)}${planBreak(p, t)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag, t)}` : ""}`}
                       >
                         <span className="truncate">
                           <span className="tabular-nums">
@@ -146,15 +171,15 @@ export function MonthView({
                             {/* With one person: the whole range; for everyone only the start, plus "–open"
                               when the end isn't fixed. */}
                             {employeeId
-                              ? `–${p.openEnd ? "open" : formatTime(p.end)}`
-                              : p.openEnd && "–open"}
+                              ? `–${p.openEnd ? t("open") : formatTime(p.end)}`
+                              : p.openEnd && `–${t("open")}`}
                           </span>{" "}
                           {employeeId ? p.jobName : p.name}
                         </span>
                         {/* Own line, label first: "NOT COMING · SICK" vs "SICK" stay apart. */}
                         {flag && (
                           <span className="label-mono truncate font-bold">
-                            {replanLabel(flag)}
+                            {replanLabel(flag, t)}
                           </span>
                         )}
                       </span>
@@ -162,7 +187,7 @@ export function MonthView({
                   })}
                   {dayPlans.length > SHOWN_PER_DAY && (
                     <span className="label-mono text-xs text-muted-foreground">
-                      +{dayPlans.length - SHOWN_PER_DAY} more
+                      {t("+{n} more", { n: dayPlans.length - SHOWN_PER_DAY })}
                     </span>
                   )}
                 </span>
@@ -173,11 +198,15 @@ export function MonthView({
       </div>
       <p className="text-sm text-muted-foreground">
         {employeeId
-          ? "The number is how many shifts they have that day. Click a day to open its week and plan or change shifts."
-          : "The number is how many staff are on that day. Click a day to open its week and plan or change shifts."}{" "}
-        Green = planned. Orange = needs re-planning: the person is sick, on
-        vacation or otherwise not working right now, or the shift is marked
-        &ldquo;Not coming&rdquo; (the word is on the shift).
+          ? t(
+              "The number is how many shifts they have that day. Click a day to open its week and plan or change shifts.",
+            )
+          : t(
+              "The number is how many staff are on that day. Click a day to open its week and plan or change shifts.",
+            )}{" "}
+        {t(
+          "Green = planned. Orange = needs re-planning: the person is sick, on vacation or otherwise not working right now, or the shift is marked “Not coming” (the word is on the shift).",
+        )}
       </p>
     </div>
   );

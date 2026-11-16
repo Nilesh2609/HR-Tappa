@@ -1,5 +1,6 @@
 "use client";
 
+import { useT, type T } from "@/components/LanguageProvider";
 import { useMutation } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -24,8 +25,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  STATUS_LABELS,
   STATUS_ORDER,
+  statusLabel,
   type StaffStatus,
 } from "@/components/admin/StaffStatus";
 import { errorMessage } from "@/lib/errors";
@@ -63,7 +64,11 @@ function NoteForm({
   onDone: () => void;
 }) {
   // Status and note are saved together in one step, so it's never half saved.
+  const t = useT();
   const save = useMutation(api.rota.setStatusAndNote);
+  const statusItems = Object.fromEntries(
+    STATUS_ORDER.map((st) => [st, statusLabel(st, t)]),
+  );
   const [status, setStatusValue] = useState<StaffStatus>(person.status);
   const [note, setNoteText] = useState(person.note ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -81,10 +86,10 @@ function NoteForm({
         ...(status !== person.status ? { status } : {}),
         ...(note.trim() !== (person.note ?? "").trim() ? { note } : {}),
       });
-      toast.success(`Saved ${person.name}'s status and note`);
+      toast.success(t("Saved {name}'s status and note", { name: person.name }));
       onDone();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(t.message(errorMessage(err)));
       setSaving(false);
     }
   }
@@ -92,13 +97,13 @@ function NoteForm({
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>{person.name}: status and note</DialogTitle>
+        <DialogTitle>{t("{name}: status and note", { name: person.name })}</DialogTitle>
         <DialogDescription>{person.details}</DialogDescription>
       </DialogHeader>
       <div className="grid gap-2">
-        <Label htmlFor="schedule-status">Status</Label>
+        <Label htmlFor="schedule-status">{t("Status")}</Label>
         <Select
-          items={STATUS_LABELS}
+          items={statusItems}
           value={status}
           onValueChange={(v) =>
             typeof v === "string" &&
@@ -116,14 +121,15 @@ function NoteForm({
           <SelectContent>
             {STATUS_ORDER.map((st) => (
               <SelectItem key={st} value={st}>
-                {STATUS_LABELS[st]}
+                {statusItems[st]}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <p id="schedule-status-help" className="text-sm text-muted-foreground">
-          Applies from now until you change it. There is no end date, so set it
-          back to Working when they return.
+          {t(
+            "Applies from now until you change it. There is no end date, so set it back to Working when they return.",
+          )}
         </p>
       </div>
       <NoteField id="schedule-note" value={note} onChange={setNoteText} />
@@ -139,10 +145,10 @@ function NoteForm({
           className="h-11 px-5 text-base"
           onClick={onDone}
         >
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
-          {saving ? "Saving…" : "Save"}
+          {saving ? t("Saving…") : t("Save")}
         </Button>
       </DialogFooter>
     </form>

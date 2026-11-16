@@ -7,6 +7,7 @@ import { useState } from "react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
+import { useT, type T } from "@/components/LanguageProvider";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { PlaceFilter } from "@/components/admin/PlaceFilter";
 import {
@@ -29,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import {
   StatusTag,
+  statusLabel,
   placeColor,
   PLAN_OK,
   PLAN_REPLAN,
@@ -66,17 +68,18 @@ import { PageHeader } from "@/components/admin/PageHeader";
 type Week = FunctionReturnType<typeof api.rota.week>;
 type Plan = Week["plans"][number];
 
-/** "Mon" for a Berlin date key. */
-const dayName = (key: string) => formatWeekday(berlinToUtc(key, "12:00") ?? 0);
+/** "Mon" for a Berlin date key (in the reader's language). */
+const dayName = (key: string, t: T) =>
+  formatWeekday(berlinToUtc(key, "12:00") ?? 0, t.locale);
 /** "02.11." */
 const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
-// "10:00–14:00", or "17:00–open" for an open end (lib/plan).
-const timeRange = planRange;
 const EVERYONE = "everyone";
 
 // The schedule: plan who works when, one week and one place at a time. Laptop: a grid of people
 // × days using the full width (person column pinned when it scrolls). Phone: one list per day.
 export default function SchedulePage() {
+  const t = useT();
+  const timeRange = (p: Parameters<typeof planRange>[0]) => planRange(p, t);
   const now = useNow();
   const me = useQuery(api.employees.me);
   const places = useQuery(api.locations.names);
@@ -124,9 +127,11 @@ export default function SchedulePage() {
   if (places.length === 0) {
     return (
       <AdminPage>
-        <PageHeader title="Schedule" />
+        <PageHeader title={t("Schedule")} />
         <p className="text-lg">
-          No places yet. An admin adds them under Setup → Places &amp; stickers.
+          {t(
+            "No places yet. An admin adds them under Setup → Places & stickers.",
+          )}
         </p>
       </AdminPage>
     );
@@ -146,15 +151,17 @@ export default function SchedulePage() {
   const flagFor = (plan: Plan): PlanFlag | null => {
     // Marked "Not coming" on the dashboard: this shift needs cover (any day, it's a fact).
     if (plan.absenceReason)
-      return { label: "Not coming", reason: plan.absenceReason };
+      return { label: t("Not coming"), reason: plan.absenceReason };
     if (plan.date < (today ?? "")) return null;
     const person = people.find((x) => x._id === plan.employeeId);
-    const label = person ? shiftFlag(person.status) : null;
+    const label = person ? shiftFlag(person.status, t) : null;
     return label ? { label } : null;
   };
   const emptyText = isAdmin
-    ? "Nobody works here yet. Add people and set where they work under Staff."
-    : "Nobody works here yet. An admin adds people and sets where they work under Staff.";
+    ? t("Nobody works here yet. Add people and set where they work under Staff.")
+    : t(
+        "Nobody works here yet. An admin adds people and sets where they work under Staff.",
+      );
   const openNote = (person: (typeof people)[number]) =>
     setNotePerson({
       _id: person._id,
@@ -171,7 +178,7 @@ export default function SchedulePage() {
   const shownPeople = chosen ? [chosen] : people;
   // Labels for the Person picker (Base UI's Select shows these for the chosen value).
   const peopleByName = [...people].sort((a, b) => a.name.localeCompare(b.name));
-  const personItems: Record<string, string> = { [EVERYONE]: "Everyone" };
+  const personItems: Record<string, string> = { [EVERYONE]: t("Everyone") };
   for (const p of peopleByName) personItems[p._id] = p.name;
 
   // Jobs: names, and the rota grouped by each person's usual job (this place's jobs first).
@@ -193,17 +200,19 @@ export default function SchedulePage() {
     else
       groups.push({
         key,
-        title: jobName(person.jobId) ?? "No usual job",
+        title: jobName(person.jobId) ?? t("No usual job"),
         people: [person],
       });
   }
 
   // "This week", "In 3 weeks", "Last month"… (lib/time, shared with the Timesheet).
-  const weekLabel = relativeWeekLabel(thisWeek, shownWeek);
-  const monthLabel = relativeMonthLabel(thisMonth, shownMonth);
+  const weekLabel = relativeWeekLabel(thisWeek, shownWeek, t);
+  const monthLabel = relativeMonthLabel(thisMonth, shownMonth, t);
   const relativeLabel = view === "week" ? weekLabel : monthLabel;
   const rangeText =
-    view === "week" ? formatDateRange(days[0], days[6]) : formatMonth(shownMonth);
+    view === "week"
+      ? formatDateRange(days[0], days[6], t.locale)
+      : formatMonth(shownMonth, t.locale);
   const monthDays = monthRange(shownMonth);
   const step = (dir: -1 | 1) =>
     view === "week"
@@ -275,14 +284,14 @@ export default function SchedulePage() {
   return (
     <AdminPage>
       <PageHeader
-        title="Schedule"
+        title={t("Schedule")}
         actions={
           <Button
             variant="brand"
             className="h-11 w-full px-5 text-base sm:w-auto"
             onClick={openCreate}
           >
-            <Plus aria-hidden className="size-4" /> Plan schedule
+            <Plus aria-hidden className="size-4" /> {t("Plan schedule")}
           </Button>
         }
         description={
@@ -302,15 +311,15 @@ export default function SchedulePage() {
           place + person pushed right from 1280px (wraps below, stacks on phones). No visible
           PLACE / PERSON labels: screen readers still get them. */}
       <section
-        aria-label="Calendar"
+        aria-label={t("Calendar")}
         className="flex flex-wrap items-center gap-x-2 gap-y-2"
       >
         <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
           <Segmented
-            label="View"
+            label={t("View")}
             options={[
-              { value: "week", label: "Week" },
-              { value: "month", label: "Month" },
+              { value: "week", label: t("Week") },
+              { value: "month", label: t("Month") },
             ]}
             value={view}
             onChange={setView}
@@ -333,7 +342,7 @@ export default function SchedulePage() {
         <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
           {places.length > 1 && (
             <PlaceFilter
-              label="Place"
+              label={t("Place")}
               hideLabel
               places={places}
               value={placeId ?? ""}
@@ -343,7 +352,7 @@ export default function SchedulePage() {
           )}
           <div>
             <Label htmlFor="schedule-person" className="sr-only">
-              Person
+              {t("Person")}
             </Label>
             <Select
               items={personItems}
@@ -356,7 +365,7 @@ export default function SchedulePage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={EVERYONE}>Everyone</SelectItem>
+                <SelectItem value={EVERYONE}>{t("Everyone")}</SelectItem>
                 {peopleByName.map((p) => (
                   <SelectItem key={p._id} value={p._id}>
                     {p.name}
@@ -388,7 +397,7 @@ export default function SchedulePage() {
               href="#schedule-people"
               className="flex min-h-11 w-fit items-center text-base text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
             >
-              Status and notes
+              {t("Status and notes")}
             </a>
           )}
           {people.length === 0 && (
@@ -410,15 +419,15 @@ export default function SchedulePage() {
               return (
                 <section
                   key={d}
-                  aria-label={`${dayName(d)} ${formatDateKey(d)}`}
+                  aria-label={`${dayName(d, t)} ${formatDateKey(d)}`}
                   aria-current={d === today ? "date" : undefined}
                   className="border-t border-foreground"
                 >
                   <div className="flex min-h-11 items-center justify-between gap-2 px-1 pt-1">
                     <h2 className="label-mono text-sm">
-                      {dayName(d)} {shortDate(d)}
+                      {dayName(d, t)} {shortDate(d)}
                       {d === today && (
-                        <span className="text-brand"> · Today</span>
+                        <span className="text-brand"> · {t("Today")}</span>
                       )}
                     </h2>
                     {/* Day summary: at the Hotel, booked rooms that night (tap to change),
@@ -430,7 +439,7 @@ export default function SchedulePage() {
                             withWord
                             locationId={placeId as Id<"locations">}
                             date={d}
-                            dayLabel={`${dayName(d)} ${shortDate(d)}`}
+                            dayLabel={`${dayName(d, t)} ${shortDate(d)}`}
                             rooms={roomsOn(d)}
                           />
                           <span aria-hidden className="text-muted-foreground">
@@ -444,14 +453,14 @@ export default function SchedulePage() {
                             <span className="text-sm font-bold">
                               {dayPlans.length}
                             </span>{" "}
-                            {dayPlans.length === 1 ? "shift" : "shifts"}
+                            {t.plural(dayPlans.length, "shift", "shifts")}
                           </>
                         ) : (
                           <>
                             <span className="text-sm font-bold">
                               {uniquePeople(dayPlans)}
                             </span>{" "}
-                            staff on
+                            {t("staff on")}
                           </>
                         )}
                       </span>
@@ -480,7 +489,7 @@ export default function SchedulePage() {
                               {/* Own line, so the time on the right keeps its one line. */}
                               {flag && (
                                 <span className="label-mono text-xs font-bold">
-                                  {planFlagText(flag)}
+                                  {planFlagText(flag, t)}
                                 </span>
                               )}
                               {jobName(p.jobId) && (
@@ -495,7 +504,7 @@ export default function SchedulePage() {
                               </span>
                               {!!p.breakMin && (
                                 <span className="label-mono text-xs opacity-80">
-                                  {p.breakMin}m break
+                                  {t("{min}m break", { min: p.breakMin })}
                                 </span>
                               )}
                             </span>
@@ -521,10 +530,17 @@ export default function SchedulePage() {
                     className="mt-1 h-11 w-full text-base"
                     onClick={() => openAdd(d, chosen?._id)}
                   >
-                    <Plus aria-hidden className="size-4" /> Plan a shift
+                    <Plus aria-hidden className="size-4" /> {t("Plan a shift")}
                     <span className="sr-only">
-                      {chosen ? ` for ${chosen.name}` : ""} on {dayName(d)}{" "}
-                      {formatDateKey(d)}
+                      {" "}
+                      {chosen
+                        ? t("for {name} on {day}", {
+                            name: chosen.name,
+                            day: `${dayName(d, t)} ${formatDateKey(d)}`,
+                          })
+                        : t("on {day}", {
+                            day: `${dayName(d, t)} ${formatDateKey(d)}`,
+                          })}
                     </span>
                   </Button>
                 </section>
@@ -543,7 +559,7 @@ export default function SchedulePage() {
                   id="schedule-people-heading"
                   className="label-mono px-1 pt-2 text-sm"
                 >
-                  Status and notes
+                  {t("Status and notes")}
                 </h2>
                 <ul className="divide-y divide-border">
                   {[...shownPeople]
@@ -553,7 +569,9 @@ export default function SchedulePage() {
                         <button
                           type="button"
                           onClick={() => openNote(person)}
-                          aria-label={`${person.name}: status and note`}
+                          aria-label={t("{name}: status and note", {
+                            name: person.name,
+                          })}
                           className="flex min-h-12 w-full items-center justify-between gap-3 px-1 py-2 text-left hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                         >
                           <span className="flex min-w-0 flex-col gap-1">
@@ -562,7 +580,7 @@ export default function SchedulePage() {
                             </span>
                             {person.note && (
                               <span className="line-clamp-1 text-xs text-muted-foreground">
-                                Note: {person.note}
+                                {t("Note: {note}", { note: person.note })}
                               </span>
                             )}
                           </span>
@@ -607,7 +625,7 @@ export default function SchedulePage() {
                       scope="row"
                       className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
                     >
-                      Rooms booked
+                      {t("Rooms booked")}
                     </th>
                     {days.map((d) => (
                       <td
@@ -617,7 +635,7 @@ export default function SchedulePage() {
                         <RoomsCell
                           locationId={placeId as Id<"locations">}
                           date={d}
-                          dayLabel={`${dayName(d)} ${shortDate(d)}`}
+                          dayLabel={`${dayName(d, t)} ${shortDate(d)}`}
                           rooms={roomsOn(d)}
                           className="w-full px-1"
                         />
@@ -631,10 +649,10 @@ export default function SchedulePage() {
                     scope="row"
                     className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
                   >
-                    Staff on
+                    {t("Staff on")}
                     {chosen && (
                       <span className="block text-muted-foreground">
-                        Everyone
+                        {t("Everyone")}
                       </span>
                     )}
                   </th>
@@ -656,7 +674,7 @@ export default function SchedulePage() {
                     scope="col"
                     className="thead-band sticky left-0 z-10 w-36 p-2 text-left text-xs"
                   >
-                    Person
+                    {t("Person")}
                   </th>
                   {days.map((d) => (
                     <th
@@ -667,9 +685,9 @@ export default function SchedulePage() {
                         d === today && "[--th-bg:var(--table-head-today)]",
                       )}
                     >
-                      {dayName(d)} {shortDate(d)}
+                      {dayName(d, t)} {shortDate(d)}
                       {d === today && (
-                        <span className="block text-brand">Today</span>
+                        <span className="block text-brand">{t("Today")}</span>
                       )}
                     </th>
                   ))}
@@ -677,7 +695,7 @@ export default function SchedulePage() {
                     scope="col"
                     className="thead-band w-20 p-2 text-right text-xs"
                   >
-                    Hours
+                    {t("Hours")}
                   </th>
                 </tr>
               </thead>
@@ -735,7 +753,9 @@ export default function SchedulePage() {
                           <button
                             type="button"
                             onClick={() => openNote(person)}
-                            aria-label={`${person.name}: status and note`}
+                            aria-label={t("{name}: status and note", {
+                              name: person.name,
+                            })}
                             className="group block min-h-11 w-full text-left focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                           >
                             <span className="block text-base font-medium underline-offset-4 group-hover:underline">
@@ -743,12 +763,14 @@ export default function SchedulePage() {
                             </span>
                             <span className="label-mono flex items-center gap-1 text-xs text-muted-foreground group-hover:text-foreground">
                               <Pencil aria-hidden className="size-3" />
-                              Status &amp; note
+                              {t("Status & note")}
                             </span>
                           </button>
                           {person.fromElsewhere && person.homeLocationName && (
                             <span className="label-mono block text-xs text-muted-foreground">
-                              usually {person.homeLocationName}
+                              {t("usually {place}", {
+                                place: person.homeLocationName,
+                              })}
                             </span>
                           )}
                           {person.status !== "working" && (
@@ -762,7 +784,7 @@ export default function SchedulePage() {
                               title={person.note}
                             >
                               <span className="label-mono text-foreground">
-                                Note:
+                                {t("Note:")}
                               </span>{" "}
                               {person.note}
                             </span>
@@ -786,7 +808,15 @@ export default function SchedulePage() {
                                       key={p._id}
                                       type="button"
                                       onClick={() => openEdit(p)}
-                                      aria-label={`${person.name}, ${dayName(d)} ${formatDateKey(d)}, ${planRangeLong(p)}${planBreak(p)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag)}` : ""}. Change`}
+                                      aria-label={t(
+                                        "{name}, {day}, {times}{details}. Change",
+                                        {
+                                          name: person.name,
+                                          day: `${dayName(d, t)} ${formatDateKey(d)}`,
+                                          times: planRangeLong(p, t),
+                                          details: `${planBreak(p, t)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag, t)}` : ""}`,
+                                        },
+                                      )}
                                       className={cn(
                                         "min-h-11 border px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
                                         flag ? `border-2 ${PLAN_REPLAN}` : PLAN_OK,
@@ -796,16 +826,16 @@ export default function SchedulePage() {
                                       {/* Planned break: subtle, under the time. */}
                                       {!!p.breakMin && (
                                         <span className="label-mono block text-[0.6875rem] opacity-80">
-                                          {p.breakMin}m break
+                                          {t("{min}m break", { min: p.breakMin })}
                                         </span>
                                       )}
                                       {/* Label on its own line (never cut), the reason under it. */}
                                       {flag && (
                                         <span
                                           className="label-mono block text-xs font-bold whitespace-normal"
-                                          title={planFlagText(flag)}
+                                          title={planFlagText(flag, t)}
                                         >
-                                          {replanLabel(flag)}
+                                          {replanLabel(flag, t)}
                                           {flag.reason && (
                                             <span className="block max-w-[8rem] truncate font-normal">
                                               {flag.reason}
@@ -851,7 +881,10 @@ export default function SchedulePage() {
                                   <button
                                     type="button"
                                     onClick={() => openAdd(d, person._id)}
-                                    aria-label={`Plan ${person.name} on ${dayName(d)} ${formatDateKey(d)}`}
+                                    aria-label={t("Plan {name} on {day}", {
+                                      name: person.name,
+                                      day: `${dayName(d, t)} ${formatDateKey(d)}`,
+                                    })}
                                     className="flex min-h-11 items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                                   >
                                     <Plus aria-hidden className="size-4" />

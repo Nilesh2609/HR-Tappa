@@ -130,7 +130,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               {/* Not a 5th tab: 4 tabs is what fits a 360px phone. */}
               <Link
                 href={myHours(t).href}
-                className="label-mono inline-flex h-11 items-center px-2 text-sm whitespace-nowrap underline underline-offset-4 hover:text-brand"
+                className="label-mono inline-flex h-11 items-center px-1 text-xs whitespace-nowrap underline underline-offset-4 hover:text-brand min-[400px]:px-2 min-[400px]:text-sm"
               >
                 {myHours(t).label}
               </Link>

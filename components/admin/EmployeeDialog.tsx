@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -383,21 +384,25 @@ export function NoteField({
   onChange: (value: string) => void;
   id?: string;
 }) {
+  const t = useT();
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id}>Note (optional)</Label>
+      <Label htmlFor={id}>{t("Note (optional)")}</Label>
       <textarea
         id={id}
         rows={3}
         maxLength={500}
         className="min-h-24 w-full border border-input bg-transparent px-3 py-2 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-        placeholder="e.g. No late shifts on Fridays. Can also work in the Hotel kitchen."
+        placeholder={t(
+          "e.g. No late shifts on Fridays. Can also work in the Hotel kitchen.",
+        )}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
       <p className="text-sm text-muted-foreground">
-        Only admins and managers see this, never the person themselves. Keep it
-        to work facts.
+        {t(
+          "Only admins and managers see this, never the person themselves. Keep it to work facts.",
+        )}
       </p>
     </div>
   );

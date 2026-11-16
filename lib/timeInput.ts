@@ -1,6 +1,8 @@
 // Typed times for the time fields (TimeField): people type "17", "1730", "17:30" or "5:30" and
 // get "HH:mm" back. Pure helpers, shared by the plan dialog and the worked-shift dialog.
 
+import { english, type Translate } from "./i18n";
+
 /**
  * Turns what someone typed into "HH:mm" (24-hour clock), or null if it isn't a time.
  * Accepts "17" → 17:00, "9" → 09:00, "1730" → 17:30, "930" → 09:30, "17:30", "5:30",
@@ -65,10 +67,14 @@ export function shortDuration(minutes: number): string {
 }
 
 /** "22:00 · 5h", or "06:00 · 8h · +1 day" for an end after midnight (end-time list hint). */
-export function endTimeHint(start: string, end: string): string {
+export function endTimeHint(
+  start: string,
+  end: string,
+  t: Translate = english,
+): string {
   const mins = wallMinutesBetween(start, end);
   const nextDay = timeToMinutes(end) <= timeToMinutes(start);
-  return `${shortDuration(mins)}${nextDay ? " · +1 day" : ""}`;
+  return `${shortDuration(mins)}${nextDay ? ` · ${t("+1 day")}` : ""}`;
 }
 
 /** Start + hours, as "HH:mm" (e.g. the expected end of an open-ended shift). */

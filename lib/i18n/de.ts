@@ -489,4 +489,314 @@ export const de: Record<string, string> = {
     "Diese Pause ist länger als die Schicht.",
   "Something went wrong. Please try again.":
     "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
+  "No places yet. An admin adds them under Setup → Places & stickers.":
+    "Noch keine Orte. Ein Admin legt sie unter Einrichtung → Orte & Sticker an.",
+  "Not coming":
+    "Kommt nicht",
+  "Nobody works here yet. Add people and set where they work under Staff.":
+    "Hier arbeitet noch niemand. Legen Sie unter Personal Personen an und stellen Sie ein, wo sie arbeiten.",
+  "Nobody works here yet. An admin adds people and sets where they work under Staff.":
+    "Hier arbeitet noch niemand. Ein Admin legt unter Personal Personen an und stellt ein, wo sie arbeiten.",
+  "Everyone":
+    "Alle",
+  "No usual job":
+    "Kein üblicher Job",
+  "Plan schedule":
+    "Dienst planen",
+  "View":
+    "Ansicht",
+  "Week":
+    "Woche",
+  "Month":
+    "Monat",
+  "Person":
+    "Person",
+  "Status and notes":
+    "Status und Notizen",
+  "staff on":
+    "im Dienst",
+  "Plan a shift":
+    "Schicht planen",
+  "for {name} on {day}":
+    "für {name} am {day}",
+  "{name}: status and note":
+    "{name}: Status und Notiz",
+  "Note: {note}":
+    "Notiz: {note}",
+  "Rooms booked":
+    "Gebuchte Zimmer",
+  "Staff on":
+    "Im Dienst",
+  "Hours":
+    "Stunden",
+  "Status & note":
+    "Status & Notiz",
+  "usually {place}":
+    "meist {place}",
+  "Note:":
+    "Hinweis:",
+  "{name}, {day}, {times}{details}. Change":
+    "{name}, {day}, {times}{details}. Ändern",
+  "Plan {name} on {day}":
+    "{name} am {day} planen",
+  "shift":
+    "Schicht",
+  "shifts":
+    "Schichten",
+  "{day}{today}: {count} {unit}{flagged}. Open this week":
+    "{day}{today}: {count} {unit}{flagged}. Diese Woche öffnen",
+  "{n} not available":
+    "{n} nicht verfügbar",
+  "+{n} more":
+    "+{n} weitere",
+  "The number is how many shifts they have that day. Click a day to open its week and plan or change shifts.":
+    "Die Zahl zeigt, wie viele Schichten die Person an diesem Tag hat. Klicken Sie auf einen Tag, um die Woche zu öffnen und Schichten zu planen oder zu ändern.",
+  "The number is how many staff are on that day. Click a day to open its week and plan or change shifts.":
+    "Die Zahl zeigt, wie viele Personen an diesem Tag im Dienst sind. Klicken Sie auf einen Tag, um die Woche zu öffnen und Schichten zu planen oder zu ändern.",
+  "Green = planned. Orange = needs re-planning: the person is sick, on vacation or otherwise not working right now, or the shift is marked “Not coming” (the word is on the shift).":
+    "Grün = geplant. Orange = muss neu geplant werden: Die Person ist krank, im Urlaub oder arbeitet derzeit nicht, oder die Schicht ist als „Kommt nicht“ markiert (das Wort steht auf der Schicht).",
+  "Enter a whole number of rooms from 0 to 999":
+    "Geben Sie eine ganze Zahl von Zimmern zwischen 0 und 999 ein",
+  "Booked rooms, {day} (empty = not set)":
+    "Gebuchte Zimmer, {day} (leer = nicht gesetzt)",
+  "Save rooms":
+    "Zimmer speichern",
+  "Rooms":
+    "Zimmer",
+  "Booked rooms, {day}: {rooms}. Change":
+    "Gebuchte Zimmer, {day}: {rooms}. Ändern",
+  "not set":
+    "nicht gesetzt",
+  "Saved {name}'s status and note":
+    "Status und Notiz von {name} gespeichert",
+  "Applies from now until you change it. There is no end date, so set it back to Working when they return.":
+    "Gilt ab jetzt, bis Sie es ändern. Es gibt kein Enddatum. Setzen Sie den Status wieder auf Arbeitet, wenn die Person zurück ist.",
+  "Cancel":
+    "Abbrechen",
+  "Save":
+    "Speichern",
+  "No job":
+    "Kein Job",
+  "About {d} (end not fixed)":
+    "Etwa {d} (Ende offen)",
+  "ends the next day":
+    "endet am nächsten Tag",
+  "break {d}":
+    "Pause {d}",
+  "someone":
+    "jemand",
+  "{name} is already planned {list} that day.":
+    "{name} ist an diesem Tag bereits eingeplant: {list}.",
+  "{time} at {place}":
+    "{time} im {place}",
+  "They are marked {status} right now (no end date). Check before planning this shift.":
+    "Die Person ist derzeit als {status} markiert (ohne Enddatum). Bitte prüfen Sie das, bevor Sie diese Schicht planen.",
+  "{name} is marked {status} right now (no end date). Check before planning this shift.":
+    "{name} ist derzeit als {status} markiert (ohne Enddatum). Bitte prüfen Sie das, bevor Sie diese Schicht planen.",
+  "They usually work at {place}.":
+    "Die Person arbeitet meist im {place}.",
+  "{name} usually works at {place}.":
+    "{name} arbeitet meist im {place}.",
+  "Enter the start and an expected end (it counts for planned hours)":
+    "Geben Sie den Beginn und ein erwartetes Ende ein (es zählt für die geplanten Stunden)",
+  "Enter the start and end time":
+    "Geben Sie Beginn und Ende ein",
+  "The second part has to start after the first part ends (after the break).":
+    "Der zweite Teil muss nach dem Ende des ersten Teils beginnen (nach der Pause).",
+  "Choose who works this shift":
+    "Wählen Sie, wer diese Schicht arbeitet",
+  "Saved {who}'s planned shift":
+    "Geplante Schicht von {who} gespeichert",
+  "Planned {who} · {said} · {place}, {day}":
+    "{who} geplant · {said} · {place}, {day}",
+  "Show":
+    "Anzeigen",
+  "Planned {who} · {said}":
+    "{who} geplant · {said}",
+  "Removed {who}'s planned shift":
+    "Geplante Schicht von {who} entfernt",
+  "Change planned shift":
+    "Geplante Schicht ändern",
+  "Saved. Choose the next person for this day, or close when you're done.":
+    "Gespeichert. Wählen Sie die nächste Person für diesen Tag oder schließen Sie, wenn Sie fertig sind.",
+  "Who":
+    "Wer",
+  "Choose a person":
+    "Person wählen",
+  "Day":
+    "Tag",
+  "To hand this shift over, pick someone else.":
+    "Um diese Schicht zu übergeben, wählen Sie eine andere Person.",
+  "Someone missing? Add them under Staff.":
+    "Jemand fehlt? Legen Sie die Person unter Personal an.",
+  "Someone missing? An admin adds new people under Staff.":
+    "Jemand fehlt? Ein Admin legt neue Personen unter Personal an.",
+  "{reason}. Pick someone else to cover it; handing it over or moving it to another day clears “Not coming”.":
+    "{reason}. Wählen Sie eine andere Person als Vertretung. Wenn Sie die Schicht übergeben oder auf einen anderen Tag verschieben, wird „Kommt nicht“ gelöscht.",
+  "Their note:":
+    "Notiz zur Person:",
+  "Job for both parts":
+    "Job für beide Teile",
+  "Job for this shift":
+    "Job für diese Schicht",
+  "Not their usual job ({job}).":
+    "Nicht der übliche Job der Person ({job}).",
+  "none":
+    "keiner",
+  "Quick pick":
+    "Schnellauswahl",
+  "Planned break (not paid)":
+    "Geplante Pause (unbezahlt)",
+  "Add second part (after a break)":
+    "Zweiten Teil hinzufügen (nach einer Pause)",
+  "Remove {who}'s planned shift?":
+    "Geplante Schicht von {who} entfernen?",
+  "Keep it":
+    "Behalten",
+  "Remove":
+    "Entfernen",
+  "Plan another shift this day":
+    "Weitere Schicht an diesem Tag planen",
+  "Remove shift":
+    "Schicht entfernen",
+  "Plan both parts":
+    "Beide Teile planen",
+  "Plan shift":
+    "Schicht planen",
+  "Save and plan another":
+    "Speichern und weitere planen",
+  "Close":
+    "Schließen",
+  "and":
+    "und",
+  "First part":
+    "Erster Teil",
+  "Second part (after the break)":
+    "Zweiter Teil (nach der Pause)",
+  "Remove second part":
+    "Zweiten Teil entfernen",
+  "Times":
+    "Zeiten",
+  "Start":
+    "Beginn",
+  "Expected end":
+    "Erwartetes Ende",
+  "End":
+    "Ende",
+  "End not fixed":
+    "Ende offen",
+  "Shows as <b>{time}–open</b>. The expected end only counts for planned hours.":
+    "Wird als <b>{time}–offen</b> angezeigt. Das erwartete Ende zählt nur für die geplanten Stunden.",
+  "Working":
+    "Arbeitet",
+  "On vacation":
+    "Im Urlaub",
+  "Sick":
+    "Krank",
+  "Day off":
+    "Frei",
+  "Training":
+    "Schulung",
+  "{label} · Replan":
+    "{label} · Neu planen",
+  "Place not set":
+    "Ort nicht gesetzt",
+  "tap again for all":
+    "erneut tippen für alle",
+  "Tap again to show all places":
+    "Erneut tippen, um alle Orte zu zeigen",
+  "Choose a day":
+    "Tag wählen",
+  "Previous day":
+    "Vorheriger Tag",
+  "{label}: {day}. Open calendar":
+    "{label}: {day}. Kalender öffnen",
+  "Next day":
+    "Nächster Tag",
+  "Show times":
+    "Zeiten anzeigen",
+  "Not a time. Type it like 17:30 (or 1730, 17).":
+    "Keine Uhrzeit. Geben Sie sie so ein: 17:30 (oder 1730, 17).",
+  "{start} to open end (about {end})":
+    "{start} bis offenes Ende (etwa {end})",
+  "{start} to {end}":
+    "{start} bis {end}",
+  "Early":
+    "Früh",
+  "Lunch":
+    "Mittag",
+  "Late":
+    "Spät",
+  "Evening":
+    "Abend",
+  "Night":
+    "Nacht",
+  "Morning":
+    "Vormittag",
+  "Break shift":
+    "Geteilte Schicht",
+  "Last week":
+    "Letzte Woche",
+  "In {n} weeks":
+    "In {n} Wochen",
+  "{n} weeks ago":
+    "Vor {n} Wochen",
+  "Last month":
+    "Letzter Monat",
+  "In {n} months":
+    "In {n} Monaten",
+  "{n} months ago":
+    "Vor {n} Monaten",
+  "About {d}":
+    "Etwa {d}",
+  "Total {d}":
+    "Insgesamt {d}",
+  "About {d} paid":
+    "Etwa {d} bezahlt",
+  "{d} paid":
+    "{d} bezahlt",
+  "Pick a valid week":
+    "Wählen Sie eine gültige Woche",
+  "A schedule week starts on Monday":
+    "Eine Dienstplanwoche beginnt am Montag",
+  "Pick a valid day":
+    "Wählen Sie einen gültigen Tag",
+  "That place doesn't exist any more":
+    "Diesen Ort gibt es nicht mehr",
+  "{name} has no rooms to count":
+    "{name} hat keine Zimmer zum Zählen",
+  "Pick valid dates":
+    "Wählen Sie gültige Daten",
+  "Pick at most 6 weeks":
+    "Wählen Sie höchstens 6 Wochen",
+  "Someone just removed this planned shift. Close and look again.":
+    "Jemand hat diese geplante Schicht gerade entfernt. Schließen Sie und sehen Sie noch einmal nach.",
+  "Write a short reason (at least 3 characters)":
+    "Schreiben Sie einen kurzen Grund (mindestens 3 Zeichen)",
+  "Planned break: pick none, 15, 30, 45 or 60 minutes":
+    "Geplante Pause: Wählen Sie keine, 15, 30, 45 oder 60 Minuten",
+  "Planned break: it must be shorter than the shift":
+    "Geplante Pause: Sie muss kürzer sein als die Schicht",
+  "That job doesn't exist any more":
+    "Diesen Job gibt es nicht mehr",
+  "Enter start and end times like 09:00":
+    "Geben Sie Beginn und Ende ein, zum Beispiel 09:00",
+  "{name} is deactivated. Choose someone else, or remove this shift.":
+    "{name} ist deaktiviert. Wählen Sie eine andere Person oder entfernen Sie diese Schicht.",
+  "A shift can be at most 16 hours":
+    "Eine Schicht darf höchstens 16 Stunden dauern",
+  "That time doesn't exist that night (the clocks change). Pick another time.":
+    "Diese Uhrzeit gibt es in dieser Nacht nicht (Zeitumstellung). Wählen Sie eine andere Uhrzeit.",
+  "{name} already has a shift then: {a}–{b} at {place}. Change that one or pick other times.":
+    "{name} hat dann schon eine Schicht: {a}–{b} im {place}. Ändern Sie diese oder wählen Sie andere Zeiten.",
+  "Second part: it has to start after the first part ends (after the break)":
+    "Zweiter Teil: Er muss nach dem Ende des ersten Teils beginnen (nach der Pause)",
+  "This person isn't on the list any more":
+    "Diese Person steht nicht mehr auf der Liste",
+  "Keep the note under 500 characters":
+    "Halten Sie die Notiz unter 500 Zeichen",
+  "Only admins can do this. Ask the owner.":
+    "Das können nur Admins. Fragen Sie den Inhaber.",
+  "Only managers and admins can do this.":
+    "Das können nur Leitung und Admins.",
 };

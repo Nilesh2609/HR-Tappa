@@ -13,3 +13,10 @@
   signed-in screens).
 - 2026-11-16: Open: Clerk's sign-in form stays English until `@clerk/localizations` is approved; phases 2 and 3
   (Schedule, then Dashboard, Timesheet, Staff, Places & stickers, Excel, admin error messages).
+
+
+## Phase 2 (2026-11-16): the Schedule
+
+Done: Schedule week + month, plan dialog, status/note dialog, rooms, date/time fields, shared helpers (they take an optional translator `t`, default English). Server messages from `convex/rota.ts` are listed in `lib/i18n/de.ts` and shown with `t.message(...)`. The dictionary test now covers these files and also accepts server templates like `${employee.name} is deactivated…` as the entry `{name} is deactivated…`.
+
+Still to do (phase 3): Dashboard, Timesheet, Staff, Places & stickers, Excel export, admin server errors; Clerk's form needs `@clerk/localizations` (a dependency to approve). Have a German speaker read the wording.

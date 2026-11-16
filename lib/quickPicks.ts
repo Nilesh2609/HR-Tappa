@@ -2,6 +2,8 @@
 // place's name in lower case, like the place colours; any place not listed gets DEFAULT.
 // A pick with two parts is a break shift (e.g. a chef 10–14, then 17–21): it plans two shifts.
 
+import type { Translate } from "./i18n";
+
 export type QuickPickPart = { start: string; end: string };
 export type QuickPick = { label: string; parts: QuickPickPart[] };
 
@@ -29,4 +31,26 @@ const BY_PLACE: Record<string, QuickPick[]> = {
 
 export function quickPicksFor(placeName: string): QuickPick[] {
   return BY_PLACE[placeName.trim().toLowerCase()] ?? DEFAULT;
+}
+
+/** The pick's name in the reader's language (the labels above are the English keys). */
+export function quickPickLabel(label: string, t: Translate): string {
+  switch (label) {
+    case "Early":
+      return t("Early");
+    case "Lunch":
+      return t("Lunch");
+    case "Late":
+      return t("Late");
+    case "Evening":
+      return t("Evening");
+    case "Night":
+      return t("Night");
+    case "Morning":
+      return t("Morning");
+    case "Break shift":
+      return t("Break shift");
+    default:
+      return label;
+  }
 }

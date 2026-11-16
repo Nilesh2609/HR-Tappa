@@ -25,15 +25,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { errorMessage } from "@/lib/errors";
+import { useT, type T } from "@/components/LanguageProvider";
 import {
-  STATUS_LABELS,
+  statusLabel,
   placeColor,
   type StaffStatus,
 } from "@/components/admin/StaffStatus";
 import { DateField, dayText } from "@/components/fields/DateField";
 import { TimeField } from "@/components/fields/TimeField";
 import { planRange } from "@/lib/plan";
-import { quickPicksFor } from "@/lib/quickPicks";
+import { quickPickLabel, quickPicksFor } from "@/lib/quickPicks";
 import { Segmented } from "@/components/Segmented";
 import { PLANNED_BREAK_CHOICES } from "@/lib/breaks";
 import {
@@ -186,6 +187,7 @@ function PlanForm({
   onDone: () => void;
   onPlanAnother?: (employeeId: Id<"employees">, date: string) => void;
 }) {
+  const t = useT();
   const add = useMutation(api.rota.add);
   const update = useMutation(api.rota.update);
   const remove = useMutation(api.rota.remove);
@@ -219,7 +221,7 @@ function PlanForm({
     plan ? (plan.jobId ?? NO_JOB) : usualJob(employeeId),
   );
   const [jobTouched, setJobTouched] = useState(plan !== null);
-  const jobItems: Record<string, string> = { [NO_JOB]: "No job" };
+  const jobItems: Record<string, string> = { [NO_JOB]: t("No job") };
   for (const j of jobs) jobItems[j._id] = j.name;
   // An error under the part it is about (0 = first, 1 = second), or for the whole form.
   const [error, setError] = useState<{ part?: number; text: string } | null>(
@@ -243,10 +245,17 @@ function PlanForm({
     if (startMs === null || endMs === null) return null;
     return {
       ms: endMs - startMs,
-      text: `${p.openEnd ? "About " : ""}${formatDuration(endMs - startMs)}${p.openEnd ? " (end not fixed)" : ""}${nextDay ? " · ends the next day" : ""}`,
+      text: `${
+        p.openEnd
+          ? t("About {d} (end not fixed)", { d: formatDuration(endMs - startMs) })
+          : formatDuration(endMs - startMs)
+      }${nextDay ? ` · ${t("ends the next day")}` : ""}`,
     };
   };
   const previews = parts.map(previewOf);
+  const paidText = previews[0]
+    ? formatDuration(previews[0].ms - Number(breakMin) * 60_000)
+    : "";
   const two = parts.length === 2;
   const breakMinutes =
     two && parts[0].start && parts[0].end && parts[1].start
@@ -254,13 +263,17 @@ function PlanForm({
         (timeToMinutes(parts[0].start) +
           wallMinutesBetween(parts[0].start, parts[0].end))
       : null;
+  const totalText =
+    previews[0] && previews[1]
+      ? formatDuration(previews[0].ms + previews[1].ms)
+      : "";
   const total =
     two && previews[0] && previews[1]
-      ? `${parts.some((p) => p.openEnd) ? "About " : "Total "}${formatDuration(previews[0].ms + previews[1].ms)}${breakMinutes !== null && breakMinutes > 0 ? ` · break ${formatDuration(breakMinutes * 60_000)}` : ""}`
+      ? `${(parts.some((p) => p.openEnd) ? t("About {d}", { d: totalText }) : t("Total {d}", { d: totalText }))}${breakMinutes !== null && breakMinutes > 0 ? ` · ${t("break {d}", { d: formatDuration(breakMinutes * 60_000) })}` : ""}`
       : null;
 
   const personItems = Object.fromEntries(people.map((p) => [p._id, p.name]));
-  const who = personItems[employeeId] ?? "someone";
+  const who = personItems[employeeId] ?? t("someone");
   const chosenPerson = people.find((p) => p._id === employeeId);
 
   // The Who list is names only (A–Z); what matters about the chosen person (already planned
@@ -301,17 +314,33 @@ function PlanForm({
     if (busy.length > 0)
       noteLines.push({
         warn: true,
-        text: `${name} is already planned ${listText(
-          // Word joiners keep "17:30–00:30" on one line.
-          busy.map(
-            (x) => `${planRange(x).replace("–", "\u2060–\u2060")} at ${x.placeName}`,
+        text: t("{name} is already planned {list} that day.", {
+          name,
+          list: listText(
+            // Word joiners keep "17:30–00:30" on one line.
+            busy.map((x) =>
+              t("{time} at {place}", {
+                time: planRange(x, t).replace("–", "\u2060–\u2060"),
+                place: x.placeName,
+              }),
+            ),
+            t,
           ),
-        )} that day.`,
+        }),
       });
     if (chosenPerson.status && chosenPerson.status !== "working")
       noteLines.push({
         warn: true,
-        text: `${noteLines.length > 0 ? "They are" : `${name} is`} marked ${STATUS_LABELS[chosenPerson.status]} right now (no end date). Check before planning this shift.`,
+        text:
+          noteLines.length > 0
+            ? t(
+                "They are marked {status} right now (no end date). Check before planning this shift.",
+                { status: statusLabel(chosenPerson.status, t) },
+              )
+            : t(
+                "{name} is marked {status} right now (no end date). Check before planning this shift.",
+                { name, status: statusLabel(chosenPerson.status, t) },
+              ),
       });
     if (
       chosenPerson.placeIds &&
@@ -320,7 +349,15 @@ function PlanForm({
     )
       noteLines.push({
         warn: false,
-        text: `${noteLines.length > 0 ? "They usually work" : `${name} usually works`} at ${chosenPerson.homePlaceName}.`,
+        text:
+          noteLines.length > 0
+            ? t("They usually work at {place}.", {
+                place: chosenPerson.homePlaceName,
+              })
+            : t("{name} usually works at {place}.", {
+                name,
+                place: chosenPerson.homePlaceName,
+              }),
       });
   }
   const noteWarn = noteLines.some((l) => l.warn);
@@ -336,14 +373,16 @@ function PlanForm({
         return {
           part: i,
           text: p.openEnd
-            ? "Enter the start and an expected end (it counts for planned hours)"
-            : "Enter the start and end time",
+            ? t("Enter the start and an expected end (it counts for planned hours)")
+            : t("Enter the start and end time"),
         };
     }
     if (breakMinutes !== null && breakMinutes < 0)
       return {
         part: 1,
-        text: "The second part has to start after the first part ends (after the break).",
+        text: t(
+          "The second part has to start after the first part ends (after the break).",
+        ),
       };
     return null;
   }
@@ -351,7 +390,7 @@ function PlanForm({
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!employeeId) return setError({ text: "Choose who works this shift" });
+    if (!employeeId) return setError({ text: t("Choose who works this shift") });
     const bad = checkParts();
     if (bad) return setError(bad);
     const keepOpen =
@@ -370,12 +409,12 @@ function PlanForm({
       ...(!second && breakMin !== "0" ? { breakMin: Number(breakMin) } : {}),
     };
     const said = parts
-      .map((p) => `${p.start}–${p.openEnd ? "open" : p.end}`)
+      .map((p) => `${p.start}–${p.openEnd ? t("open") : p.end}`)
       .join(" + ");
     try {
       if (mode.kind === "edit") {
         await update({ id: mode.plan._id, ...args });
-        toast.success(`Saved ${who}'s planned shift`);
+        toast.success(t("Saved {who}'s planned shift", { who }));
       } else {
         await add({
           ...args,
@@ -394,10 +433,15 @@ function PlanForm({
         const show = showAction?.(placeId, date, args.employeeId);
         if (show)
           toast.success(
-            `Planned ${who} · ${said} · ${placeName}, ${dayText(date)}`,
-            { action: { label: "Show", onClick: show } },
+            t("Planned {who} · {said} · {place}, {day}", {
+              who,
+              said,
+              place: placeName,
+              day: dayText(date, t.locale),
+            }),
+            { action: { label: t("Show"), onClick: show } },
           );
-        else toast.success(`Planned ${who} · ${said}`);
+        else toast.success(t("Planned {who} · {said}", { who, said }));
         if (keepOpen) {
           setAnother(true);
           setEmployeeId("");
@@ -413,7 +457,9 @@ function PlanForm({
       const text = errorMessage(err);
       const m = text.match(/^(First|Second) part: ([\s\S]*)$/);
       setError(
-        m ? { part: m[1] === "First" ? 0 : 1, text: m[2] } : { text },
+        m
+          ? { part: m[1] === "First" ? 0 : 1, text: t.message(m[2]) }
+          : { text: t.message(text) },
       );
     } finally {
       setSaving(false);
@@ -425,10 +471,10 @@ function PlanForm({
     setSaving(true);
     try {
       await remove({ id: mode.plan._id });
-      toast.success(`Removed ${who}'s planned shift`);
+      toast.success(t("Removed {who}'s planned shift", { who }));
       onDone();
     } catch (err) {
-      setError({ text: errorMessage(err) });
+      setError({ text: t.message(errorMessage(err)) });
       setSaving(false);
     }
   }
@@ -438,7 +484,7 @@ function PlanForm({
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>
-          {mode.kind === "edit" ? "Change planned shift" : "Plan a shift"}
+          {mode.kind === "edit" ? t("Change planned shift") : t("Plan a shift")}
         </DialogTitle>
         {/* Where and when, easy to see: the place's colour tag + the day in bold. */}
         <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
@@ -450,7 +496,7 @@ function PlanForm({
           </Badge>
           {date && (
             <span className="text-lg font-bold tabular-nums">
-              {dayText(date)}
+              {dayText(date, t.locale)}
             </span>
           )}
         </DialogDescription>
@@ -469,7 +515,7 @@ function PlanForm({
                 <span
                   className={`label-mono text-xs font-bold ${noteWarn ? "text-brand" : ""}`}
                 >
-                  Note:
+                  {t("Note:")}
                 </span>
               )}{" "}
               {l.text}
@@ -480,7 +526,7 @@ function PlanForm({
 
       {choosePlace && places.length > 1 && (
         <fieldset className="grid gap-2">
-          <legend className="label-mono mb-2 text-xs">Place</legend>
+          <legend className="label-mono mb-2 text-xs">{t("Place")}</legend>
           {/* An even segmented pair: equal columns, same padding and weight; the tick has its
               own fixed slot, so choosing a place never moves the word. Selected = ink outline
               (inside, so no size change) + tick. */}
@@ -516,8 +562,7 @@ function PlanForm({
           aria-live="polite"
           className="border-l-2 border-foreground pl-2 text-sm"
         >
-          Saved. Choose the next person for this day, or close when you&apos;re
-          done.
+          {t("Saved. Choose the next person for this day, or close when you're done.")}
         </p>
       )}
 
@@ -525,7 +570,7 @@ function PlanForm({
         {/* Who and Day side by side from 640px (dialog is 576px wide); stacked on phones. */}
         <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
           <div className="grid min-w-0 content-start gap-2">
-            <Label htmlFor="plan-person">Who</Label>
+            <Label htmlFor="plan-person">{t("Who")}</Label>
             <Select
               items={personItems}
               value={employeeId || null}
@@ -540,7 +585,7 @@ function PlanForm({
                 aria-describedby="plan-person-help"
                 className={`${field} w-full`}
               >
-                <SelectValue placeholder="Choose a person" />
+                <SelectValue placeholder={t("Choose a person")} />
               </SelectTrigger>
               <SelectContent>
                 {whoList.map((p) => (
@@ -552,10 +597,10 @@ function PlanForm({
             </Select>
           </div>
           <div className="grid min-w-0 content-start gap-2">
-            <Label htmlFor="plan-date">Day</Label>
+            <Label htmlFor="plan-date">{t("Day")}</Label>
             <DateField
               id="plan-date"
-              label="Day"
+              label={t("Day")}
               value={date}
               onChange={setDate}
             />
@@ -563,27 +608,29 @@ function PlanForm({
         </div>
         <p id="plan-person-help" className="text-sm text-muted-foreground">
           {mode.kind === "edit"
-            ? "To hand this shift over, pick someone else. "
+            ? `${t("To hand this shift over, pick someone else.")} `
             : ""}
           {isAdmin
-            ? "Someone missing? Add them under Staff."
-            : "Someone missing? An admin adds new people under Staff."}
+            ? t("Someone missing? Add them under Staff.")
+            : t("Someone missing? An admin adds new people under Staff.")}
         </p>
       </div>
 
       {plan?.absenceReason && (
         <p role="note" className="-mt-2 border-l-4 border-brand pl-2 text-sm">
           <span className="label-mono text-xs font-bold text-brand">
-            Not coming
+            {t("Not coming")}
           </span>{" "}
-          {plan.absenceReason}. Pick someone else to cover it; handing it over
-          or moving it to another day clears &ldquo;Not coming&rdquo;.
+          {t(
+            "{reason}. Pick someone else to cover it; handing it over or moving it to another day clears “Not coming”.",
+            { reason: plan.absenceReason },
+          )}
         </p>
       )}
       {chosenPerson?.note && (
         <p className="-mt-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
           <span className="label-mono text-xs text-foreground">
-            Their note:
+            {t("Their note:")}
           </span>{" "}
           {chosenPerson.note}
         </p>
@@ -592,7 +639,7 @@ function PlanForm({
       {jobs.length > 0 && (
         <div className="grid gap-2">
           <Label htmlFor="plan-job">
-            {two ? "Job for both parts" : "Job for this shift"}
+            {two ? t("Job for both parts") : t("Job for this shift")}
           </Label>
           <Select
             items={jobItems}
@@ -611,12 +658,14 @@ function PlanForm({
                   {j.name}
                 </SelectItem>
               ))}
-              <SelectItem value={NO_JOB}>No job</SelectItem>
+              <SelectItem value={NO_JOB}>{t("No job")}</SelectItem>
             </SelectContent>
           </Select>
           {employeeId && job !== usualJob(employeeId) && (
             <p className="text-sm text-muted-foreground">
-              Not their usual job ({jobItems[usualJob(employeeId)] ?? "none"}).
+              {t("Not their usual job ({job}).", {
+                job: jobItems[usualJob(employeeId)] ?? t("none"),
+              })}
             </p>
           )}
         </div>
@@ -624,7 +673,7 @@ function PlanForm({
 
       <div className="grid gap-2">
         <span id="plan-presets" className="label-mono text-xs">
-          Quick pick
+          {t("Quick pick")}
         </span>
         <div
           role="group"
@@ -655,7 +704,7 @@ function PlanForm({
                     setParts(p.parts.map((x) => ({ ...x, openEnd: false })));
                   }}
                 >
-                  {p.label}{" "}
+                  {quickPickLabel(p.label, t)}{" "}
                   <span className="label-mono text-xs whitespace-nowrap opacity-80">
                     {p.parts.map((x) => `${x.start}–${x.end}`).join(" + ")}
                   </span>
@@ -692,22 +741,23 @@ function PlanForm({
       {!two && (
         <div className="grid gap-2">
           <span id="plan-break" className="label-mono text-xs">
-            Planned break (not paid)
+            {t("Planned break (not paid)")}
           </span>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <Segmented
-              label="Planned break"
+              label={t("Planned break")}
               value={breakMin}
               onChange={setBreakMin}
               options={PLANNED_BREAK_CHOICES.map((m) => ({
                 value: String(m),
-                label: m === 0 ? "None" : `${m}m`,
+                label: m === 0 ? t("None") : `${m}m`,
               }))}
             />
             {breakMin !== "0" && previews[0] && (
               <span className="text-sm text-muted-foreground" aria-live="polite">
-                {parts[0].openEnd ? "About " : ""}
-                {formatDuration(previews[0].ms - Number(breakMin) * 60_000)} paid
+                {parts[0].openEnd
+                  ? t("About {d} paid", { d: paidText })
+                  : t("{d} paid", { d: paidText })}
               </span>
             )}
           </div>
@@ -728,7 +778,7 @@ function PlanForm({
           }}
         >
           <Plus aria-hidden className="size-4" />
-          Add second part (after a break)
+          {t("Add second part (after a break)")}
         </Button>
       )}
       {total && (
@@ -745,7 +795,7 @@ function PlanForm({
 
       {confirmRemove ? (
         <div className="flex flex-col gap-2 border-t border-foreground pt-3">
-          <p className="text-base">Remove {who}&apos;s planned shift?</p>
+          <p className="text-base">{t("Remove {who}'s planned shift?", { who })}</p>
           <div className="flex flex-wrap gap-2">
             <Button
               type="button"
@@ -753,7 +803,7 @@ function PlanForm({
               className="h-11 px-5 text-base"
               onClick={() => setConfirmRemove(false)}
             >
-              Keep it
+              {t("Keep it")}
             </Button>
             <Button
               type="button"
@@ -762,7 +812,7 @@ function PlanForm({
               disabled={saving}
               onClick={onRemove}
             >
-              Remove
+              {t("Remove")}
             </Button>
           </div>
         </div>
@@ -779,7 +829,7 @@ function PlanForm({
                     onPlanAnother(mode.plan.employeeId, mode.plan.date)
                   }
                 >
-                  Plan another shift this day
+                  {t("Plan another shift this day")}
                 </Button>
               )}
               <Button
@@ -788,7 +838,7 @@ function PlanForm({
                 className="h-11 px-4 text-base hover:text-brand"
                 onClick={() => setConfirmRemove(true)}
               >
-                Remove shift
+                {t("Remove shift")}
               </Button>
             </div>
           ) : (
@@ -807,12 +857,12 @@ function PlanForm({
               disabled={saving}
             >
               {saving
-                ? "Saving…"
+                ? t("Saving…")
                 : mode.kind === "edit"
-                  ? "Save"
+                  ? t("Save")
                   : two
-                    ? "Plan both parts"
-                    : "Plan shift"}
+                    ? t("Plan both parts")
+                    : t("Plan shift")}
             </Button>
             {mode.kind === "add" && (
               <Button
@@ -822,7 +872,7 @@ function PlanForm({
                 className="order-2 h-11 px-5 text-base"
                 disabled={saving}
               >
-                Save and plan another
+                {t("Save and plan another")}
               </Button>
             )}
             <Button
@@ -831,7 +881,7 @@ function PlanForm({
               className="order-3 h-11 px-5 text-base sm:order-1"
               onClick={onDone}
             >
-              {another ? "Close" : "Cancel"}
+              {another ? t("Close") : t("Cancel")}
             </Button>
           </div>
         </DialogFooter>
@@ -841,10 +891,10 @@ function PlanForm({
 }
 
 /** "a", "a and b", "a, b and c". */
-function listText(items: string[]): string {
+function listText(items: string[], t: T): string {
   return items.length <= 1
     ? (items[0] ?? "")
-    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+    : `${items.slice(0, -1).join(", ")} ${t("and")} ${items[items.length - 1]}`;
 }
 
 /**
@@ -870,9 +920,10 @@ function PartFields({
   onChange: (change: Partial<Part>) => void;
   onRemove?: () => void;
 }) {
+  const t = useT();
   const n = index + 1;
   const errorId = `plan-part-${n}-error`;
-  const title = index === 0 ? "First part" : "Second part (after the break)";
+  const title = index === 0 ? t("First part") : t("Second part (after the break)");
   return (
     <div
       role="group"
@@ -893,18 +944,18 @@ function PartFields({
               onClick={onRemove}
             >
               <X aria-hidden className="size-4" />
-              Remove second part
+              {t("Remove second part")}
             </Button>
           )}
         </div>
       ) : (
         <span id={`plan-part-${n}-title`} className="sr-only">
-          Times
+          {t("Times")}
         </span>
       )}
       <div className="grid grid-cols-2 gap-3">
         <div className="grid min-w-0 content-start gap-1">
-          <Label htmlFor={`plan-start-${n}`}>Start</Label>
+          <Label htmlFor={`plan-start-${n}`}>{t("Start")}</Label>
           <TimeField
             id={`plan-start-${n}`}
             value={part.start}
@@ -928,14 +979,14 @@ function PartFields({
         </div>
         <div className="grid min-w-0 content-start gap-1">
           <Label htmlFor={`plan-end-${n}`}>
-            {part.openEnd ? "Expected end" : "End"}
+            {part.openEnd ? t("Expected end") : t("End")}
           </Label>
           <TimeField
             id={`plan-end-${n}`}
             value={part.end}
             near={part.start || near}
             invalid={!!error && !part.end}
-            hint={(t) => (part.start ? endTimeHint(part.start, t) : null)}
+            hint={(time) => (part.start ? endTimeHint(part.start, time, t) : null)}
             describedBy={part.openEnd ? `plan-open-help-${n}` : undefined}
             onChange={(end) => onChange({ end })}
           />
@@ -954,17 +1005,23 @@ function PartFields({
                 })
               }
             />
-            End not fixed
+            {t("End not fixed")}
           </label>
         </div>
       </div>
       {part.openEnd && (
         <p id={`plan-open-help-${n}`} className="text-sm text-muted-foreground">
-          Shows as{" "}
-          <span className="font-semibold text-foreground tabular-nums">
-            {part.start || "17:00"}–open
-          </span>
-          . The expected end only counts for planned hours.
+          {t.rich(
+            "Shows as <b>{time}–open</b>. The expected end only counts for planned hours.",
+            {
+              b: (c) => (
+                <span className="font-semibold text-foreground tabular-nums">
+                  {c}
+                </span>
+              ),
+            },
+            { time: part.start || "17:00" },
+          )}
         </p>
       )}
       {preview && (

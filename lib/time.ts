@@ -1,6 +1,8 @@
 // Display helpers. Times are stored as UTC milliseconds and always shown in Berlin time
 // (CLAUDE.md rule 2). Intl handles summer/winter time, so there's no manual offset maths here.
 
+import { english, type Translate } from "./i18n";
+
 const TIME_ZONE = "Europe/Berlin";
 
 /** The languages dates can be worded in (words only: numbers stay dd.MM.yyyy and HH:mm). */
@@ -166,24 +168,32 @@ function shortMonth(key: string, locale: DisplayLocale): string {
  * "In 2 weeks", "Last week", "3 weeks ago". Both keys are Mondays. Used by the Schedule and
  * the Timesheet header.
  */
-export function relativeWeekLabel(thisWeek: string, shownWeek: string): string {
+export function relativeWeekLabel(
+  thisWeek: string,
+  shownWeek: string,
+  t: Translate = english,
+): string {
   const n = Math.round(daysBetween(thisWeek, shownWeek) / 7);
-  if (n === 0) return "This week";
-  if (n === 1) return "Next week";
-  if (n === -1) return "Last week";
-  return n > 1 ? `In ${n} weeks` : `${-n} weeks ago`;
+  if (n === 0) return t("This week");
+  if (n === 1) return t("Next week");
+  if (n === -1) return t("Last week");
+  return n > 1 ? t("In {n} weeks", { n }) : t("{n} weeks ago", { n: -n });
 }
 
 /** The same for months (any day of each month): "This month", "Next month", "2 months ago". */
-export function relativeMonthLabel(thisMonth: string, shownMonth: string): string {
+export function relativeMonthLabel(
+  thisMonth: string,
+  shownMonth: string,
+  t: Translate = english,
+): string {
   const n =
     (Number(shownMonth.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 +
     Number(shownMonth.slice(5, 7)) -
     Number(thisMonth.slice(5, 7));
-  if (n === 0) return "This month";
-  if (n === 1) return "Next month";
-  if (n === -1) return "Last month";
-  return n > 1 ? `In ${n} months` : `${-n} months ago`;
+  if (n === 0) return t("This month");
+  if (n === 1) return t("Next month");
+  if (n === -1) return t("Last month");
+  return n > 1 ? t("In {n} months", { n }) : t("{n} months ago", { n: -n });
 }
 
 /** First and last date key of the month containing `key`. */

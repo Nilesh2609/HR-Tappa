@@ -1,5 +1,6 @@
 "use client";
 
+import { useT, type T } from "@/components/LanguageProvider";
 import { useMutation } from "convex/react";
 import { Check, Pencil } from "lucide-react";
 import { useRef, useState } from "react";
@@ -29,6 +30,7 @@ export function RoomsCell({
   withWord?: boolean; // phone day header: "23 ROOMS" (laptop has the word in the row label)
   className?: string;
 }) {
+  const t = useT();
   const setRooms = useMutation(api.rota.setRooms);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState("");
@@ -44,7 +46,7 @@ export function RoomsCell({
     const text = value.trim();
     const next = text === "" ? null : Number(text);
     if (next !== null && (!Number.isInteger(next) || next < 0 || next > 999)) {
-      toast.error("Enter a whole number of rooms from 0 to 999");
+      toast.error(t("Enter a whole number of rooms from 0 to 999"));
       return;
     }
     if ((next ?? undefined) === rooms) {
@@ -56,7 +58,7 @@ export function RoomsCell({
       await setRooms({ locationId, date, rooms: next });
       setEditing(false);
     } catch (err) {
-      toast.error(errorMessage(err));
+      toast.error(t.message(errorMessage(err)));
     } finally {
       setBusy(false);
     }
@@ -78,7 +80,7 @@ export function RoomsCell({
           inputMode="numeric"
           pattern="[0-9]*"
           maxLength={3}
-          aria-label={`Booked rooms, ${dayLabel} (empty = not set)`}
+          aria-label={t("Booked rooms, {day} (empty = not set)", { day: dayLabel })}
           value={value}
           disabled={busy}
           onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, ""))}
@@ -99,14 +101,14 @@ export function RoomsCell({
           // Right next to the field (-ml-2 undoes the gap) so both fit a narrow day column.
           type="submit"
           disabled={busy}
-          aria-label="Save rooms"
+          aria-label={t("Save rooms")}
           className="-ml-2 inline-flex size-11 shrink-0 items-center justify-center bg-foreground text-background hover:bg-foreground/80 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           <Check aria-hidden className="size-4" />
         </button>
         {withWord && (
           <span aria-hidden className="label-mono text-xs">
-            Rooms
+            {t("Rooms")}
           </span>
         )}
       </form>
@@ -117,7 +119,10 @@ export function RoomsCell({
     <button
       type="button"
       onClick={start}
-      aria-label={`Booked rooms, ${dayLabel}: ${rooms ?? "not set"}. Change`}
+      aria-label={t("Booked rooms, {day}: {rooms}. Change", {
+        day: dayLabel,
+        rooms: rooms ?? t("not set"),
+      })}
       className={cn(
         "group inline-flex min-h-11 items-center gap-1 text-left tabular-nums hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
         className,
@@ -131,7 +136,7 @@ export function RoomsCell({
       >
         {rooms ?? "–"}
       </span>
-      {withWord && <span className="label-mono text-xs">Rooms</span>}
+      {withWord && <span className="label-mono text-xs">{t("Rooms")}</span>}
       <Pencil
         aria-hidden
         className="size-3 text-muted-foreground group-hover:text-foreground"
