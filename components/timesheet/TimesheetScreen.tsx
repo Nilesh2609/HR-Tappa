@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { FilterField, FilterSheet } from "@/components/FilterSheet";
 import { DateNav } from "@/components/DateNav";
 import { Segmented } from "@/components/Segmented";
 import { DateField } from "@/components/fields/DateField";
@@ -368,6 +369,66 @@ function TimesheetView({
   const reviewRow = (r: Row) =>
     setReviewDay({ employeeId: r.employeeId, date: r.date });
 
+  // Period (Month | Custom) and its dates: inline in the toolbar from 640px, inside the
+  // Filter dialog on phones. `sfx` keeps the field ids unique when both are on the page.
+  const periodControls = (sfx: string) => (
+    <>
+            <Segmented
+              label={t("Period")}
+              options={[
+                { value: "month", label: t("Month") },
+                { value: "custom", label: t("Custom") },
+              ]}
+              value={period}
+              onChange={choosePeriod}
+            />
+            {period === "custom" && custom !== null ? (
+              // Any range up to 3 months: From and To as day fields (‹ › a day, calendar).
+              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Label htmlFor={`range-from${sfx}`} className="w-10 shrink-0 sm:w-auto">
+                    {t("From")}
+                  </Label>
+                  <DateField
+                    id={`range-from${sfx}`}
+                    label={t("From")}
+                    value={custom.from}
+                    max={custom.to}
+                    onChange={(from) => setCustom({ ...custom, from })}
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
+                  />
+                </div>
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Label htmlFor={`range-to${sfx}`} className="w-10 shrink-0 sm:w-auto">
+                    {t("To")}
+                  </Label>
+                  <DateField
+                    id={`range-to${sfx}`}
+                    label={t("To")}
+                    value={custom.to}
+                    min={custom.from}
+                    onChange={(to) => setCustom({ ...custom, to })}
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
+                  />
+                </div>
+              </div>
+            ) : (
+              rangeText !== null &&
+              shownMonth !== null && (
+                <DateNav
+                  className="w-full sm:w-auto"
+                  unit="month"
+                  range={rangeText}
+                  onStep={step}
+                  atToday={shownMonth === thisMonth}
+                  onToday={() => setMonthStart(null)}
+                  jump={{ value: shownMonth, onChange: jumpTo }}
+                />
+              )
+            )}
+    </>
+  );
+
   return (
     <>
     {/* Workers see this page without the admin frame: their own top bar, back to My shifts. */}
@@ -407,7 +468,7 @@ function TimesheetView({
             {!own && (
             <Button
               variant="brand"
-              className="h-11 w-full px-5 text-base sm:order-last sm:w-auto"
+              className="h-11 min-w-0 flex-1 px-5 text-base sm:order-last sm:w-auto sm:flex-none"
               disabled={
                 employees === undefined ||
                 places === undefined ||
@@ -436,9 +497,92 @@ function TimesheetView({
               <Plus aria-hidden className="size-4" /> {t("Add worked shift")}
             </Button>
             )}
+            {/* Phones: period, dates, filters and Export sit in the Filter dialog, whose icon
+                button sits next to the main action (filter first, then export). */}
+            <FilterSheet
+              iconOnly={!own}
+              className={own ? "w-full" : ""}
+              active={
+                own
+                  ? 0
+                  : (place !== ALL_PLACES ? 1 : 0) +
+                    (employee !== ALL ? 1 : 0) +
+                    (showVoided ? 1 : 0)
+              }
+              onReset={
+                own
+                  ? undefined
+                  : () => {
+                      setPlace(ALL_PLACES);
+                      setEmployee(ALL);
+                      setShowVoided(false);
+                    }
+              }
+              exportAction={{
+                label: exporting ? t("Preparing…") : t("Export to Excel"),
+                disabled: rows === undefined || visible.length === 0 || exporting,
+                onClick: () => (issueCount > 0 ? setAskExport(true) : void runExport()),
+              }}
+            >
+              <FilterField label={t("Period")}>
+                <div className="flex flex-col gap-2">{periodControls("-sheet")}</div>
+              </FilterField>
+              {!rangeOk && effective !== null && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {daysBetween(effective.from, effective.to) < 0
+                    ? t("The start date must be before the end date.")
+                    : t("Pick a range of 3 months or less.")}
+                </p>
+              )}
+              {!own && (
+                <>
+              {places !== undefined && places.length > 1 && (
+                <PlaceFilter
+                  label={t("Place")}
+                  places={places}
+                  value={place}
+                  onChange={setPlace}
+                />
+              )}
+              <FilterField label={t("Person")} htmlFor="employee-filter-sheet">
+                <Select
+                  items={employeeItems}
+                  value={employee}
+                  onValueChange={(value) =>
+                    setEmployee(typeof value === "string" ? value : ALL)
+                  }
+                >
+                  <SelectTrigger id="employee-filter-sheet" className="h-11 w-full text-base">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>{t("Everyone")}</SelectItem>
+                    {(employees ?? []).map((e) => (
+                      <SelectItem key={e._id} value={e._id}>
+                        {employeeItems[e._id]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+              <label className="flex min-h-11 items-center gap-3 text-base">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-foreground"
+                  checked={showVoided}
+                  onChange={(e) => setShowVoided(e.target.checked)}
+                />
+                {t("Show removed shifts")}
+                {voidedCount > 0 && (
+                  <span className="text-muted-foreground">({voidedCount})</span>
+                )}
+              </label>
+                </>
+              )}
+            </FilterSheet>
             <Button
               variant="outline"
-              className="h-11 w-full px-5 text-base sm:w-auto"
+              className="hidden h-11 px-5 text-base sm:inline-flex"
               disabled={rows === undefined || visible.length === 0 || exporting}
               onClick={() =>
                 issueCount > 0 ? setAskExport(true) : void runExport()
@@ -458,63 +602,11 @@ function TimesheetView({
         aria-label={t("Period and filters")}
         className="flex flex-col gap-3"
       >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <div className="hidden flex-wrap items-center gap-x-2 gap-y-2 sm:flex">
           <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
-            <Segmented
-              label={t("Period")}
-              options={[
-                { value: "month", label: t("Month") },
-                { value: "custom", label: t("Custom") },
-              ]}
-              value={period}
-              onChange={choosePeriod}
-            />
-            {period === "custom" && custom !== null ? (
-              // Any range up to 3 months: From and To as day fields (‹ › a day, calendar).
-              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
-                <div className="flex w-full items-center gap-2 sm:w-auto">
-                  <Label htmlFor="range-from" className="w-10 shrink-0 sm:w-auto">
-                    {t("From")}
-                  </Label>
-                  <DateField
-                    id="range-from"
-                    label={t("From")}
-                    value={custom.from}
-                    max={custom.to}
-                    onChange={(from) => setCustom({ ...custom, from })}
-                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
-                  />
-                </div>
-                <div className="flex w-full items-center gap-2 sm:w-auto">
-                  <Label htmlFor="range-to" className="w-10 shrink-0 sm:w-auto">
-                    {t("To")}
-                  </Label>
-                  <DateField
-                    id="range-to"
-                    label={t("To")}
-                    value={custom.to}
-                    min={custom.from}
-                    onChange={(to) => setCustom({ ...custom, to })}
-                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
-                  />
-                </div>
-              </div>
-            ) : (
-              rangeText !== null &&
-              shownMonth !== null && (
-                <DateNav
-                  className="w-full sm:w-auto"
-                  unit="month"
-                  range={rangeText}
-                  onStep={step}
-                  atToday={shownMonth === thisMonth}
-                  onToday={() => setMonthStart(null)}
-                  jump={{ value: shownMonth, onChange: jumpTo }}
-                />
-              )
-            )}
+            {periodControls("")}
           </div>
-          <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+          <div className="hidden flex-wrap items-center gap-2 sm:flex xl:ml-auto">
             {places !== undefined && places.length > 1 && (
               <PlaceFilter
                 label={t("Place")}
@@ -574,7 +666,7 @@ function TimesheetView({
           </div>
         </div>
         {!rangeOk && effective !== null && (
-          <p role="alert" className="text-sm font-medium text-destructive">
+          <p role="alert" className="hidden text-sm font-medium text-destructive sm:block">
             {daysBetween(effective.from, effective.to) < 0
               ? t("The start date must be before the end date.")
               : t("Pick a range of 3 months or less.")}

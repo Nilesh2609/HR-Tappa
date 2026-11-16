@@ -207,3 +207,18 @@
     --text-xs: 12px;
   }
 }
+
+/* Phone density (Nilesh, 2026-11-17: "everything feels zoomed in" next to apps like Claude's).
+   Below 1024px the whole theme scales down a step instead of per-page tweaks: body text 15px
+   (root font size), spacing so that h-11 controls are 40px (still a comfortable thumb target),
+   headings and paddings shrink with the rem, small labels stay readable (text-sm 13px,
+   text-xs 11.5px). The tap screen at the door marks itself data-density="large" and keeps the
+   full size (one-handed, at arm's length). Desktop (1024px+) is untouched. */
+@media (max-width: 1023.98px) {
+  html:not(:has([data-density="large"])) {
+    font-size: 93.75%;
+    --spacing: calc(40px / 11);
+    --text-sm: 13px;
+    --text-xs: 11.5px;
+  }
+}

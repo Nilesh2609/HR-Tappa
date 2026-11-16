@@ -23,6 +23,7 @@ few minutes; later runs are faster.
 | Config: `seed` | `"seed": {"workerOpenAt": {"place": "Hotel", "minutesAgo": 95}}` | Resets the data with extra state first (here: Sabrina already clocked in at the Hotel) |
 | Config: `steps` | `[{"click": "button:has-text('Add person')"}, {"waitFor": "role=dialog"}]` | Small Playwright steps before the shot: `click`, `fill` + `value`, `check`, `waitFor`, `scrollTo`, `press`, `wait` (ms) |
 | Config: `fullPage`, `viewports`, `email` | `"fullPage": false` | Only the visible window (for dialogs); only some viewports; sign in with another email. Role `stranger` = signed in with an email that isn't on the staff list |
+| `--lang` | `--lang en` | App language for every shot (a saved-language cookie; per shot: `"lang": "en"`). Default: the app's default (German) |
 | `--keep-running` | | Leave the app running afterwards (http://localhost:3123) to click around; Ctrl+C stops it |
 | `--port`, `--backend-port`, `--issuer-port` | | Change ports (defaults 3123, 3218/3219 and 3220) |
 

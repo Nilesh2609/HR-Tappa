@@ -523,6 +523,7 @@ const calendarResult = v.object({
       date: v.string(), // Berlin start date
       start: v.number(),
       end: v.number(),
+      locationId: v.id("locations"),
       locationName: v.optional(v.string()),
       jobName: v.optional(v.string()),
       openEnd: v.optional(v.boolean()),
@@ -535,12 +536,18 @@ const calendarResult = v.object({
       date: v.string(),
       clockIn: v.number(),
       clockOut: v.optional(v.number()),
+      locationId: v.optional(v.id("locations")),
       locationName: v.optional(v.string()),
       breaks: v.optional(
         v.array(v.object({ start: v.number(), end: v.optional(v.number()) })),
       ),
       declaredBreakMin: v.optional(v.number()),
     }),
+  ),
+  // Their own long-day checks in the range (a day over 10h that an admin confirmed). The
+  // calendar marks a day over 10h red only while no check covers its finished total.
+  dayChecks: v.array(
+    v.object({ date: v.string(), confirmedTotalMs: v.optional(v.number()) }),
   ),
   // Their next few planned shifts (may be in a later month). The page picks "Next shift"
   // itself with its own clock, because a query result isn't re-run just as time passes.
@@ -601,6 +608,12 @@ async function calendarFor(
         .gt("start", Date.now() - 24 * 60 * 60 * 1000),
     )
     .take(12);
+  const checks = await ctx.db
+    .query("dayChecks")
+    .withIndex("by_employee_date", (q) =>
+      q.eq("employeeId", employeeId).gte("date", from).lte("date", to),
+    )
+    .collect();
 
   return {
     planned: plans
@@ -611,11 +624,16 @@ async function calendarFor(
         date: berlinDateKey(p.start),
         start: p.start,
         end: p.end,
+        locationId: p.locationId,
         locationName: places.get(p.locationId),
         jobName: p.jobId ? jobs.get(p.jobId) : undefined,
         ...(p.openEnd ? { openEnd: true } : {}),
         ...(p.breakMin ? { breakMin: p.breakMin } : {}),
       })),
+    dayChecks: checks.map((c) => ({
+      date: c.date,
+      confirmedTotalMs: c.confirmedTotalMs,
+    })),
     worked: shifts
       .filter((s) => !s.voided && inRange(s.clockIn))
       .map((s) => ({
@@ -623,6 +641,7 @@ async function calendarFor(
         date: berlinDateKey(s.clockIn),
         clockIn: s.clockIn,
         clockOut: s.clockOut,
+        locationId: s.locationId,
         locationName: s.locationId ? places.get(s.locationId) : undefined,
         breaks: s.breaks?.map((b) => ({ start: b.start, end: b.end })),
         declaredBreakMin: s.declaredBreakMin,

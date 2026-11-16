@@ -18,6 +18,7 @@ import {
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import { MonthView } from "@/components/rota/MonthView";
 import { RoomsCell } from "@/components/rota/RoomsCell";
+import { FilterField, FilterSheet } from "@/components/FilterSheet";
 import { DateNav } from "@/components/DateNav";
 import { Segmented } from "@/components/Segmented";
 import { Label } from "@/components/ui/label";
@@ -60,7 +61,6 @@ import { MissedWord, UnplannedBox, WorkedLine } from "@/components/rota/WorkedBi
 import {
   planOutcome,
   unplannedWork,
-  workedFlags,
   workedFor,
   type PlanOutcome,
 } from "@/lib/scheduleStatus";
@@ -102,6 +102,9 @@ export default function SchedulePage() {
   const [notePerson, setNotePerson] = useState<NotePerson | null>(null);
   // Person picker: everyone, or one person's schedule (to see and plan just their shifts).
   const [personChoice, setPersonChoice] = useState<string>(EVERYONE);
+  // Phones show one day of the week at a time (a 7-day strip picks it); null = today if it's
+  // in the week shown, else Monday. Laptops show the whole week as before.
+  const [phoneDayChoice, setPhoneDayChoice] = useState<string | null>(null);
 
   const today = now !== null ? berlinDateKey(now) : null;
   const thisWeek = today !== null ? weekDateKeys(today)[0] : null;
@@ -148,6 +151,12 @@ export default function SchedulePage() {
   }
 
   const days = weekDateKeys(shownWeek);
+  const phoneDay =
+    phoneDayChoice && days.includes(phoneDayChoice)
+      ? phoneDayChoice
+      : days.includes(today)
+        ? today
+        : days[0];
   const people = week?.people ?? [];
   const isAdmin = me?.role === "admin";
   // Booked rooms per night: only for a place with rooms (the Hotel).
@@ -256,10 +265,12 @@ export default function SchedulePage() {
     // While a year is being typed the field briefly holds years like 0002 or 0020: ignore.
     if (!date || date < "2000") return;
     setWeekStart(weekDateKeys(date)[0]);
+    setPhoneDayChoice(date);
     setMonthStart(monthRange(date).from);
   };
   const openWeekOf = (date: string) => {
     setWeekStart(weekDateKeys(date)[0]);
+    setPhoneDayChoice(date);
     setView("week");
   };
 
@@ -308,18 +319,91 @@ export default function SchedulePage() {
     place &&
     setDialog({ kind: "edit", placeId: place._id, placeName: place.name, plan });
 
+  // Week | Month and the date navigation: inline in the toolbar from 640px, in the Filter
+  // dialog on phones.
+  const viewControls = (
+    <>
+      <Segmented
+        label={t("View")}
+        options={[
+          { value: "week", label: t("Week") },
+          { value: "month", label: t("Month") },
+        ]}
+        value={view}
+        onChange={setView}
+      />
+      <DateNav
+        className="w-full sm:w-auto"
+        unit={view}
+        range={rangeText}
+        onStep={step}
+        atToday={atNow}
+        onToday={() =>
+          view === "week" ? setWeekStart(null) : setMonthStart(null)
+        }
+        jump={{
+          value: view === "week" ? shownWeek : shownMonth,
+          onChange: jumpTo,
+        }}
+      />
+    </>
+  );
+
   return (
     <AdminPage>
       <PageHeader
         title={t("Schedule")}
         actions={
-          <Button
-            variant="brand"
-            className="h-11 w-full px-5 text-base sm:w-auto"
-            onClick={openCreate}
-          >
-            <Plus aria-hidden className="size-4" /> {t("Plan schedule")}
-          </Button>
+          <>
+            <Button
+              variant="brand"
+              className="h-11 min-w-0 flex-1 px-5 text-base sm:w-auto sm:flex-none"
+              onClick={openCreate}
+            >
+              <Plus aria-hidden className="size-4" /> {t("Plan schedule")}
+            </Button>
+            {/* Phones: week/month, dates, place and person in the Filter dialog, whose icon
+                button sits next to the main action. */}
+            <FilterSheet
+              iconOnly
+              active={chosen ? 1 : 0}
+              onReset={() => setPersonChoice(EVERYONE)}
+            >
+              <FilterField label={t("View")}>
+                <div className="flex flex-col gap-2">{viewControls}</div>
+              </FilterField>
+            {places.length > 1 && (
+              <PlaceFilter
+                label={t("Place")}
+                places={places}
+                value={placeId ?? ""}
+                allowAll={false}
+                onChange={setPlaceChoice}
+              />
+            )}
+            <FilterField label={t("Person")} htmlFor="schedule-person-sheet">
+              <Select
+                items={personItems}
+                value={chosen?._id ?? EVERYONE}
+                onValueChange={(value) =>
+                  setPersonChoice(typeof value === "string" ? value : EVERYONE)
+                }
+              >
+                <SelectTrigger id="schedule-person-sheet" className="h-11 w-full text-base">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={EVERYONE}>{t("Everyone")}</SelectItem>
+                  {peopleByName.map((p) => (
+                    <SelectItem key={p._id} value={p._id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+            </FilterSheet>
+          </>
         }
         description={
           // Where you are in words + the dates: "THIS WEEK · 9 – 15 Nov 2026" (2026-11-15).
@@ -339,34 +423,12 @@ export default function SchedulePage() {
           PLACE / PERSON labels: screen readers still get them. */}
       <section
         aria-label={t("Calendar")}
-        className="flex flex-wrap items-center gap-x-2 gap-y-2"
+        className="hidden flex-wrap items-center gap-x-2 gap-y-2 sm:flex"
       >
         <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
-          <Segmented
-            label={t("View")}
-            options={[
-              { value: "week", label: t("Week") },
-              { value: "month", label: t("Month") },
-            ]}
-            value={view}
-            onChange={setView}
-          />
-          <DateNav
-            className="w-full sm:w-auto"
-            unit={view}
-            range={rangeText}
-            onStep={step}
-            atToday={atNow}
-            onToday={() =>
-              view === "week" ? setWeekStart(null) : setMonthStart(null)
-            }
-            jump={{
-              value: view === "week" ? shownWeek : shownMonth,
-              onChange: jumpTo,
-            }}
-          />
+          {viewControls}
         </div>
-        <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+        <div className="hidden flex-wrap items-center gap-2 sm:flex xl:ml-auto">
           {places.length > 1 && (
             <PlaceFilter
               label={t("Place")}
@@ -402,6 +464,7 @@ export default function SchedulePage() {
             </Select>
           </div>
         </div>
+
       </section>
 
       {view === "month" && placeId !== null ? (
@@ -416,33 +479,8 @@ export default function SchedulePage() {
         <LoadingBlocks />
       ) : (
         <>
-          {/* What happened this week at this place, in one mono line, then the colour key. */}
-          {now !== null && (
-            <WeekStatus
-              plans={week.plans.filter((p) => !chosen || p.employeeId === chosen._id)}
-              outcomeOf={outcomeOf}
-              unplanned={shownPeople.reduce(
-                (n, x) => n + days.reduce((m, d) => m + unplannedHere(x._id, d).length, 0),
-                0,
-              )}
-              over10={
-                new Set(
-                  workedAll
-                    .filter(
-                      (w) =>
-                        w.locationId === placeId &&
-                        (!chosen || w.employeeId === chosen._id) &&
-                        workedFlags(
-                          w,
-                          workedOfPerson(w.employeeId).filter((x) => x.date === w.date),
-                          now,
-                        ).over10,
-                    )
-                    .map((w) => `${w.employeeId}|${w.date}`),
-                ).size
-              }
-            />
-          )}
+          {/* Colour key only (Nilesh 2026-11-17: no counts line; every box carries its word). */}
+          <ScheduleKey />
           {/* Phones: the people list (status and notes) is below the days. The old summary
               sentence above the table was removed (2026-11-15); "Everyone" in the Person
               picker is the way back from one person. */}
@@ -458,9 +496,58 @@ export default function SchedulePage() {
             <p className="text-lg md:hidden">{emptyText}</p>
           )}
 
-          {/* Phones: one list per day. */}
+          {/* Phones: one day at a time. The strip shows every day of the week with how many
+              are on (or the chosen person's shifts); tap a day to see it. */}
           <div className="flex flex-col gap-4 md:hidden">
-            {days.map((d) => {
+            <div
+              role="group"
+              aria-label={t("Day")}
+              className="grid grid-cols-7 border-t border-l border-foreground"
+            >
+              {days.map((d) => {
+                const n = chosen
+                  ? week.plans.filter((p) => p.date === d && p.employeeId === chosen._id).length
+                  : uniquePeople(week.plans.filter((p) => p.date === d));
+                const on = d === phoneDay;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`${dayName(d, t)} ${formatDateKey(d)}: ${
+                      chosen
+                        ? t.plural(n, "{n} shift", "{n} shifts")
+                        : `${n} ${t("staff on")}`
+                    }`}
+                    onClick={() => setPhoneDayChoice(d)}
+                    className={cn(
+                      "flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 border-r border-b border-foreground py-1 focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                      on
+                        ? "bg-foreground text-background"
+                        : d === today
+                          ? "bg-table-head-today hover:bg-muted"
+                          : "hover:bg-muted",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "label-mono text-xs",
+                        d === today && !on && "text-brand",
+                      )}
+                    >
+                      {dayName(d, t)}
+                    </span>
+                    <span className="text-sm font-bold tabular-nums">
+                      {Number(d.slice(8))}
+                    </span>
+                    <span className="label-mono text-[0.6875rem] tabular-nums opacity-70">
+                      {n}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {days.filter((d) => d === phoneDay).map((d) => {
               const dayPlans = week.plans.filter(
                 (p) => p.date === d && (!chosen || p.employeeId === chosen._id),
               );
@@ -1058,46 +1145,17 @@ export default function SchedulePage() {
   );
 }
 
-/**
- * One mono line with what happened this week: worked, missed, not coming, worked without a
- * plan, days over 10 hours, then the colour key (every box also carries its word).
- */
-function WeekStatus({
-  plans,
-  outcomeOf,
-  unplanned,
-  over10,
-}: {
-  plans: Plan[];
-  outcomeOf: (p: Plan) => PlanOutcome;
-  unplanned: number;
-  over10: number;
-}) {
+/** The colour key above the week table: quiet, no rules around it (every box also carries its word). */
+function ScheduleKey() {
   const t = useT();
-  const outcomes = plans.map(outcomeOf);
-  const n = (o: PlanOutcome) => outcomes.filter((x) => x === o).length;
-  const item = (count: number, label: string, alert = false) => (
-    <span className={cn("whitespace-nowrap", alert && count > 0 && "font-bold text-brand")}>
-      <span className="font-bold tabular-nums">{count}</span> {label}
-    </span>
-  );
   const key = "inline-block h-3 w-5 border align-[-2px]";
   return (
-    <section aria-label={t("This week at a glance")} className="flex flex-col gap-2 border-y border-foreground py-2">
-      <p className="label-mono flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
-        {item(n("worked"), t("worked"))}
-        {item(n("missed"), t("missed"), true)}
-        {item(n("not_coming"), t("not coming"), true)}
-        {item(unplanned, t("worked, not planned"))}
-        {item(over10, t("days over 10h"), true)}
-      </p>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span><span aria-hidden className={cn(key, PLAN_OK)} /> {t("Planned")}</span>
-        <span><span aria-hidden className={cn(key, PLAN_DONE)} /> {t("Worked as planned")}</span>
-        <span><span aria-hidden className={cn(key, "border-2", PLAN_MISSED)} /> {t("Missed")}</span>
-        <span><span aria-hidden className={cn(key, WORKED_UNPLANNED)} /> {t("Worked, not planned")}</span>
-        <span><span aria-hidden className={cn(key, "border-2", PLAN_REPLAN)} /> {t("Needs re-planning")}</span>
-      </p>
-    </section>
+    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+      <span><span aria-hidden className={cn(key, PLAN_OK)} /> {t("Planned")}</span>
+      <span><span aria-hidden className={cn(key, PLAN_DONE)} /> {t("Worked as planned")}</span>
+      <span><span aria-hidden className={cn(key, "border-2", PLAN_MISSED)} /> {t("Missed")}</span>
+      <span><span aria-hidden className={cn(key, WORKED_UNPLANNED)} /> {t("Worked, not planned")}</span>
+      <span><span aria-hidden className={cn(key, "border-2", PLAN_REPLAN)} /> {t("Needs re-planning")}</span>
+    </p>
   );
 }

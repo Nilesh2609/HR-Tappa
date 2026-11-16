@@ -21,8 +21,16 @@ import {
 } from "@/lib/time";
 import type { Translate } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-
-const STALE_OPEN_MS = 12 * 60 * 60 * 1000; // same "forgot to clock out" rule as elsewhere
+import {
+  calendarDayState,
+  planOutcome,
+  STALE_OPEN_MS,
+  workedFor,
+  type DayIssue,
+  type PlanLite,
+  type WorkedLite,
+} from "@/lib/scheduleStatus";
+import { Check } from "lucide-react";
 
 const dayName = (key: string, t: Translate) =>
   formatWeekday(berlinToUtc(key, "12:00") ?? 0, t.locale ?? "en");
@@ -64,10 +72,24 @@ export function NextShift({
       </p>
     );
   }
+  // The whole block takes the place's colour (Nilesh 2026-11-17: Hotel blue, Gasthaus purple) so
+  // a worker sees at a glance where they work next. The place name is spelled out large, so it
+  // never relies on colour alone; no place = the old ruled row on paper.
+  const tint = next.locationName ? placeColor(next.locationName) : null;
   return (
-    // A ruled row on the paper (no filled panel), like the rest of the /me receipt (audit #10).
-    <p className="flex flex-col gap-1 border-b border-foreground pb-3 text-base">
-      <span className="label-mono block text-xs text-muted-foreground">
+    <p
+      className={cn(
+        "flex flex-col gap-1 text-base",
+        // Text in ink (#141414), not the place's dark tint: easier to read (Nilesh 2026-11-17).
+        tint ? cn("border-2 px-4 py-3", tint, "text-foreground") : "border-b border-foreground pb-3",
+      )}
+    >
+      <span
+        className={cn(
+          "label-mono block text-xs",
+          tint ? "text-foreground/75" : "text-muted-foreground",
+        )}
+      >
         {t("Next shift")}
       </span>
       <span className="text-lg leading-tight font-bold tabular-nums">
@@ -75,9 +97,18 @@ export function NextShift({
         {range(next, t)}
       </span>
       {(next.locationName || next.jobName) && (
-        <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-          {next.locationName && <PlaceTags names={[next.locationName]} />}
-          {next.jobName}
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {next.locationName && (
+            <span className="label-mono text-sm font-bold">
+              {next.locationName}
+            </span>
+          )}
+          {next.jobName && (
+            <span className={tint ? "" : "text-muted-foreground"}>
+              {next.locationName ? "· " : ""}
+              {next.jobName}
+            </span>
+          )}
         </span>
       )}
     </p>
@@ -93,9 +124,10 @@ export function stepMonth(monthStart: string, step: -1 | 1) {
 }
 
 /**
- * Month calendar for one worker: planned shifts (from the Schedule, in the place's colour) and
- * worked shifts (a solid ink block with a tick), past and future. The chosen day (today to
- * start with) is shown in words in the first row of the shifts table below, not here.
+ * Month calendar for one worker, one state per day: green ✓ (everything planned was worked),
+ * red ! (a missed plan, no clock-out, an unchecked day over 10h), "In" while clocked in, and a
+ * bar in the place's colour for a plan still ahead. The chosen day is explained in words below
+ * (DayStatus).
  * Controlled: the page owns the month, the chosen day and the data.
  */
 export function WorkerCalendar({
@@ -182,7 +214,9 @@ export function WorkerCalendar({
         />
       </div>
 
-      {/* The grid: 7 columns, Monday first. */}
+      {/* The grid: 7 columns, Monday first. One state per day (Nilesh 2026-11-17: the stacked
+          plan + worked boxes felt complicated): green ✓ all good, red ! something's off,
+          a place-coloured bar for a plan still ahead, nothing for an empty day. */}
       <div>
         <div
           aria-hidden
@@ -199,18 +233,28 @@ export function WorkerCalendar({
             const inMonth = d >= month.from && d <= month.to;
             const plans = plannedOn(d);
             const worked = workedOn(d);
+            const { state, issues, ahead } = dayInfo(data, d, now);
             const isToday = d === today;
             const isSelected = d === selected;
+            const stateWords =
+              state === "good"
+                ? t("all good")
+                : state === "off"
+                  ? issues.map((i) => issueWord(i, t)).join(", ")
+                  : state === "in"
+                    ? t("clocked in now")
+                    : null;
             const label = [
               `${dayName(d, t)} ${formatDateKey(d)}`,
               isToday ? t("today") : null,
-              plans.length
+              stateWords,
+              ahead.length
                 ? t("planned {times}", {
-                    times: plans.map((p) => range(p, t)).join(", "),
+                    times: ahead
+                      .map((p) => [range(p, t), p.locationName].filter(Boolean).join(" "))
+                      .join(", "),
                   })
                 : null,
-              worked.length ? t("worked") : null,
-              !worked.length && plans.length && d < today ? t("not worked") : null,
             ]
               .filter(Boolean)
               .join(", ");
@@ -221,12 +265,16 @@ export function WorkerCalendar({
                 aria-label={label}
                 aria-pressed={isSelected}
                 onClick={() => onSelect(d)}
+                data-day-state={plans.length || worked.length ? state : undefined}
                 className={cn(
                   "relative flex min-h-14 flex-col items-start gap-0.5 border-r border-b border-border p-1 text-left focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-20",
-                  !inMonth && "text-muted-foreground/60",
-                  isSelected
-                    ? "bg-muted outline-2 -outline-offset-2 outline-foreground"
-                    : "hover:bg-muted",
+                  state === "good" && DAY_GOOD,
+                  state === "off" && DAY_OFF,
+                  state !== "good" && state !== "off" && "hover:bg-muted",
+                  (state === "good" || state === "off") && "hover:brightness-95",
+                  !inMonth && (state === "good" || state === "off" ? "opacity-50" : "text-muted-foreground/60"),
+                  isSelected && "outline-2 -outline-offset-2 outline-foreground",
+                  isSelected && state !== "good" && state !== "off" && "bg-muted",
                 )}
               >
                 <span
@@ -237,22 +285,39 @@ export function WorkerCalendar({
                 >
                   {Number(d.slice(8))}
                 </span>
-                {/* Planned: a tinted block in the place's colour (start time from tablets on). */}
-                {plans.map((p) => (
+                {state === "good" && (
+                  <Check aria-hidden className="size-5 stroke-[3] md:size-6" />
+                )}
+                {state === "off" && (
+                  <span
+                    aria-hidden
+                    className="flex size-5 items-center justify-center bg-[#720B03] text-sm font-bold text-white md:size-6"
+                  >
+                    !
+                  </span>
+                )}
+                {state === "in" && (
+                  <span
+                    aria-hidden
+                    className="label-mono bg-brand px-1 text-[0.6rem] leading-4 text-white"
+                  >
+                    {t("In")}
+                  </span>
+                )}
+                {/* A plan still ahead: a small bar in the place's colour (start time from
+                    tablets on; phones show the place's first letter, so colour isn't the only clue). */}
+                {ahead.map((p) => (
                   <span
                     key={p._id}
                     aria-hidden
                     className={cn(
                       "label-mono block w-full truncate border px-0.5 text-[0.6rem] leading-4",
                       placeColor(p.locationName ?? ""),
-                      // Planned in the past and nobody clocked in: dashed, so it reads "not worked".
-                      d < today && worked.length === 0 && "border-dashed opacity-70",
                     )}
                   >
                     <span className="hidden md:inline">
                       {formatTime(p.start)}
                     </span>
-                    {/* Phones: the place's first letter, so colour isn't the only clue. */}
                     <span className="md:hidden">
                       {p.locationName ? (
                         p.locationName.charAt(0).toUpperCase()
@@ -262,27 +327,38 @@ export function WorkerCalendar({
                     </span>
                   </span>
                 ))}
-                {/* Worked: a solid ink block with a tick (not the old tiny square, which clashed
-                    with the selected day). Start time from tablets on. */}
-                {worked.map((w) => (
-                  <span
-                    key={w._id}
-                    aria-hidden
-                    className="label-mono block w-full truncate bg-foreground px-0.5 text-[0.6rem] leading-4 text-background"
-                  >
-                    ✓<span className="hidden md:inline"> {formatTime(w.clockIn)}</span>
-                  </span>
-                ))}
               </button>
             );
           })}
         </div>
+        {/* Three things to know (Nilesh 2026-11-17). */}
         <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1">
+            <span
+              aria-hidden
+              className={cn("inline-flex h-4 w-5 items-center justify-center border", DAY_GOOD)}
+            >
+              <Check className="size-3 stroke-[3]" />
+            </span>
+            {t("All good")}
+          </span>
+          <span className="flex items-center gap-1">
+            <span
+              aria-hidden
+              className={cn(
+                "inline-flex h-4 w-5 items-center justify-center border text-[0.65rem] font-bold",
+                DAY_OFF,
+              )}
+            >
+              !
+            </span>
+            {t("Something's off (tap the day)")}
+          </span>
           {places.length === 0 ? (
             <span className="flex items-center gap-1">
               <span
                 aria-hidden
-                className="inline-block h-2 w-4 border border-[#B5693F] bg-[#EFD5C2]"
+                className="inline-block h-2 w-4 border border-foreground/60"
               />
               {t("Planned")}
             </span>
@@ -302,32 +378,62 @@ export function WorkerCalendar({
               </span>
             ))
           )}
-          <span className="flex items-center gap-1">
-            <span
-              aria-hidden
-              className="label-mono inline-flex h-4 w-5 items-center justify-center bg-foreground text-[0.6rem] text-background"
-            >
-              ✓
-            </span>
-            {t("Worked")}
-          </span>
-          <span className="flex items-center gap-1">
-            <span
-              aria-hidden
-              className="inline-block h-4 w-5 border border-dashed border-foreground/60"
-            />
-            {t("Planned, not worked")}
-          </span>
         </p>
       </div>
-
     </section>
   );
 }
 
+// Day colours: the Schedule's mint for "all good", the faint red of a missed shift (maroon text)
+// for "something's off". Always with a ✓ / ! and words in the label, never colour alone.
+const DAY_GOOD = "border-[#3FA57B] bg-[#D2F1E4] text-[#0A4A35]";
+const DAY_OFF = "border-[#720B03] bg-[#F7E3E0] text-[#4A0802]";
+
+function issueWord(issue: DayIssue, t: Translate): string {
+  switch (issue) {
+    case "missed":
+      return t("missed shift");
+    case "no_clock_out":
+      return t("no clock-out");
+    case "over10":
+      return t("over 10 hours");
+  }
+}
+
+const ME = "me"; // one person's calendar: every plan and shift is theirs
+const asPlan = (p: CalendarData["planned"][number]): PlanLite => ({
+  _id: p._id,
+  employeeId: ME,
+  locationId: p.locationId,
+  start: p.start,
+  end: p.end,
+});
+const asWorked = (w: CalendarData["worked"][number]): WorkedLite => ({
+  _id: w._id,
+  employeeId: ME,
+  date: w.date,
+  locationId: w.locationId,
+  clockIn: w.clockIn,
+  clockOut: w.clockOut,
+  breaks: w.breaks,
+  declaredBreakMin: w.declaredBreakMin,
+});
+
+/** The day's one state (lib/scheduleStatus.ts) plus the plans still ahead, for the bars. */
+function dayInfo(data: CalendarData | undefined, day: string, now: number) {
+  const plans = (data?.planned ?? []).filter((p) => p.date === day);
+  const worked = (data?.worked ?? []).filter((w) => w.date === day).map(asWorked);
+  const lite = plans.map(asPlan);
+  const check = data?.dayChecks.find((c) => c.date === day);
+  const { state, issues } = calendarDayState(lite, worked, check, now);
+  const ahead = plans.filter((p, i) => planOutcome(lite[i], worked, lite, now) === "upcoming");
+  return { state, issues, ahead, plans, lite, worked };
+}
+
 /**
- * The chosen day in words, as the first row of the shifts table: what is planned, what was
- * worked, or that there is nothing. Today to start with.
+ * The chosen day in words, under the calendar: each plan with what became of it ("worked
+ * 12:59–17:02", "not worked"), worked shifts nobody planned, a missing clock-out and a day over
+ * 10 hours. Today to start with.
  */
 export function DayStatus({
   day,
@@ -340,14 +446,63 @@ export function DayStatus({
 }) {
   const t = useT();
   const today = berlinDateKey(now);
-  const plans = (data?.planned ?? []).filter((p) => p.date === day);
-  const worked = (data?.worked ?? []).filter((w) => w.date === day);
+  const { plans, lite, worked, issues } = dayInfo(data, day, now);
+  const shifts = (data?.worked ?? []).filter((w) => w.date === day);
+  const byId = new Map(shifts.map((w) => [w._id as string, w]));
   // Paid time per worked shift: breaks and the legal minimum taken off (lib/breaks.ts).
-  const paid = new Map(dayBreakdown(worked, now).shifts.map((p) => [p.shift._id, p]));
+  const breakdown = dayBreakdown(shifts, now);
+  const paid = new Map(breakdown.shifts.map((p) => [p.shift._id as string, p.netMs]));
+  const finishedMs = dayBreakdown(
+    shifts.filter((w) => w.clockOut !== undefined),
+    0,
+  ).netMs;
+
+  const covered = new Set<string>();
+  const planItems = plans.map((p, i) => {
+    const outcome = planOutcome(lite[i], worked, lite, now);
+    const mine = workedFor(lite[i], worked, lite)
+      .map((s) => byId.get(s._id))
+      .filter((w) => w !== undefined);
+    for (const w of mine) covered.add(w._id);
+    return { kind: "plan" as const, at: p.start, p, outcome, mine };
+  });
   const items = [
-    ...plans.map((p) => ({ kind: "plan" as const, at: p.start, p })),
-    ...worked.map((w) => ({ kind: "work" as const, at: w.clockIn, w })),
+    ...planItems,
+    ...shifts
+      .filter((w) => !covered.has(w._id))
+      .map((w) => ({ kind: "work" as const, at: w.clockIn, w })),
   ].sort((a, b) => a.at - b.at || (a.kind === "plan" ? -1 : 1));
+
+  // One worked shift in words: "Worked 12:59–17:02 · 4h 3m", "Clocked in since 12:59", or the
+  // forgotten clock-out in red.
+  const shiftLine = (w: (typeof shifts)[number]) => {
+    if (w.clockOut === undefined) {
+      if (now - w.clockIn > STALE_OPEN_MS)
+        return (
+          <Problem key={w._id}>
+            {t("No clock-out (clocked in {time}). Your manager will fix it.", {
+              time: formatTime(w.clockIn),
+            })}
+          </Problem>
+        );
+      return (
+        <span key={w._id} className="text-base">
+          {t("Clocked in since {time}", { time: formatTime(w.clockIn) })}
+        </span>
+      );
+    }
+    return (
+      <span key={w._id} className="flex items-center gap-1 text-base tabular-nums">
+        <Check aria-hidden className="size-4 shrink-0 stroke-[3] text-[#1B7F5A]" />
+        {t("Worked {from}–{to} · {duration}", {
+          from: formatTime(w.clockIn),
+          to: formatTime(w.clockOut),
+          duration: formatDuration(paid.get(w._id) ?? w.clockOut - w.clockIn),
+        })}
+      </span>
+    );
+  };
+
   return (
     <div
       aria-live="polite"
@@ -368,16 +523,16 @@ export function DayStatus({
           {day < today ? t("No shift.") : t("Nothing planned.")}
         </p>
       ) : (
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col gap-3">
           {items.map((item) => {
             if (item.kind === "plan") {
-              const p = item.p;
+              const { p, outcome, mine } = item;
               return (
-                <li key={p._id} className="flex flex-col">
-                  <span className="label-mono text-xs text-muted-foreground">
-                    {day < today && worked.length === 0
-                      ? t("Planned, not worked")
-                      : t("Planned")}
+                <li key={p._id} className="flex flex-col gap-0.5">
+                  <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                    <span className="label-mono text-xs">{t("Planned")}</span>
+                    {p.locationName && <PlaceTags names={[p.locationName]} />}
+                    {p.jobName}
                   </span>
                   <span className="text-base font-semibold tabular-nums">
                     {range(p, t)}
@@ -388,39 +543,48 @@ export function DayStatus({
                       </span>
                     )}
                   </span>
-                  {(p.locationName || p.jobName) && (
-                    <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                      {p.locationName && <PlaceTags names={[p.locationName]} />}
-                      {p.jobName}
-                    </span>
-                  )}
+                  {outcome === "missed" && <Problem>{t("Not worked")}</Problem>}
+                  {outcome === "worked" && mine.map(shiftLine)}
                 </li>
               );
             }
             const w = item.w;
-            const open = w.clockOut === undefined;
-            const stale = open && now - w.clockIn > STALE_OPEN_MS;
             return (
-              <li key={w._id} className="flex flex-col">
-                <span className="label-mono text-xs text-muted-foreground">
-                  {t("Worked")}
+              <li key={w._id} className="flex flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                  <span className="label-mono text-xs">{t("Worked, not planned")}</span>
+                  {w.locationName && <PlaceTags names={[w.locationName]} />}
                 </span>
-                <span className="text-base font-semibold tabular-nums">
-                  {formatTime(w.clockIn)} –{" "}
-                  {open ? (stale ? t("not clocked out") : t("now")) : formatTime(w.clockOut!)}
-                  {!open && (
-                    <span className="font-normal text-muted-foreground">
-                      {" "}
-                      · {formatDuration(paid.get(w._id)?.netMs ?? w.clockOut! - w.clockIn)}
-                    </span>
-                  )}
-                </span>
-                {w.locationName && <PlaceTags names={[w.locationName]} />}
+                {shiftLine(w)}
               </li>
             );
           })}
+          {issues.includes("over10") && (
+            <li>
+              <Problem>
+                {t("Over 10 hours ({duration}). Your manager will check it.", {
+                  duration: formatDuration(finishedMs),
+                })}
+              </Problem>
+            </li>
+          )}
         </ul>
       )}
     </div>
+  );
+}
+
+/** Something's off, in words: a ! in the maroon square, then the sentence. */
+function Problem({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="flex items-start gap-1.5 text-base font-semibold text-brand">
+      <span
+        aria-hidden
+        className="mt-0.5 flex size-5 shrink-0 items-center justify-center bg-brand text-sm text-white"
+      >
+        !
+      </span>
+      <span>{children}</span>
+    </span>
   );
 }

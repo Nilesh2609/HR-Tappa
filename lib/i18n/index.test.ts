@@ -152,6 +152,7 @@ const TRANSLATED = [
   "components/LoadingBlocks.tsx",
   "components/SignOutLink.tsx",
   "components/admin/AdminShell.tsx",
+  "components/FilterSheet.tsx",
   "app/page.tsx",
   "app/me/layout.tsx",
   "app/me/page.tsx",

@@ -29,6 +29,7 @@ import {
   EmployeeDialog,
   type EditableEmployee,
 } from "@/components/admin/EmployeeDialog";
+import { FilterField, FilterSheet } from "@/components/FilterSheet";
 import { Input } from "@/components/ui/input";
 import {
   PlaceTags,
@@ -210,13 +211,54 @@ export default function EmployeesPage() {
         }
         actions={
           // Main action (maroon, same exception as "Plan schedule" / "Add worked shift").
-          <Button
-            variant="brand"
-            className="h-11 w-full px-5 text-base sm:w-auto"
-            onClick={openAdd}
-          >
-            <Plus aria-hidden className="size-4" /> {t("Add person")}
-          </Button>
+          <>
+            <Button
+              variant="brand"
+              className="h-11 min-w-0 flex-1 px-5 text-base sm:w-auto sm:flex-none"
+              onClick={openAdd}
+            >
+              <Plus aria-hidden className="size-4" /> {t("Add person")}
+            </Button>
+            {/* Phones: place and status in the Filter dialog, next to the main action; the
+                search stays on the page. */}
+            <FilterSheet
+              iconOnly
+              active={(place !== ALL_PLACES ? 1 : 0) + (statusFilter !== ANY_STATUS ? 1 : 0)}
+              onReset={() => {
+                setPlace(ALL_PLACES);
+                setStatusFilter(ANY_STATUS);
+              }}
+            >
+              {places !== undefined && places.length > 1 && (
+                <PlaceFilter
+                  label={t("Works at")}
+                  places={places}
+                  value={place}
+                  onChange={setPlace}
+                />
+              )}
+              <FilterField label={t("Status")} htmlFor="status-filter-sheet">
+                <Select
+                  items={STATUS_ITEMS}
+                  value={statusFilter}
+                  onValueChange={(value) =>
+                    setStatusFilter(typeof value === "string" ? value : ANY_STATUS)
+                  }
+                >
+                  <SelectTrigger id="status-filter-sheet" className="h-11 w-full text-base">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(STATUS_ITEMS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+            </FilterSheet>
+          </>
         }
       />
 
@@ -251,7 +293,7 @@ export default function EmployeesPage() {
                   autoComplete="off"
                 />
               </div>
-              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              <div className="hidden flex-wrap items-center gap-2 sm:ml-auto sm:flex">
                 {places !== undefined && places.length > 1 && (
                   <PlaceFilter
                     label={t("Works at")}
@@ -287,6 +329,7 @@ export default function EmployeesPage() {
                   </Select>
                 </div>
               </div>
+
             </div>
             {filtering && (
               <p
