@@ -101,6 +101,9 @@ export default function SchedulePage() {
   const [notePerson, setNotePerson] = useState<NotePerson | null>(null);
   // Person picker: everyone, or one person's schedule (to see and plan just their shifts).
   const [personChoice, setPersonChoice] = useState<string>(EVERYONE);
+  // Phones show one day of the week at a time (a 7-day strip picks it); null = today if it's
+  // in the week shown, else Monday. Laptops show the whole week as before.
+  const [phoneDayChoice, setPhoneDayChoice] = useState<string | null>(null);
 
   const today = now !== null ? berlinDateKey(now) : null;
   const thisWeek = today !== null ? weekDateKeys(today)[0] : null;
@@ -147,6 +150,12 @@ export default function SchedulePage() {
   }
 
   const days = weekDateKeys(shownWeek);
+  const phoneDay =
+    phoneDayChoice && days.includes(phoneDayChoice)
+      ? phoneDayChoice
+      : days.includes(today)
+        ? today
+        : days[0];
   const people = week?.people ?? [];
   const isAdmin = me?.role === "admin";
   // Booked rooms per night: only for a place with rooms (the Hotel).
@@ -255,10 +264,12 @@ export default function SchedulePage() {
     // While a year is being typed the field briefly holds years like 0002 or 0020: ignore.
     if (!date || date < "2000") return;
     setWeekStart(weekDateKeys(date)[0]);
+    setPhoneDayChoice(date);
     setMonthStart(monthRange(date).from);
   };
   const openWeekOf = (date: string) => {
     setWeekStart(weekDateKeys(date)[0]);
+    setPhoneDayChoice(date);
     setView("week");
   };
 
@@ -432,9 +443,58 @@ export default function SchedulePage() {
             <p className="text-lg md:hidden">{emptyText}</p>
           )}
 
-          {/* Phones: one list per day. */}
+          {/* Phones: one day at a time. The strip shows every day of the week with how many
+              are on (or the chosen person's shifts); tap a day to see it. */}
           <div className="flex flex-col gap-4 md:hidden">
-            {days.map((d) => {
+            <div
+              role="group"
+              aria-label={t("Day")}
+              className="grid grid-cols-7 border-t border-l border-foreground"
+            >
+              {days.map((d) => {
+                const n = chosen
+                  ? week.plans.filter((p) => p.date === d && p.employeeId === chosen._id).length
+                  : uniquePeople(week.plans.filter((p) => p.date === d));
+                const on = d === phoneDay;
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`${dayName(d, t)} ${formatDateKey(d)}: ${
+                      chosen
+                        ? t.plural(n, "{n} shift", "{n} shifts")
+                        : `${n} ${t("staff on")}`
+                    }`}
+                    onClick={() => setPhoneDayChoice(d)}
+                    className={cn(
+                      "flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 border-r border-b border-foreground py-1 focus-visible:z-10 focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                      on
+                        ? "bg-foreground text-background"
+                        : d === today
+                          ? "bg-table-head-today hover:bg-muted"
+                          : "hover:bg-muted",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "label-mono text-xs",
+                        d === today && !on && "text-brand",
+                      )}
+                    >
+                      {dayName(d, t)}
+                    </span>
+                    <span className="text-sm font-bold tabular-nums">
+                      {Number(d.slice(8))}
+                    </span>
+                    <span className="label-mono text-[0.6875rem] tabular-nums opacity-70">
+                      {n}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {days.filter((d) => d === phoneDay).map((d) => {
               const dayPlans = week.plans.filter(
                 (p) => p.date === d && (!chosen || p.employeeId === chosen._id),
               );
