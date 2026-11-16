@@ -548,7 +548,7 @@ export function HoursCards({
       {/* The table scrolls sideways (Nilesh 2026-11-17: "horizontal scroll is fine"), every
           column with it; day lines and opened details stay in view (VIEW). */}
       <div className="overflow-x-auto">
-      <div className={readOnly ? "min-w-[43rem]" : "min-w-[51rem]"}>
+      <div className={readOnly ? "min-w-[37rem]" : "min-w-[45rem]"}>
       <PhoneTableHead own={readOnly} />
       {days.map((day) => {
         // Counted like the totals: finished, not removed.
@@ -662,8 +662,8 @@ const SHORT_LIST = 12;
  * Admins: NAME | DATE | DURATION | ⌄. Own timesheet: DATE | TIME | DURATION | ⌄.
  */
 const PHONE_COLS = {
-  all: "grid grid-cols-[9rem_5.25rem_6.5rem_7rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
-  own: "grid grid-cols-[6rem_7rem_6.5rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
+  all: "grid grid-cols-[9rem_6.5rem_7rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
+  own: "grid grid-cols-[7.5rem_6.5rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
 };
 
 // The first column scrolls with the rest (Nilesh 2026-11-17: "name should also be
@@ -683,14 +683,12 @@ export function PhoneTableHead({ own }: { own: boolean }) {
     >
       {own ? (
         <>
-          <span className={`${PIN} bg-table-head`}>{t("Date")}</span>
-          <span>{t("Time")}</span>
+          <span className={`${PIN} bg-table-head`}>{t("Time")}</span>
           <span>{t("Place")}</span>
         </>
       ) : (
         <>
           <span className={`${PIN} bg-table-head`}>{t("Name")}</span>
-          <span>{t("Date")}</span>
           <span>{t("Place")}</span>
           <span>{t("Time")}</span>
         </>
@@ -750,7 +748,6 @@ function ShiftItem({
   const strike = r.voided ? "line-through" : "";
   const toggle = () => setOpen((o) => !o);
   const needs = !r.voided && (f.stale || f.needsCheck);
-  const date = shortDate(r, false, t);
   return (
     <li
       onClick={rowToggleClick(toggle)}
@@ -759,11 +756,10 @@ function ShiftItem({
       <div className={`min-h-11 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
         {readOnly ? (
           <>
-            <span className={`${PIN} label-mono gap-1.5 text-xs whitespace-nowrap ${open ? "bg-muted" : "bg-background"} ${strike}`}>
-              {date}
+            <span className={`${PIN} gap-1.5 text-sm whitespace-nowrap tabular-nums ${open ? "bg-muted" : "bg-background"} ${strike}`}>
+              {timeRange(r)}
               {needs && <NeedsMark />}
             </span>
-            <span className={`text-sm tabular-nums ${strike}`}>{timeRange(r)}</span>
             <span>{r.locationName && <PlaceTags names={[r.locationName]} />}</span>
           </>
         ) : (
@@ -772,7 +768,6 @@ function ShiftItem({
               <span className={`truncate text-base font-medium ${strike}`}>{r.name}</span>
               {needs && <NeedsMark />}
             </span>
-            <span className={`label-mono text-xs whitespace-nowrap ${strike}`}>{date}</span>
             <span>{r.locationName && <PlaceTags names={[r.locationName]} />}</span>
             <span className={`text-sm tabular-nums ${strike}`}>{timeRange(r)}</span>
           </>
@@ -852,14 +847,14 @@ function PlanItem({
 }) {
   const t = useT();
   const state = planState(p, now);
-  const date = shortDate({ clockIn: p.start, date: p.date }, false, t);
   return (
     <li className="flex flex-col text-muted-foreground">
       <div className={`min-h-11 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
         {readOnly ? (
           <>
-            <span className={`${PIN} label-mono bg-background text-xs whitespace-nowrap`}>{date}</span>
-            <span className="text-sm tabular-nums">{planTimes(p, t)}</span>
+            <span className={`${PIN} bg-background text-sm whitespace-nowrap tabular-nums`}>
+              {planTimes(p, t)}
+            </span>
             <span>{p.locationName && <PlaceTags names={[p.locationName]} />}</span>
           </>
         ) : (
@@ -867,7 +862,6 @@ function PlanItem({
             <span className={`${PIN} min-w-0 bg-background`}>
               <span className="truncate text-base font-medium text-foreground">{p.name}</span>
             </span>
-            <span className="label-mono text-xs whitespace-nowrap">{date}</span>
             <span>{p.locationName && <PlaceTags names={[p.locationName]} />}</span>
             <span className="text-sm tabular-nums">{planTimes(p, t)}</span>
           </>
