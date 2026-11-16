@@ -1,4 +1,4 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import {
   LOCALE_COOKIE,
   pickLocale,
@@ -9,15 +9,11 @@ import {
 } from "./index";
 
 /**
- * The language for server-rendered pages: the saved cookie, else the browser's language.
+ * The language for server-rendered pages: the saved cookie, else German (the default).
  * (Reading cookies makes the page dynamic, which these pages already are.)
  */
 export async function getServerLocale(): Promise<Locale> {
-  const [cookieStore, headerList] = await Promise.all([cookies(), headers()]);
-  return pickLocale(
-    cookieStore.get(LOCALE_COOKIE)?.value,
-    headerList.get("accept-language"),
-  );
+  return pickLocale((await cookies()).get(LOCALE_COOKIE)?.value);
 }
 
 /** A translate function for one server render: `const t = await getServerT()`. */

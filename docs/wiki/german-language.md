@@ -20,3 +20,8 @@
 Done: Schedule week + month, plan dialog, status/note dialog, rooms, date/time fields, shared helpers (they take an optional translator `t`, default English). Server messages from `convex/rota.ts` are listed in `lib/i18n/de.ts` and shown with `t.message(...)`. The dictionary test now covers these files and also accepts server templates like `${employee.name} is deactivated…` as the entry `{name} is deactivated…`.
 
 Still to do (phase 3): Dashboard, Timesheet, Staff, Places & stickers, Excel export, admin server errors; Clerk's form needs `@clerk/localizations` (a dependency to approve). Have a German speaker read the wording.
+
+
+## Phase 3 (2026-11-16) and the German default
+
+All admin pages, dialogs, the Excel export and admin server messages are German. German is now the default for everyone (`DEFAULT_LOCALE`); a person's choice of English (Settings or the sign-in switch) is saved on their profile and cookie and stays. Remaining English: Clerk's sign-in form, and the `{label}` part of a few break/time server errors.

@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { ConvexClientProvider } from "@/components/ConvexClientProvider";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { LOCALE_COOKIE, isLocale, pickLocale } from "@/lib/i18n";
@@ -33,7 +33,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The language: the saved cookie, else the browser's own (so German phones start in German).
   const saved = (await cookies()).get(LOCALE_COOKIE)?.value;
-  const locale = pickLocale(saved, (await headers()).get("accept-language"));
+  const locale = pickLocale(saved);
   return (
     <html
       lang={locale}

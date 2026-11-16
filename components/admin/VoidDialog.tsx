@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useMutation } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -20,7 +21,6 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { berlinDateKey, formatDateKey, formatTime } from "@/lib/time";
 
-const REASONS = ["Duplicate tap", "Tapped by mistake", "Not a real shift"];
 
 /** Remove (void) a shift: it stays in the history but no longer counts (never deleted, rule 6). */
 export function VoidDialog({
@@ -46,6 +46,8 @@ function VoidForm({
   shift: EditableShift;
   onDone: () => void;
 }) {
+  const t = useT();
+  const REASONS = [t("Duplicate tap"), t("Tapped by mistake"), t("Not a real shift")];
   const voidShift = useMutation(api.shifts.voidShift);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -57,10 +59,10 @@ function VoidForm({
     setError(null);
     try {
       await voidShift({ shiftId: shift._id, reason });
-      toast.success(`Removed ${shift.name}'s shift`);
+      toast.success(t("Removed {name}'s shift", { name: shift.name }));
       onDone();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(t.message(errorMessage(err)));
     } finally {
       setSaving(false);
     }
@@ -69,15 +71,20 @@ function VoidForm({
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>Remove this shift?</DialogTitle>
+        <DialogTitle>{t("Remove this shift?")}</DialogTitle>
         <DialogDescription>
-          {shift.name}, {formatDateKey(berlinDateKey(shift.clockIn))}{" "}
-          {formatTime(shift.clockIn)} –{" "}
-          {shift.clockOut !== undefined
-            ? formatTime(shift.clockOut)
-            : "no clock-out time"}
-          . It stays in the records, crossed out, and no longer counts. See it
-          again with “Show removed shifts”.
+          {t(
+            "{name}, {date} {from} – {to}. It stays in the records, crossed out, and no longer counts. See it again with “Show removed shifts”.",
+            {
+              name: shift.name,
+              date: formatDateKey(berlinDateKey(shift.clockIn)),
+              from: formatTime(shift.clockIn),
+              to:
+                shift.clockOut !== undefined
+                  ? formatTime(shift.clockOut)
+                  : t("no clock-out time"),
+            },
+          )}
         </DialogDescription>
       </DialogHeader>
       <ReasonField value={reason} onChange={setReason} suggestions={REASONS} />
@@ -93,7 +100,7 @@ function VoidForm({
           className="h-11 px-5 text-base"
           onClick={onDone}
         >
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button
           type="submit"
@@ -101,7 +108,7 @@ function VoidForm({
           className="h-11 px-5 text-base"
           disabled={saving}
         >
-          {saving ? "Removing…" : "Remove shift"}
+          {saving ? t("Removing…") : t("Remove shift")}
         </Button>
       </DialogFooter>
     </form>

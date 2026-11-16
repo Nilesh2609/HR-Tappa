@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useQuery } from "convex/react";
 import { Download, Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
@@ -153,6 +154,7 @@ function TimesheetView({
   initialRange: DateRange | null;
   initialEmployee: string;
 }) {
+  const t = useT();
   const now = useNow();
   const employees = useQuery(api.employees.list);
   const places = useQuery(api.locations.list);
@@ -205,16 +207,16 @@ function TimesheetView({
   // October 2026"; a custom range shows only its dates.
   const relative =
     period === "week" && thisWeek !== null && shownWeek !== null
-      ? relativeWeekLabel(thisWeek, shownWeek)
+      ? relativeWeekLabel(thisWeek, shownWeek, t)
       : period === "month" && thisMonth !== null && shownMonth !== null
-        ? relativeMonthLabel(thisMonth, shownMonth)
+        ? relativeMonthLabel(thisMonth, shownMonth, t)
         : null;
   const rangeText =
     effective === null
       ? null
       : period === "month"
-        ? formatMonth(effective.from)
-        : formatDateRange(effective.from, effective.to);
+        ? formatMonth(effective.from, t.locale)
+        : formatDateRange(effective.from, effective.to, t.locale);
 
   const choosePeriod = (next: Period) => {
     if (next === period) return;
@@ -270,9 +272,11 @@ function TimesheetView({
       : undefined;
 
   // Labels for the person picker (Base UI's Select shows these for the chosen value).
-  const employeeItems: Record<string, string> = { [ALL]: "Everyone" };
+  const employeeItems: Record<string, string> = { [ALL]: t("Everyone") };
   for (const e of employees ?? [])
-    employeeItems[e._id] = e.active ? e.name : `${e.name} (deactivated)`;
+    employeeItems[e._id] = e.active
+      ? e.name
+      : t("{name} (deactivated)", { name: e.name });
 
   const visible = (rows ?? []).filter((r) => showVoided || !r.voided);
   const counted = (rows ?? []).filter(
@@ -289,15 +293,15 @@ function TimesheetView({
     { name: string; ms: number; shifts: number }
   >();
   for (const r of counted) {
-    const t = totals.get(r.employeeId) ?? { name: r.name, ms: 0, shifts: 0 };
-    t.ms += r.pay.netMs; // paid time: breaks and the legal minimum taken off
-    t.shifts += 1;
-    totals.set(r.employeeId, t);
+    const tot = totals.get(r.employeeId) ?? { name: r.name, ms: 0, shifts: 0 };
+    tot.ms += r.pay.netMs; // paid time: breaks and the legal minimum taken off
+    tot.shifts += 1;
+    totals.set(r.employeeId, tot);
   }
   const totalList = [...totals.entries()]
-    .map(([id, t]) => ({ id, ...t }))
+    .map(([id, tot]) => ({ id, ...tot }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const grandTotal = totalList.reduce((sum, t) => sum + t.ms, 0);
+  const grandTotal = totalList.reduce((sum, tot) => sum + tot.ms, 0);
   // Things that make the Excel file wrong for the accountant; asked about before exporting.
   const issues = exportIssues(visible);
   const issueCount = issues.noClockOut.length + issues.uncheckedDays.length;
@@ -321,14 +325,15 @@ function TimesheetView({
             : (places?.find((p) => p._id === place)?.name ?? null),
         rows: visible.map((r) => ({
           ...r,
-          historyLines: historyLines(r),
+          historyLines: historyLines(r, t),
           breakMs: r.pay.breakMs,
           paidMs: r.pay.netMs,
-          breakNote: breakSummary(r, now ?? Date.now()),
+          breakNote: breakSummary(r, now ?? Date.now(), t),
         })),
+        t,
       });
     } catch {
-      toast.error("Couldn't create the Excel file. Please try again.");
+      toast.error(t("Couldn't create the Excel file. Please try again."));
     } finally {
       setExporting(false);
     }
@@ -340,7 +345,7 @@ function TimesheetView({
   return (
     <AdminPage>
       <PageHeader
-        title="Timesheet"
+        title={t("Timesheet")}
         description={
           rangeText !== null && (
             <>
@@ -389,7 +394,7 @@ function TimesheetView({
                 })
               }
             >
-              <Plus aria-hidden className="size-4" /> Add worked shift
+              <Plus aria-hidden className="size-4" /> {t("Add worked shift")}
             </Button>
             <Button
               variant="outline"
@@ -400,7 +405,7 @@ function TimesheetView({
               }
             >
               <Download aria-hidden className="size-4" />
-              {exporting ? "Preparing…" : "Export to Excel"}
+              {exporting ? t("Preparing…") : t("Export to Excel")}
             </Button>
           </>
         }
@@ -410,17 +415,17 @@ function TimesheetView({
           and "Removed", one row from 1280px (filters pushed right), up to two rows below,
           stacked on phones. No visible PLACE / PERSON labels: screen readers still get them. */}
       <section
-        aria-label="Period and filters"
+        aria-label={t("Period and filters")}
         className="flex flex-col gap-3"
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
           <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
             <Segmented
-              label="Period"
+              label={t("Period")}
               options={[
-                { value: "week", label: "Week" },
-                { value: "month", label: "Month" },
-                { value: "custom", label: "Custom" },
+                { value: "week", label: t("Week") },
+                { value: "month", label: t("Month") },
+                { value: "custom", label: t("Custom") },
               ]}
               value={period}
               onChange={choosePeriod}
@@ -430,11 +435,11 @@ function TimesheetView({
               <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
                 <div className="flex w-full items-center gap-2 sm:w-auto">
                   <Label htmlFor="range-from" className="w-10 shrink-0 sm:w-auto">
-                    From
+                    {t("From")}
                   </Label>
                   <DateField
                     id="range-from"
-                    label="From"
+                    label={t("From")}
                     value={custom.from}
                     max={custom.to}
                     onChange={(from) => setCustom({ ...custom, from })}
@@ -443,11 +448,11 @@ function TimesheetView({
                 </div>
                 <div className="flex w-full items-center gap-2 sm:w-auto">
                   <Label htmlFor="range-to" className="w-10 shrink-0 sm:w-auto">
-                    To
+                    {t("To")}
                   </Label>
                   <DateField
                     id="range-to"
-                    label="To"
+                    label={t("To")}
                     value={custom.to}
                     min={custom.from}
                     onChange={(to) => setCustom({ ...custom, to })}
@@ -483,7 +488,7 @@ function TimesheetView({
           <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
             {places !== undefined && places.length > 1 && (
               <PlaceFilter
-                label="Place"
+                label={t("Place")}
                 hideLabel
                 places={places}
                 value={place}
@@ -492,7 +497,7 @@ function TimesheetView({
             )}
             <div>
               <Label htmlFor="employee-filter" className="sr-only">
-                Person
+                {t("Person")}
               </Label>
               <Select
                 items={employeeItems}
@@ -508,7 +513,7 @@ function TimesheetView({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={ALL}>Everyone</SelectItem>
+                  <SelectItem value={ALL}>{t("Everyone")}</SelectItem>
                   {(employees ?? []).map((e) => (
                     <SelectItem key={e._id} value={e._id}>
                       {employeeItems[e._id]}
@@ -518,7 +523,7 @@ function TimesheetView({
               </Select>
             </div>
             <label
-              title="Show removed shifts"
+              title={t("Show removed shifts")}
               className="flex h-11 items-center gap-2 text-sm text-muted-foreground"
             >
               <input
@@ -527,8 +532,8 @@ function TimesheetView({
                 checked={showVoided}
                 onChange={(e) => setShowVoided(e.target.checked)}
               />
-              <span aria-hidden>Removed</span>
-              <span className="sr-only">Show removed shifts</span>
+              <span aria-hidden>{t("Removed")}</span>
+              <span className="sr-only">{t("Show removed shifts")}</span>
               {voidedCount > 0 && <span>({voidedCount})</span>}
             </label>
           </div>
@@ -536,16 +541,17 @@ function TimesheetView({
         {!rangeOk && effective !== null && (
           <p role="alert" className="text-sm font-medium text-destructive">
             {daysBetween(effective.from, effective.to) < 0
-              ? "The start date must be before the end date."
-              : "Pick a range of 3 months or less."}
+              ? t("The start date must be before the end date.")
+              : t("Pick a range of 3 months or less.")}
           </p>
         )}
       </section>
 
       {tooMany ? (
         <p role="alert" className="py-6 text-center text-lg">
-          Too many shifts to show at once. Pick a shorter period, one person or
-          one place.
+          {t(
+            "Too many shifts to show at once. Pick a shorter period, one person or one place.",
+          )}
         </p>
       ) : rows === undefined || now === null ? (
         rangeOk && <LoadingBlocks />
@@ -563,8 +569,11 @@ function TimesheetView({
           {/* Strip hidden: the "not counted" hint stays as a quiet line, only when it matters. */}
           {!SHOW_TOTALS && openCount > 0 && (
             <p className="label-mono text-xs text-muted-foreground">
-              <span className="font-bold text-foreground">{openCount}</span>{" "}
-              without clock-out · not counted in the hours
+              {t.rich(
+                "<b>{n}</b> without clock-out · not counted in the hours",
+                { b: (c) => <span className="font-bold text-foreground">{c}</span> },
+                { n: openCount },
+              )}
             </p>
           )}
           {SHOW_TOTALS && (
@@ -575,36 +584,39 @@ function TimesheetView({
             {/* Print-like ruled strip (no card): heading and the "not counted" count on one line. */}
             <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 px-1">
               <h2 id="totals-heading" className="label-mono text-sm">
-                Totals
+                {t("Totals")}
               </h2>
               {openCount > 0 && (
                 <span className="label-mono text-xs text-muted-foreground">
-                  <span className="font-bold text-foreground">{openCount}</span>{" "}
-                  without clock-out · not counted
+                  {t.rich(
+                    "<b>{n}</b> without clock-out · not counted",
+                    { b: (c) => <span className="font-bold text-foreground">{c}</span> },
+                    { n: openCount },
+                  )}
                 </span>
               )}
             </div>
             {totalList.length === 0 ? (
               <p className="border-t border-border px-1 py-2 text-base text-muted-foreground">
-                No finished shifts in this range.
+                {t("No finished shifts in this range.")}
               </p>
             ) : (
               <>
                 {/* Names flow into columns when the strip is wide (above the table). */}
                 <ul className="gap-x-10 border-t border-border sm:columns-2 lg:columns-3 2xl:columns-1">
-                  {totalList.map((t) => (
+                  {totalList.map((tot) => (
                     <li
-                      key={t.id}
+                      key={tot.id}
                       className="flex break-inside-avoid items-baseline justify-between gap-3 border-b border-border px-1 py-2"
                     >
-                      <span className="text-base font-medium">{t.name}</span>
+                      <span className="text-base font-medium">{tot.name}</span>
                       <span className="text-base tabular-nums">
                         <span className="font-semibold">
-                          {formatDuration(t.ms)}
+                          {formatDuration(tot.ms)}
                         </span>
                         <span className="text-muted-foreground">
                           {" "}
-                          · {t.shifts} {t.shifts === 1 ? "shift" : "shifts"}
+                          · {t.plural(tot.shifts, "{n} shift", "{n} shifts")}
                         </span>
                       </span>
                     </li>
@@ -614,7 +626,7 @@ function TimesheetView({
                   // Full width: the rule runs under every column and the total lines up
                   // with the right edge of the last column (audit #6).
                   <p className="flex items-baseline justify-between gap-3 border-t border-foreground px-1 py-2">
-                    <span className="text-base font-bold">Everyone</span>
+                    <span className="text-base font-bold">{t("Everyone")}</span>
                     <span className="text-base font-bold tabular-nums">
                       {formatDuration(grandTotal)}
                     </span>
@@ -628,7 +640,7 @@ function TimesheetView({
           <div className="min-w-0 2xl:order-1">
             {visible.length === 0 ? (
               <p className="py-6 text-center text-lg text-muted-foreground">
-                No worked shifts in this range.
+                {t("No worked shifts in this range.")}
               </p>
             ) : (
               <>
@@ -658,16 +670,16 @@ function TimesheetView({
                     </colgroup>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>Name</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Place</TableHead>
-                        <TableHead className="text-right">Duration</TableHead>
-                        <TableHead className="pl-4">Notes</TableHead>
+                        <TableHead>{t("Name")}</TableHead>
+                        <TableHead>{t("Date")}</TableHead>
+                        <TableHead>{t("Place")}</TableHead>
+                        <TableHead className="text-right">{t("Duration")}</TableHead>
+                        <TableHead className="pl-4">{t("Notes")}</TableHead>
                         <TableHead>
-                          <span className="sr-only">Actions</span>
+                          <span className="sr-only">{t("Actions")}</span>
                         </TableHead>
                         <TableHead>
-                          <span className="sr-only">Details</span>
+                          <span className="sr-only">{t("Details")}</span>
                         </TableHead>
                       </TableRow>
                     </TableHeader>
@@ -693,7 +705,7 @@ function TimesheetView({
                       <TableFooter>
                         <TableRow>
                           <TableCell colSpan={3} className="font-bold">
-                            Total
+                            {t("Total")}
                           </TableCell>
                           <TableCell className="text-right font-bold tabular-nums">
                             {formatDuration(grandTotal)}
@@ -753,6 +765,7 @@ function ShiftRow({
   onVoid: () => void;
   onReviewDay: (row: Row) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const f = shiftFacts(r, now);
   const detailsId = `shift-details-${r._id}`;
@@ -775,8 +788,8 @@ function ShiftRow({
         <TableCell className="label-mono text-sm">
           {/* On every row now that Name comes first; "· Today" stays on the same line. */}
           <div className={`${LINE} gap-x-1 whitespace-nowrap`}>
-            <span>{shortDate(r, withYear)}</span>
-            {isToday && <span className="text-brand">· Today</span>}
+            <span>{shortDate(r, withYear, t)}</span>
+            {isToday && <span className="text-brand">· {t("Today")}</span>}
           </div>
         </TableCell>
         <TableCell>
@@ -810,23 +823,32 @@ function ShiftRow({
                 <RowAction
                   className="text-brand"
                   onClick={() => onReviewDay(r)}
-                  aria-label={`Review ${r.name}'s day on ${formatDateKey(r.date)}`}
+                  aria-label={t("Review {name}'s day on {date}", {
+                    name: r.name,
+                    date: formatDateKey(r.date),
+                  })}
                 >
-                  Review
+                  {t("Review")}
                 </RowAction>
               )}
               <RowAction
                 onClick={onEdit}
-                aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
+                aria-label={t("Edit {name}'s shift on {date}", {
+                  name: r.name,
+                  date: formatDateKey(r.date),
+                })}
               >
-                Edit
+                {t("Edit")}
               </RowAction>
               <RowAction
                 tone="danger"
                 onClick={onVoid}
-                aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
+                aria-label={t("Remove {name}'s shift on {date}", {
+                  name: r.name,
+                  date: formatDateKey(r.date),
+                })}
               >
-                Remove
+                {t("Remove")}
               </RowAction>
             </div>
           )}
@@ -874,28 +896,29 @@ function ExportCheckDialog({
   onReviewDay: (row: Row) => void;
   onExportAnyway: () => void;
 }) {
+  const t = useT();
   const { noClockOut, uncheckedDays } = issues;
   const item = "flex items-center justify-between gap-3 py-1";
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onFix()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Check before you export</DialogTitle>
+          <DialogTitle>{t("Check before you export")}</DialogTitle>
           <DialogDescription>
-            The file would be missing hours or have days nobody has checked.
-            Fix them first, or export anyway.
+            {t(
+              "The file would be missing hours or have days nobody has checked. Fix them first, or export anyway.",
+            )}
           </DialogDescription>
         </DialogHeader>
 
         {noClockOut.length > 0 && (
           <section aria-labelledby="export-open" className="grid gap-1">
             <h3 id="export-open" className="font-bold">
-              {noClockOut.length}{" "}
-              {noClockOut.length === 1
-                ? "shift has no clock-out time, so its hours are"
-                : "shifts have no clock-out time, so their hours are"}{" "}
-              missing from the file (still clocked in, or forgot to clock
-              out).
+              {t.plural(
+                noClockOut.length,
+                "{n} shift has no clock-out time, so its hours are missing from the file (still clocked in, or forgot to clock out).",
+                "{n} shifts have no clock-out time, so their hours are missing from the file (still clocked in, or forgot to clock out).",
+              )}
             </h3>
             <ul className="divide-y divide-border border-y border-border">
               {noClockOut.slice(0, MAX_LISTED).map((r) => (
@@ -903,7 +926,10 @@ function ExportCheckDialog({
                   <span>
                     {r.name} ·{" "}
                     <span className="tabular-nums">
-                      {formatDateKey(r.date)} from {formatTime(r.clockIn)}
+                      {t("{date} from {time}", {
+                        date: formatDateKey(r.date),
+                        time: formatTime(r.clockIn),
+                      })}
                     </span>
                   </span>
                   {/* Still at work: nothing to fix yet. Forgot (over 12h): add the time. */}
@@ -912,19 +938,22 @@ function ExportCheckDialog({
                       variant="outline"
                       className="h-11 px-3 text-sm"
                       onClick={() => onAddClockOut(r)}
-                      aria-label={`Add the clock-out time for ${r.name} on ${formatDateKey(r.date)}`}
+                      aria-label={t("Add the clock-out time for {name} on {date}", {
+                        name: r.name,
+                        date: formatDateKey(r.date),
+                      })}
                     >
-                      Add clock-out time
+                      {t("Add clock-out time")}
                     </Button>
                   ) : (
-                    <StateTag tone="live">Still clocked in</StateTag>
+                    <StateTag tone="live">{t("Still clocked in")}</StateTag>
                   )}
                 </li>
               ))}
             </ul>
             {noClockOut.length > MAX_LISTED && (
               <p className="text-sm text-muted-foreground">
-                and {noClockOut.length - MAX_LISTED} more in the table.
+                {t("and {n} more in the table.", { n: noClockOut.length - MAX_LISTED })}
               </p>
             )}
           </section>
@@ -933,10 +962,11 @@ function ExportCheckDialog({
         {uncheckedDays.length > 0 && (
           <section aria-labelledby="export-days" className="grid gap-1">
             <h3 id="export-days" className="font-bold">
-              {uncheckedDays.length}{" "}
-              {uncheckedDays.length === 1 ? "day" : "days"} over 10 hours{" "}
-              {uncheckedDays.length === 1 ? "hasn't" : "haven't"} been checked
-              yet.
+              {t.plural(
+                uncheckedDays.length,
+                "{n} day over 10 hours hasn't been checked yet.",
+                "{n} days over 10 hours haven't been checked yet.",
+              )}
             </h3>
             <ul className="divide-y divide-border border-y border-border">
               {uncheckedDays.slice(0, MAX_LISTED).map((d) => (
@@ -951,16 +981,19 @@ function ExportCheckDialog({
                     variant="outline"
                     className="h-11 px-3 text-sm"
                     onClick={() => onReviewDay(d.row)}
-                    aria-label={`Review ${d.row.name}'s day on ${formatDateKey(d.row.date)}`}
+                    aria-label={t("Review {name}'s day on {date}", {
+                      name: d.row.name,
+                      date: formatDateKey(d.row.date),
+                    })}
                   >
-                    Review day
+                    {t("Review day")}
                   </Button>
                 </li>
               ))}
             </ul>
             {uncheckedDays.length > MAX_LISTED && (
               <p className="text-sm text-muted-foreground">
-                and {uncheckedDays.length - MAX_LISTED} more in the table.
+                {t("and {n} more in the table.", { n: uncheckedDays.length - MAX_LISTED })}
               </p>
             )}
           </section>
@@ -972,10 +1005,10 @@ function ExportCheckDialog({
             className="h-11 px-5 text-base"
             onClick={onExportAnyway}
           >
-            Export anyway
+            {t("Export anyway")}
           </Button>
           <Button className="h-11 px-5 text-base" onClick={onFix}>
-            Fix first
+            {t("Fix first")}
           </Button>
         </DialogFooter>
       </DialogContent>

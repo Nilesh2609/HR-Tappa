@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useMutation, useQuery } from "convex/react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -31,9 +32,9 @@ import {
 import { Input } from "@/components/ui/input";
 import {
   PlaceTags,
-  STATUS_LABELS,
   STATUS_ORDER,
   StatusTag,
+  statusLabel,
   type StaffStatus,
 } from "@/components/admin/StaffStatus";
 import {
@@ -55,6 +56,7 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { AdminPage } from "@/components/admin/AdminShell";
 import { PageHeader } from "@/components/admin/PageHeader";
+import type { T } from "@/components/LanguageProvider";
 
 /** Lowercase, accents removed, ß → ss: so "jurgen" finds "Jürgen" and "weiss" finds "Weiß". */
 function forSearch(text: string): string {
@@ -74,25 +76,28 @@ type Row = EditableEmployee & {
   note?: string;
 };
 
-const GROUPS = [
-  { role: "admin", one: "Admin", many: "Admins" },
-  { role: "manager", one: "Manager", many: "Managers" },
-  { role: "worker", one: "Worker", many: "Workers" },
-] as const;
+const GROUPS = [{ role: "admin" }, { role: "manager" }, { role: "worker" }] as const;
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
+// Group heading, and the header count ("1 admin", "8 workers").
+const groupName = (role: "admin" | "manager" | "worker", t: T) =>
+  role === "admin" ? t("Admins") : role === "manager" ? t("Managers") : t("Workers");
+const groupCount = (role: "admin" | "manager" | "worker", n: number, t: T) =>
+  role === "admin"
+    ? t.plural(n, "{n} admin", "{n} admins")
+    : role === "manager"
+      ? t.plural(n, "{n} manager", "{n} managers")
+      : t.plural(n, "{n} worker", "{n} workers");
 
 // Status filter: any status, one of the staff statuses (active people), or deactivated.
 const ANY_STATUS = "any";
-const STATUS_ITEMS: Record<string, string> = {
-  [ANY_STATUS]: "Any status",
-  ...Object.fromEntries(STATUS_ORDER.map((s) => [s, STATUS_LABELS[s]])),
-  deactivated: "Deactivated",
-};
 
 export default function EmployeesPage() {
+  const t = useT();
+  const STATUS_ITEMS: Record<string, string> = {
+    [ANY_STATUS]: t("Any status"),
+    ...Object.fromEntries(STATUS_ORDER.map((s) => [s, statusLabel(s, t)])),
+    deactivated: t("Deactivated"),
+  };
   const employees = useQuery(api.employees.list);
   const places = useQuery(api.locations.list);
   const setActive = useMutation(api.employees.setActive);
@@ -130,13 +135,18 @@ export default function EmployeesPage() {
       const removed = await setActive({ id, active });
       toast.success(
         active
-          ? `${name} is active again`
+          ? t("{name} is active again", { name })
           : removed > 0
-            ? `${name} is deactivated. ${removed} planned ${removed === 1 ? "shift" : "shifts"} removed from the schedule.`
-            : `${name} is deactivated`,
+            ? t.plural(
+                removed,
+                "{name} is deactivated. {n} planned shift removed from the schedule.",
+                "{name} is deactivated. {n} planned shifts removed from the schedule.",
+                { name },
+              )
+            : t("{name} is deactivated", { name }),
       );
     } catch (err) {
-      toast.error(errorMessage(err));
+      toast.error(t.message(errorMessage(err)));
     }
   }
 
@@ -168,15 +178,13 @@ export default function EmployeesPage() {
   const active = (employees ?? []).filter((e) => e.active);
   const deactivatedCount = (employees?.length ?? 0) - active.length;
   const counts = [
-    plural(active.length, "person", "people"),
+    t.plural(active.length, "{n} person", "{n} people"),
     ...GROUPS.map((g) =>
-      plural(
-        active.filter((e) => e.role === g.role).length,
-        g.one,
-        g.many,
-      ),
+      groupCount(g.role, active.filter((e) => e.role === g.role).length, t),
     ),
-    ...(deactivatedCount > 0 ? [`${deactivatedCount} deactivated`] : []),
+    ...(deactivatedCount > 0
+      ? [t("{n} deactivated", { n: deactivatedCount })]
+      : []),
   ];
 
   const onDeactivate = (e: Row) => {
@@ -187,7 +195,7 @@ export default function EmployeesPage() {
   return (
     <AdminPage>
       <PageHeader
-        title="Staff"
+        title={t("Staff")}
         description={
           employees && (
             <span className="label-mono text-sm">
@@ -207,37 +215,37 @@ export default function EmployeesPage() {
             className="h-11 w-full px-5 text-base sm:w-auto"
             onClick={openAdd}
           >
-            <Plus aria-hidden className="size-4" /> Add person
+            <Plus aria-hidden className="size-4" /> {t("Add person")}
           </Button>
         }
       />
 
       {employees === undefined ? (
         <p role="status" className="py-8 text-center text-lg">
-          Loading…
+          {t("Loading…")}
         </p>
       ) : employees.length === 0 ? (
         <p className="py-8 text-center text-lg">
-          No staff yet. Add the first person.
+          {t("No staff yet. Add the first person.")}
         </p>
       ) : (
         <>
           {/* One compact toolbar like Schedule and Timesheet (2026-11-15): search left, place
               and status pushed right. No visible labels: screen readers still get them. */}
           <section
-            aria-label="Search and filters"
+            aria-label={t("Search and filters")}
             className="flex flex-col gap-2"
           >
             <div className="flex flex-wrap items-center gap-2">
               <div className="w-full sm:w-72">
                 <Label htmlFor="employee-search" className="sr-only">
-                  Search
+                  {t("Search")}
                 </Label>
                 <Input
                   id="employee-search"
                   type="search"
                   className="h-11 text-base"
-                  placeholder="Search name or email"
+                  placeholder={t("Search name or email")}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   autoComplete="off"
@@ -246,7 +254,7 @@ export default function EmployeesPage() {
               <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                 {places !== undefined && places.length > 1 && (
                   <PlaceFilter
-                    label="Works at"
+                    label={t("Works at")}
                     hideLabel
                     places={places}
                     value={place}
@@ -255,7 +263,7 @@ export default function EmployeesPage() {
                 )}
                 <div>
                   <Label htmlFor="status-filter" className="sr-only">
-                    Status
+                    {t("Status")}
                   </Label>
                   <Select
                     items={STATUS_ITEMS}
@@ -285,7 +293,7 @@ export default function EmployeesPage() {
                 role="status"
                 className="label-mono text-xs text-muted-foreground"
               >
-                {shown.length} of {employees.length} shown
+                {t("{shown} of {total} shown", { shown: shown.length, total: employees.length })}
               </p>
             )}
           </section>
@@ -294,11 +302,18 @@ export default function EmployeesPage() {
             <div className="flex flex-col items-start gap-2 py-6">
               <p className="text-lg">
                 {term !== ""
-                  ? `No one matches “${search.trim()}”${placeName ? ` (${placeName})` : ""}.`
-                  : `No one ${placeName ? `at ${placeName} ` : ""}with this status.`}
+                  ? placeName
+                    ? t("No one matches “{search}” ({place}).", {
+                        search: search.trim(),
+                        place: placeName,
+                      })
+                    : t("No one matches “{search}”.", { search: search.trim() })
+                  : placeName
+                    ? t("No one at {place} with this status.", { place: placeName })
+                    : t("No one with this status.")}
               </p>
               <Button variant="outline" className="h-11 px-4" onClick={clearFilters}>
-                Show everyone
+                {t("Show everyone")}
               </Button>
             </div>
           ) : (
@@ -314,7 +329,7 @@ export default function EmployeesPage() {
                       className="border-b border-foreground pb-1 sm:px-2"
                     >
                       <span className="label-mono text-sm font-bold">
-                        {g.many}
+                        {groupName(g.role, t)}
                       </span>{" "}
                       <span className="label-mono text-xs text-muted-foreground">
                         · {rows.length}
@@ -364,12 +379,12 @@ export default function EmployeesPage() {
                       </colgroup>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>Name</TableHead>
+                          <TableHead>{t("Name")}</TableHead>
                           {/* Email is in the Edit dialog, not the table (Nilesh, 2026-11-06). */}
-                          <TableHead>Works at</TableHead>
-                          <TableHead>Status</TableHead>
+                          <TableHead>{t("Works at")}</TableHead>
+                          <TableHead>{t("Status")}</TableHead>
                           <TableHead>
-                            <span className="sr-only">Actions</span>
+                            <span className="sr-only">{t("Actions")}</span>
                           </TableHead>
                         </TableRow>
                       </TableHeader>
@@ -443,20 +458,22 @@ export default function EmployeesPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Deactivate {toDeactivate?.name}?</DialogTitle>
+            <DialogTitle>{t("Deactivate {name}?", { name: toDeactivate?.name ?? "" })}</DialogTitle>
             <DialogDescription>
-              They won&apos;t be able to sign in or clock in. Their past hours
-              stay, and you can reactivate them any time.
+              {t(
+                "They won't be able to sign in or clock in. Their past hours stay, and you can reactivate them any time.",
+              )}
             </DialogDescription>
             {plansToRemove !== undefined && plansToRemove > 0 && (
               <p
                 role="note"
                 className="border-l-4 border-brand pl-2 text-sm"
               >
-                Their {plansToRemove} planned{" "}
-                {plansToRemove === 1 ? "shift" : "shifts"} from now on will be
-                removed from the schedule. Reactivating doesn&apos;t bring them
-                back.
+                {t.plural(
+                  plansToRemove,
+                  "Their {n} planned shift from now on will be removed from the schedule. Reactivating doesn't bring them back.",
+                  "Their {n} planned shifts from now on will be removed from the schedule. Reactivating doesn't bring them back.",
+                )}
               </p>
             )}
           </DialogHeader>
@@ -466,7 +483,7 @@ export default function EmployeesPage() {
               className="h-11 px-5 text-base"
               onClick={() => setToDeactivate(null)}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               variant="destructive"
@@ -478,7 +495,7 @@ export default function EmployeesPage() {
                 await changeActive(_id, name, false);
               }}
             >
-              Deactivate
+              {t("Deactivate")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -499,6 +516,7 @@ function StatusBadge({
   status: StaffStatus;
   inline?: boolean; // phones: on one line with the place tags
 }) {
+  const t = useT();
   // Deactivated = can't sign in at all; otherwise show what they're doing these days.
   return (
     <div
@@ -510,10 +528,10 @@ function StatusBadge({
       {active ? (
         <StatusTag status={status} />
       ) : (
-        <StateTag tone="info">Deactivated</StateTag>
+        <StateTag tone="info">{t("Deactivated")}</StateTag>
       )}
       {active && !signedIn && (
-        <span className="text-xs text-muted-foreground">Not signed in yet</span>
+        <span className="text-xs text-muted-foreground">{t("Not signed in yet")}</span>
       )}
     </div>
   );
@@ -521,17 +539,18 @@ function StatusBadge({
 
 /** Name (+ "(you)") and the quiet staff note under it; greyed when deactivated. */
 function PersonName({ row: e }: { row: Row }) {
+  const t = useT();
   return (
     <div className={e.active ? "" : "text-muted-foreground"}>
       <div className="flex items-center font-medium sm:min-h-11">
         <span>
           {e.name}
-          {e.isMe && <span className="text-muted-foreground"> (you)</span>}
+          {e.isMe && <span className="text-muted-foreground"> {t("(you)")}</span>}
         </span>
       </div>
       {e.note && (
         <p className="line-clamp-2 border-l-2 border-foreground pl-2 text-sm text-muted-foreground">
-          <span className="label-mono text-xs text-foreground">Note:</span>{" "}
+          <span className="label-mono text-xs text-foreground">{t("Note:")}</span>{" "}
           {e.note}
         </p>
       )}
@@ -552,23 +571,27 @@ function PersonActions({
   onReactivate: () => void;
   className?: string;
 }) {
+  const t = useT();
   return (
     <div className={cn("flex", className)}>
-      <RowAction onClick={onEdit} aria-label={`Edit ${e.name}`}>
-        Edit
+      <RowAction onClick={onEdit} aria-label={t("Edit {name}", { name: e.name })}>
+        {t("Edit")}
       </RowAction>
       {e.active ? (
         <RowAction
           tone="danger"
           onClick={onDeactivate}
           disabled={e.isMe}
-          aria-label={`Deactivate ${e.name}`}
+          aria-label={t("Deactivate {name}", { name: e.name })}
         >
-          Deactivate
+          {t("Deactivate")}
         </RowAction>
       ) : (
-        <RowAction onClick={onReactivate} aria-label={`Reactivate ${e.name}`}>
-          Reactivate
+        <RowAction
+          onClick={onReactivate}
+          aria-label={t("Reactivate {name}", { name: e.name })}
+        >
+          {t("Reactivate")}
         </RowAction>
       )}
     </div>

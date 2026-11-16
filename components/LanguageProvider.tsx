@@ -61,7 +61,7 @@ export function LanguageProvider({
   children,
 }: {
   initial: Locale;
-  explicit: boolean; // true when `initial` came from a saved cookie, not the browser's language
+  explicit: boolean; // true when `initial` came from a saved cookie, not the default
   children: ReactNode;
 }) {
   const [locale, setLocaleState] = useState<Locale>(initial);
