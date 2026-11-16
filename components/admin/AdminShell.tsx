@@ -20,7 +20,7 @@ type NavLink = { href: string; label: string };
 const adminLinks = (t: T): NavLink[] => [
   { href: "/admin", label: t("Dashboard") },
   { href: "/schedule", label: t("Schedule") },
-  { href: "/admin/timesheet", label: t("Timesheet") },
+  { href: "/timesheet", label: t("Timesheet") },
   { href: "/admin/employees", label: t("Staff") },
 ];
 const adminSetup = (t: T): NavLink[] => [
@@ -28,12 +28,12 @@ const adminSetup = (t: T): NavLink[] => [
 ];
 const managerLinks = (t: T): NavLink[] => [
   { href: "/schedule", label: t("Schedule") },
+  // Their own hours (the server only ever returns their own shifts).
+  { href: "/timesheet", label: t("Timesheet") },
 ];
 // Admins and managers often work shifts too (tap in/out like everyone): their own hours and
 // calendar are on the worker page /me.
-const myHours = (t: T): NavLink => ({ href: "/me", label: t("My schedule") });
-// Their own timesheet (worked shifts and hours by pay period), read-only.
-const myTimesheet = (t: T): NavLink => ({ href: "/timesheet", label: t("My timesheet") });
+const myHours = (t: T): NavLink => ({ href: "/me", label: t("My shifts") });
 const settingsLink = (t: T): NavLink => ({
   href: "/settings",
   label: t("Settings"),
@@ -89,7 +89,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 {t("You")}
               </span>
               <SideLinks
-                links={[myHours(t), myTimesheet(t), settingsLink(t)]}
+                links={[myHours(t), settingsLink(t)]}
                 pathname={pathname}
               />
             </div>

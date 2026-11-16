@@ -192,7 +192,7 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
             a: (c) => (
               <Link
                 // Opens the Timesheet on exactly this person and day, so the shift is right there to edit.
-                href={`/admin/timesheet?from=${day.date}&to=${day.date}&employee=${day.employeeId}`}
+                href={`/timesheet?from=${day.date}&to=${day.date}&employee=${day.employeeId}`}
                 onClick={onDone}
                 className="underline underline-offset-4 hover:text-brand"
               >

@@ -4,7 +4,7 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   Check,
-  ChevronRight,
+  ClipboardList,
   Clock,
   Coffee,
   LogOut,
@@ -129,6 +129,18 @@ export function MyHoursView({
             {back.label}
           </Link>
         )}
+        {/* Workers reach their own Timesheet from here (admins and managers use the menu). */}
+        {!back && (
+          <Link
+            href="/timesheet"
+            title={t("Timesheet")}
+            className="label-mono inline-flex h-11 min-w-11 items-center justify-center px-1 text-sm whitespace-nowrap hover:text-brand min-[480px]:px-2 min-[480px]:underline min-[480px]:underline-offset-4"
+          >
+            {/* Small phones: an icon, so the hotel name never gets cut. */}
+            <ClipboardList aria-hidden className="size-5 min-[480px]:hidden" />
+            <span className="max-[479px]:sr-only">{t("Timesheet")}</span>
+          </Link>
+        )}
         <Link
           href="/settings"
           aria-label={t("Settings")}
@@ -154,9 +166,11 @@ export function MyHoursView({
           <SignOutButton>
             <button
               type="button"
-              className="label-mono inline-flex h-11 items-center px-2 text-sm underline underline-offset-4 hover:text-brand"
+              aria-label={t("Sign out")}
+              title={t("Sign out")}
+              className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
-              {t("Sign out")}
+              <LogOut aria-hidden className="size-5" />
             </button>
           </SignOutButton>
         )}
@@ -168,7 +182,7 @@ export function MyHoursView({
         <div className="mx-auto flex w-full max-w-md items-end justify-between gap-3 px-4 pt-4 pb-3 md:max-w-5xl md:px-6 md:pt-6 md:pb-5">
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className="text-3xl font-bold tracking-tight">
-              {t("My schedule")}
+              {t("My shifts")}
             </h1>
             <p className="text-sm text-muted-foreground">
               <span className="label-mono">{t("This week")}</span> ·{" "}
@@ -349,19 +363,6 @@ export function MyHoursView({
             <div className="-mt-6 border-t border-foreground">
               <DayStatus day={selectedDay} now={now} data={calendar} />
             </div>
-            {/* Every worked shift and the hours by pay period live on the own timesheet. */}
-            <Link
-              href="/timesheet"
-              className="group flex min-h-14 items-center justify-between gap-3 border-y border-foreground px-1 py-3 hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-            >
-              <span className="flex flex-col">
-                <span className="text-lg font-bold">{t("My timesheet")}</span>
-                <span className="text-sm text-muted-foreground">
-                  {t("All your worked shifts and hours, month by month (21st to 20th).")}
-                </span>
-              </span>
-              <ChevronRight aria-hidden className="size-5 shrink-0" />
-            </Link>
           </div>
         </div>
       </main>

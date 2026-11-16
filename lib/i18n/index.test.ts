@@ -179,7 +179,6 @@ const TRANSLATED = [
   "app/admin/page.tsx",
   "app/admin/employees/layout.tsx",
   "app/admin/employees/page.tsx",
-  "app/admin/timesheet/layout.tsx",
   "components/timesheet/TimesheetScreen.tsx",
   "app/timesheet/layout.tsx",
   "app/admin/sticker/layout.tsx",
