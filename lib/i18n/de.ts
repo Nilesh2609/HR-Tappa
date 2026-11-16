@@ -345,8 +345,6 @@ export const de: Record<string, string> = {
     "Nichts geplant.",
   "{min}m break":
     "{min} Min. Pause",
-  "not clocked out":
-    "nicht ausgestempelt",
   "Previous week":
     "Vorherige Woche",
   "Previous month":
@@ -1525,8 +1523,6 @@ export const de: Record<string, string> = {
     "Schicht",
   "not worked":
     "nicht gearbeitet",
-  "Planned, not worked":
-    "Geplant, nicht gearbeitet",
   "Good to know":
     "Gut zu wissen",
   "To clock in or out, hold your phone on the sticker at the entrance.":
@@ -1631,4 +1627,25 @@ export const de: Record<string, string> = {
     "Meine Schichten",
   "See my shifts":
     "Meine Schichten ansehen",
+  // Worker calendar: one state per day (2026-11-17)
+  "all good":
+    "alles in Ordnung",
+  "All good":
+    "Alles in Ordnung",
+  "missed shift":
+    "verpasste Schicht",
+  "over 10 hours":
+    "über 10 Stunden",
+  "clocked in now":
+    "gerade eingestempelt",
+  "Not worked":
+    "Nicht gearbeitet",
+  "Something's off (tap the day)":
+    "Etwas stimmt nicht (Tag antippen)",
+  "No clock-out (clocked in {time}). Your manager will fix it.":
+    "Nicht ausgestempelt (eingestempelt {time}). Ihre Leitung korrigiert das.",
+  "Worked {from}–{to} · {duration}":
+    "Gearbeitet {from}–{to} · {duration}",
+  "Over 10 hours ({duration}). Your manager will check it.":
+    "Über 10 Stunden ({duration}). Ihre Leitung prüft das.",
 };

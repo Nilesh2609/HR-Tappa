@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planOutcome, unplannedWork, workedFlags, type PlanLite, type WorkedLite } from "./scheduleStatus";
+import { calendarDayState, planOutcome, unplannedWork, workedFlags, type PlanLite, type WorkedLite } from "./scheduleStatus";
 import { payPeriodEndingIn, payPeriodMonthOf } from "./time";
 
 const H = 3_600_000;
@@ -77,5 +77,40 @@ describe("place matters", () => {
   it("a shift with no place still counts anywhere", () => {
     const p = { ...plan(D0, D0 + 8 * H), locationId: "gasthaus" };
     expect(planOutcome(p, [shift(D0 + 60_000, D0 + 8 * H)], [p], D0 + 9 * H)).toBe("worked");
+  });
+});
+
+describe("one state per calendar day", () => {
+  const p = plan(D0, D0 + 4 * H, { locationId: "hotel" });
+  const at = (s: WorkedLite, loc?: string): WorkedLite => ({ ...s, locationId: loc });
+  it("empty without plans or shifts", () => {
+    expect(calendarDayState([], [], undefined, D0).state).toBe("empty");
+  });
+  it("planned while the plan is still ahead", () => {
+    expect(calendarDayState([p], [], undefined, D0 - H).state).toBe("planned");
+  });
+  it("good when every plan was worked at its place", () => {
+    const r = calendarDayState([p], [at(shift(D0 - 60_000, D0 + 4 * H), "hotel")], undefined, D0 + 5 * H);
+    expect(r).toEqual({ state: "good", issues: [] });
+  });
+  it("good when worked without a plan", () => {
+    expect(calendarDayState([], [shift(D0, D0 + 4 * H)], undefined, D0 + 5 * H).state).toBe("good");
+  });
+  it("off (missed) when nobody clocked in, or only at another place", () => {
+    expect(calendarDayState([p], [], undefined, D0 + H)).toEqual({ state: "off", issues: ["missed"] });
+    const elsewhere = [at(shift(D0, D0 + 4 * H), "gasthaus")];
+    expect(calendarDayState([p], elsewhere, undefined, D0 + 5 * H).issues).toEqual(["missed"]);
+  });
+  it("in (not red) while clocked in, off once the clock-out is forgotten", () => {
+    const open = [at(shift(D0), "hotel")];
+    expect(calendarDayState([p], open, undefined, D0 + 2 * H).state).toBe("in");
+    expect(calendarDayState([p], open, undefined, D0 + 13 * H)).toEqual({ state: "off", issues: ["no_clock_out"] });
+  });
+  it("off when over 10 hours and not checked; good once a check covers it", () => {
+    const long = [shift(D0, D0 + 11 * H)]; // 11h − 45 min legal break = 10h 15m
+    expect(calendarDayState([], long, undefined, D0 + 12 * H)).toEqual({ state: "off", issues: ["over10"] });
+    expect(calendarDayState([], long, { confirmedTotalMs: 10.25 * H }, D0 + 12 * H).state).toBe("good");
+    expect(calendarDayState([], long, { confirmedTotalMs: 10 * H }, D0 + 12 * H).state).toBe("off");
+    expect(calendarDayState([], long, {}, D0 + 12 * H).state).toBe("off"); // old check without a total
   });
 });

@@ -84,3 +84,45 @@ export function workedFlags(shift: WorkedLite, dayShifts: WorkedLite[], now: num
     over10: day.netMs > DAILY_LIMIT_MS,
   };
 }
+
+// ---------- One worker's calendar: one state per day (Nilesh, 2026-11-17) ----------
+
+export type DayIssue = "missed" | "no_clock_out" | "over10";
+/**
+ * - "off": something needs a look (a missed plan, a forgotten clock-out, an unchecked day over 10h)
+ * - "in": clocked in right now (neutral, never red while it is running)
+ * - "planned": a plan still ahead (today or later)
+ * - "good": everything planned was worked (or worked without a plan), nothing to check
+ * - "empty": nothing planned or worked
+ */
+export type DayState = "off" | "in" | "planned" | "good" | "empty";
+
+export function calendarDayState(
+  plans: PlanLite[],
+  worked: WorkedLite[],
+  /** The admin's long-day check for this day, if any (its confirmed finished total). */
+  check: { confirmedTotalMs?: number } | undefined,
+  now: number,
+): { state: DayState; issues: DayIssue[] } {
+  const issues: DayIssue[] = [];
+  const outcomes = plans.map((p) => planOutcome(p, worked, plans, now));
+  if (outcomes.includes("missed")) issues.push("missed");
+  if (worked.some((s) => s.clockOut === undefined && now - s.clockIn > STALE_OPEN_MS))
+    issues.push("no_clock_out");
+  const running = worked.some((s) => s.clockOut === undefined && now - s.clockIn <= STALE_OPEN_MS);
+  // Over 10h counts on the finished day only (as the admin's long-day list does): a running
+  // day isn't over yet, and a forgotten clock-out has no end to count.
+  if (!running) {
+    const finished = dayBreakdown(
+      worked.filter((s) => s.clockOut !== undefined),
+      0,
+    ).netMs;
+    const covered = check?.confirmedTotalMs !== undefined && finished <= check.confirmedTotalMs;
+    if (finished > DAILY_LIMIT_MS && !covered) issues.push("over10");
+  }
+  if (issues.length) return { state: "off", issues };
+  if (running) return { state: "in", issues };
+  if (outcomes.includes("upcoming")) return { state: "planned", issues };
+  if (plans.length || worked.length) return { state: "good", issues };
+  return { state: "empty", issues };
+}
