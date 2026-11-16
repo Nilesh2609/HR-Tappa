@@ -18,6 +18,7 @@ import {
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
 import { MonthView } from "@/components/rota/MonthView";
 import { RoomsCell } from "@/components/rota/RoomsCell";
+import { FilterField, FilterSheet } from "@/components/FilterSheet";
 import { DateNav } from "@/components/DateNav";
 import { Segmented } from "@/components/Segmented";
 import { Label } from "@/components/ui/label";
@@ -361,6 +362,43 @@ export default function SchedulePage() {
             value={view}
             onChange={setView}
           />
+        {/* Phones: place and person behind one Filter button (a dialog). */}
+        <FilterSheet
+          className="ml-auto"
+          active={chosen ? 1 : 0}
+          onReset={() => setPersonChoice(EVERYONE)}
+        >
+          {places.length > 1 && (
+            <PlaceFilter
+              label={t("Place")}
+              places={places}
+              value={placeId ?? ""}
+              allowAll={false}
+              onChange={setPlaceChoice}
+            />
+          )}
+          <FilterField label={t("Person")} htmlFor="schedule-person-sheet">
+            <Select
+              items={personItems}
+              value={chosen?._id ?? EVERYONE}
+              onValueChange={(value) =>
+                setPersonChoice(typeof value === "string" ? value : EVERYONE)
+              }
+            >
+              <SelectTrigger id="schedule-person-sheet" className="h-11 w-full text-base">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={EVERYONE}>{t("Everyone")}</SelectItem>
+                {peopleByName.map((p) => (
+                  <SelectItem key={p._id} value={p._id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FilterField>
+        </FilterSheet>
           <DateNav
             className="w-full sm:w-auto"
             unit={view}
@@ -376,7 +414,7 @@ export default function SchedulePage() {
             }}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+        <div className="hidden flex-wrap items-center gap-2 sm:flex xl:ml-auto">
           {places.length > 1 && (
             <PlaceFilter
               label={t("Place")}
@@ -412,6 +450,7 @@ export default function SchedulePage() {
             </Select>
           </div>
         </div>
+
       </section>
 
       {view === "month" && placeId !== null ? (
