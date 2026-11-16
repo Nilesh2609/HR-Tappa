@@ -40,6 +40,8 @@ const rolesOpt = flag("roles");
 const routesOpt = flag("routes");
 const viewportsOpt = flag("viewports");
 const configOpt = flag("config");
+// --lang en|de: the app language (a saved-language cookie); default = the app's default.
+const langOpt = flag("lang");
 const BACKEND_PORT = Number(flag("backend-port") ?? 3218);
 const NEXT_PORT = Number(flag("port") ?? 3123);
 const ISSUER_PORT = Number(flag("issuer-port") ?? BACKEND_PORT + 2);
@@ -557,6 +559,11 @@ async function main() {
         // Server pages (e.g. /not-registered) read the same token from a cookie.
         await context.addCookies([
           { name: "hr-tappa-local-token", value: token, url: appUrl },
+        ]);
+      }
+      if (shot.lang ?? langOpt) {
+        await context.addCookies([
+          { name: "hr-tappa-lang", value: shot.lang ?? langOpt, url: appUrl },
         ]);
       }
       const page = await context.newPage();

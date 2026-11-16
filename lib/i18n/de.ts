@@ -1289,8 +1289,6 @@ export const de: Record<string, string> = {
     "Schicht von {name} gespeichert",
   "Added a shift for {name}":
     "Schicht für {name} hinzugefügt",
-  "Add a worked shift":
-    "Gearbeitete Schicht nachtragen",
   "Edit {name}'s shift":
     "Schicht von {name} bearbeiten",
   "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started.":
@@ -1305,8 +1303,6 @@ export const de: Record<string, string> = {
     "Erfasst: {date} {from} – {to}. Die ursprünglichen Zeiten bleiben im Verlauf erhalten.",
   "Worked at":
     "Gearbeitet in",
-  "Choose a place":
-    "Ort wählen",
   "Date (the day it started)":
     "Datum (der Tag des Beginns)",
   "Shift date":
@@ -1315,24 +1311,26 @@ export const de: Record<string, string> = {
     "Einstempeln",
   "Clock-out":
     "Ausstempeln",
-  "Still clocked in (no clock-out time yet)":
-    "Noch eingestempelt (noch keine Ausstempelzeit)",
   "Breaks (not paid)":
     "Pausen (unbezahlt)",
-  "No breaks recorded. Over 6 hours, the legal minimum (30 min, 45 min over 9 hours) is taken off anyway.":
-    "Keine Pausen erfasst. Ab 6 Stunden wird das gesetzliche Minimum (30 Min., 45 Min. ab 9 Stunden) trotzdem abgezogen.",
-  "Break {n} start":
-    "Beginn Pause {n}",
   "Remove break {n}":
     "Pause {n} entfernen",
   "Remove this break":
     "Diese Pause entfernen",
+  "Over 6h the legal minimum is taken off anyway.":
+    "Ab 6h wird das gesetzliche Minimum trotzdem abgezogen.",
+  "Break {n}":
+    "Pause {n}",
+  "Declared at clock-out":
+    "Beim Ausstempeln angegeben",
+  "Other (minutes)":
+    "Andere (Minuten)",
+  "min":
+    "Min.",
+  "“–” = they didn't say (“Break taken?” on the receipt).":
+    "„–“ = nichts angegeben („Pause genommen?“ auf dem Beleg).",
   "Add break":
     "Pause hinzufügen",
-  "Declared (min)":
-    "Angegeben (Min.)",
-  "What they said at clock-out (“Break taken?”). Empty = not said.":
-    "Was die Person beim Ausstempeln angegeben hat („Pause genommen?“). Leer = nichts angegeben.",
   "Save changes":
     "Änderungen speichern",
   "{label}: which {time}?":
