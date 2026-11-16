@@ -92,6 +92,9 @@ const groupCount = (role: "admin" | "manager" | "worker", n: number, t: T) =>
 // Status filter: any status, one of the staff statuses (active people), or deactivated.
 const ANY_STATUS = "any";
 
+// Phones: the Name column stays put while the table scrolls sideways.
+const PIN = "max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:border-r max-sm:border-border";
+
 export default function EmployeesPage() {
   const t = useT();
   const STATUS_ITEMS: Record<string, string> = {
@@ -379,50 +382,19 @@ export default function EmployeesPage() {
                       </span>
                     </h2>
 
-                    {/* Phones: one ruled list per group. */}
-                    <ul className="sm:hidden">
-                      {rows.map((e) => (
-                        <li
-                          key={e._id}
-                          className="flex flex-col gap-1 border-b border-border pt-2"
-                        >
-                          <PersonName row={e} />
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="label-mono text-xs">
-                              <PlaceTags names={e.locationNames} />
-                            </span>
-                            <StatusBadge
-                              active={e.active}
-                              signedIn={e.signedIn}
-                              status={e.status}
-                              inline
-                            />
-                          </div>
-                          <PersonActions
-                            row={e}
-                            onEdit={() => openEdit(e)}
-                            onDeactivate={() => onDeactivate(e)}
-                            onReactivate={() =>
-                              changeActive(e._id, e.name, true)
-                            }
-                            className="-ml-3"
-                          />
-                        </li>
-                      ))}
-                    </ul>
-
-                    {/* Laptop: fixed column widths, so the three tables line up. Click a row
-                        to edit (a mouse shortcut; the Edit button stays for keyboards). */}
-                    <Table className="hidden table-fixed sm:table">
+                    {/* Fixed column widths, so the three tables line up. Click a row to edit (a
+                        mouse shortcut; the Edit button stays for keyboards). Phones get the same
+                        table (Nilesh 2026-11-17): it scrolls sideways with the name pinned. */}
+                    <Table className="min-w-[36rem] table-fixed sm:min-w-0">
                       <colgroup>
                         <col />
-                        <col className="w-48 lg:w-56" />
-                        <col className="w-40 lg:w-52" />
-                        <col className="w-56" />
+                        <col className="w-44 sm:w-48 lg:w-56" />
+                        <col className="w-28 sm:w-40 lg:w-52" />
+                        <col className="w-40 sm:w-56" />
                       </colgroup>
                       <TableHeader>
                         <TableRow>
-                          <TableHead>{t("Name")}</TableHead>
+                          <TableHead className={PIN}>{t("Name")}</TableHead>
                           {/* Email is in the Edit dialog, not the table (Nilesh, 2026-11-06). */}
                           <TableHead>{t("Works at")}</TableHead>
                           <TableHead>{t("Status")}</TableHead>
@@ -438,7 +410,7 @@ export default function EmployeesPage() {
                             onClick={rowToggleClick(() => openEdit(e))}
                             className="cursor-pointer"
                           >
-                            <TableCell className="align-top whitespace-normal">
+                            <TableCell className={`align-top whitespace-normal ${PIN} max-sm:bg-background`}>
                               <PersonName row={e} />
                             </TableCell>
                             <TableCell className="label-mono align-top text-sm">
