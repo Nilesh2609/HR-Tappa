@@ -173,7 +173,12 @@ export default function AdminDashboard() {
   const clockOutFor = (s: OpenShift) =>
     setDialog({
       kind: "edit",
-      shift: { _id: s.shiftId, name: s.name, clockIn: s.clockIn },
+      shift: {
+        _id: s.shiftId,
+        name: s.name,
+        clockIn: s.clockIn,
+        locationName: s.locationName,
+      },
     });
 
   // "Not clocked in" (urgent, or a heads-up when their status says Sick etc.).

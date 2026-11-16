@@ -25,7 +25,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DateField } from "@/components/fields/DateField";
+import { DateField, dayText } from "@/components/fields/DateField";
+import { PlacePicker } from "@/components/fields/PlacePicker";
+import { Segmented } from "@/components/Segmented";
+import { Badge } from "@/components/ui/badge";
+import { placeColor } from "@/components/admin/StaffStatus";
 import { TimeField } from "@/components/fields/TimeField";
 import { errorMessage } from "@/lib/errors";
 import { endTimeHint } from "@/lib/timeInput";
@@ -51,7 +55,11 @@ export type EditableShift = {
   breaksKnown?: boolean;
   breaks?: { start: number; end?: number }[];
   declaredBreakMin?: number;
+  locationName?: string; // where it was worked: the colour tag in the header
 };
+
+/** The receipt's "Break taken?" answers, one tap each in the dialog (minutes). */
+const DECLARED_CHOICES = ["0", "15", "30", "45"];
 
 type BreakInput = { start: string; end: string };
 
@@ -253,7 +261,6 @@ function ShiftForm({
   const employeeItems = Object.fromEntries(
     (mode.kind === "add" ? mode.employees : []).map((e) => [e._id, e.name]),
   );
-  const placeItems = Object.fromEntries(places.map((p) => [p._id, p.name]));
 
   function chooseEmployee(id: string) {
     setEmployeeId(id);
@@ -352,110 +359,124 @@ function ShiftForm({
   }
 
   const field = "h-11 text-base";
+  // Header like the Plan dialog: the place as its colour tag + the day in bold.
+  const placeName =
+    mode.kind === "add"
+      ? places.find((p) => p._id === placeId)?.name
+      : mode.shift.locationName;
+  // The quiet note under the header (same style as the Plan dialog's Note).
+  const note =
+    mode.kind === "add"
+      ? planned
+        ? t(
+            "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started.",
+          )
+        : t("For when someone worked but couldn't tap. It shows as “Added by hand”.")
+      : noClockOut
+        ? t(
+            "Clocked in {date} at {time} with no clock-out time yet. Enter the time they left. The original times are kept in the history.",
+            {
+              date: formatDateKey(startKey),
+              time: formatTime(mode.shift.clockIn),
+            },
+          )
+        : berlinDateKey(mode.shift.clockOut!) !== startKey
+          ? t(
+              "Recorded: {date} {from} – {to} next day. The original times are kept in the history.",
+              {
+                date: formatDateKey(startKey),
+                from: formatTime(mode.shift.clockIn),
+                to: formatTime(mode.shift.clockOut!),
+              },
+            )
+          : t(
+              "Recorded: {date} {from} – {to}. The original times are kept in the history.",
+              {
+                date: formatDateKey(startKey),
+                from: formatTime(mode.shift.clockIn),
+                to: formatTime(mode.shift.clockOut!),
+              },
+            );
+  // Declared break: the receipt's answers as one segmented row; any other number (an admin
+  // typed 20 or 60) goes in the small "Other" field next to it.
+  const declaredCustom = declared !== "" && !DECLARED_CHOICES.includes(declared);
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>
           {mode.kind === "add"
-            ? t("Add a worked shift")
+            ? t("Add worked shift")
             : noClockOut
               ? t("Add {name}'s clock-out time", { name: mode.shift.name })
               : t("Edit {name}'s shift", { name: mode.shift.name })}
         </DialogTitle>
-        <DialogDescription>
-          {mode.kind === "add"
-            ? planned
-              ? t(
-                  "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started.",
-                )
-              : t(
-                  "For when someone worked but couldn't tap. It shows as “Added by hand”.",
-                )
-            : noClockOut
-              ? t(
-                  "Clocked in {date} at {time} with no clock-out time yet. Enter the time they left. The original times are kept in the history.",
-                  {
-                    date: formatDateKey(startKey),
-                    time: formatTime(mode.shift.clockIn),
-                  },
-                )
-              : berlinDateKey(mode.shift.clockOut!) !== startKey
-                ? t(
-                    "Recorded: {date} {from} – {to} next day. The original times are kept in the history.",
-                    {
-                      date: formatDateKey(startKey),
-                      from: formatTime(mode.shift.clockIn),
-                      to: formatTime(mode.shift.clockOut!),
-                    },
-                  )
-                : t(
-                    "Recorded: {date} {from} – {to}. The original times are kept in the history.",
-                    {
-                      date: formatDateKey(startKey),
-                      from: formatTime(mode.shift.clockIn),
-                      to: formatTime(mode.shift.clockOut!),
-                    },
-                  )}
+        <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
+          {placeName && (
+            <Badge
+              variant="outline"
+              className={`h-7 px-2.5 text-xs ${placeColor(placeName)}`}
+            >
+              {placeName}
+            </Badge>
+          )}
+          {inDate && (
+            <span className="text-lg font-bold tabular-nums">
+              {dayText(inDate, t.locale)}
+            </span>
+          )}
         </DialogDescription>
       </DialogHeader>
 
-      {mode.kind === "add" && (
-        <div className="grid gap-2">
-          <Label htmlFor="shift-employee">{t("Person")}</Label>
-          <Select
-            items={employeeItems}
-            value={employeeId || null}
-            onValueChange={(v) =>
-              chooseEmployee(typeof v === "string" ? v : "")
-            }
-          >
-            <SelectTrigger id="shift-employee" className={`${field} w-full`}>
-              <SelectValue placeholder={t("Choose a person")} />
-            </SelectTrigger>
-            <SelectContent>
-              {mode.employees.map((e) => (
-                <SelectItem key={e._id} value={e._id}>
-                  {e.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
+      <p role="note" className="-mt-1 border-l-4 border-foreground pl-2 text-sm">
+        <span className="label-mono text-xs font-bold">{t("Note:")}</span> {note}
+      </p>
 
-      {mode.kind === "add" && places.length > 0 && (
-        <div className="grid gap-2">
-          <Label htmlFor="shift-place">{t("Worked at")}</Label>
-          <Select
-            items={placeItems}
-            value={placeId || null}
-            onValueChange={(v) => {
-              setPlaceTouched(true);
-              setPlaceId(typeof v === "string" ? v : "");
-            }}
-          >
-            <SelectTrigger id="shift-place" className={`${field} w-full`}>
-              <SelectValue placeholder={t("Choose a place")} />
-            </SelectTrigger>
-            <SelectContent>
-              {places.map((p) => (
-                <SelectItem key={p._id} value={p._id}>
-                  {p.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
-
-      <div className="grid min-w-0 gap-2">
-        <Label htmlFor="in-date">{t("Date (the day it started)")}</Label>
-        <DateField
-          id="in-date"
-          label={t("Shift date")}
-          value={inDate}
-          onChange={setInDate}
+      {mode.kind === "add" && places.length > 1 && (
+        <PlacePicker
+          label={t("Worked at")}
+          places={places}
+          value={placeId as Id<"locations"> | ""}
+          onChange={(id) => {
+            setPlaceTouched(true);
+            setPlaceId(id);
+          }}
         />
+      )}
+
+      {/* Who and Date side by side from 640px (the dialog is 576px wide); stacked on phones. */}
+      <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
+        {mode.kind === "add" && (
+          <div className="grid min-w-0 content-start gap-2">
+            <Label htmlFor="shift-employee">{t("Who")}</Label>
+            <Select
+              items={employeeItems}
+              value={employeeId || null}
+              onValueChange={(v) =>
+                chooseEmployee(typeof v === "string" ? v : "")
+              }
+            >
+              <SelectTrigger id="shift-employee" className={`${field} w-full`}>
+                <SelectValue placeholder={t("Choose a person")} />
+              </SelectTrigger>
+              <SelectContent>
+                {mode.employees.map((e) => (
+                  <SelectItem key={e._id} value={e._id}>
+                    {e.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+        <div className="grid min-w-0 content-start gap-2">
+          <Label htmlFor="in-date">{t("Date (the day it started)")}</Label>
+          <DateField
+            id="in-date"
+            label={t("Shift date")}
+            value={inDate}
+            onChange={setInDate}
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -485,6 +506,16 @@ function ShiftForm({
             hint={(time) => (inTime ? endTimeHint(inTime, time, t) : null)}
             onChange={setOutTime}
           />
+          {/* Under Clock-out, like "End not fixed" under End in the Plan dialog. */}
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-foreground"
+              checked={stillWorking}
+              onChange={(e) => setStillWorking(e.target.checked)}
+            />
+            {t("Still clocked in")}
+          </label>
         </div>
         {inRepeated && (
           <RepeatedTimePick
@@ -506,36 +537,33 @@ function ShiftForm({
         )}
       </div>
 
-      <label className="flex min-h-11 items-center gap-2 text-base">
-        <input
-          type="checkbox"
-          className="size-5 accent-foreground"
-          checked={stillWorking}
-          onChange={(e) => setStillWorking(e.target.checked)}
-        />
-        {t("Still clocked in (no clock-out time yet)")}
-      </label>
-
       {editsBreaks && (
-        <fieldset className="grid gap-2 border-t border-border pt-3">
-          <legend className="label-mono float-left mb-1 text-sm">
-            {t("Breaks (not paid)")}
-          </legend>
-          {breaks.length === 0 && (
-            <p className="clear-left text-sm text-muted-foreground">
-              {t(
-                "No breaks recorded. Over 6 hours, the legal minimum (30 min, 45 min over 9 hours) is taken off anyway.",
-              )}
-            </p>
-          )}
+        <div
+          role="group"
+          aria-labelledby="breaks-title"
+          aria-describedby="breaks-help"
+          className="grid gap-2 border-t border-foreground pt-1"
+        >
+          <div className="flex min-h-11 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1">
+            <span id="breaks-title" className="label-mono text-xs font-bold">
+              {t("Breaks (not paid)")}
+            </span>
+            <span id="breaks-help" className="text-xs text-muted-foreground">
+              {t("Over 6h the legal minimum is taken off anyway.")}
+            </span>
+          </div>
           {breaks.map((b, i) => (
             <div
               key={i}
-              className="clear-left grid grid-cols-[1fr_1fr_auto] items-end gap-3"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3"
             >
               <div className="grid min-w-0 gap-1">
-                <Label htmlFor={`break-${i}-start`}>
-                  {t("Break {n} start", { n: i + 1 })}
+                <Label
+                  htmlFor={`break-${i}-start`}
+                  className={i > 0 ? "sr-only" : undefined}
+                >
+                  <span className="sr-only">{t("Break {n}", { n: i + 1 })} </span>
+                  {t("Start")}
                 </Label>
                 <TimeField
                   id={`break-${i}-start`}
@@ -549,7 +577,13 @@ function ShiftForm({
                 />
               </div>
               <div className="grid min-w-0 gap-1">
-                <Label htmlFor={`break-${i}-end`}>{t("End")}</Label>
+                <Label
+                  htmlFor={`break-${i}-end`}
+                  className={i > 0 ? "sr-only" : undefined}
+                >
+                  <span className="sr-only">{t("Break {n}", { n: i + 1 })} </span>
+                  {t("End")}
+                </Label>
                 <TimeField
                   id={`break-${i}-end`}
                   value={b.end}
@@ -564,7 +598,7 @@ function ShiftForm({
               <Button
                 type="button"
                 variant="ghost"
-                className="size-11 p-0"
+                className="size-11 p-0 hover:text-brand"
                 aria-label={t("Remove break {n}", { n: i + 1 })}
                 title={t("Remove this break")}
                 onClick={() => setBreaks((list) => list.filter((_, j) => j !== i))}
@@ -573,32 +607,55 @@ function ShiftForm({
               </Button>
             </div>
           ))}
-          <div className="clear-left flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-3">
             <Button
               type="button"
               variant="outline"
-              className="h-11 px-3 text-sm"
-              onClick={() => setBreaks((list) => [...list, { start: "", end: "" }])}
+              className="h-11 gap-2 px-3 text-sm"
+              onClick={() => {
+                setBreaks((list) => [...list, { start: "", end: "" }]);
+                const n = breaks.length;
+                requestAnimationFrame(() =>
+                  document.getElementById(`break-${n}-start`)?.focus(),
+                );
+              }}
             >
               <Plus aria-hidden className="size-4" /> {t("Add break")}
             </Button>
             <div className="grid gap-1">
-              <Label htmlFor="declared-break">{t("Declared (min)")}</Label>
-              <Input
-                id="declared-break"
-                inputMode="numeric"
-                className="h-11 w-28 text-base"
-                value={declared}
-                placeholder="–"
-                onChange={(e) => setDeclared(e.target.value.trim())}
-                aria-describedby="declared-help"
-              />
+              <span id="declared-label" className="label-mono text-xs">
+                {t("Declared at clock-out")}
+              </span>
+              <div className="flex items-center gap-2">
+                <Segmented
+                  label={t("Declared at clock-out")}
+                  value={declared}
+                  onChange={setDeclared}
+                  options={[
+                    { value: "", label: "–" },
+                    ...DECLARED_CHOICES.map((m) => ({
+                      value: m,
+                      label: m === "0" ? t("None") : `${m}m`,
+                    })),
+                  ]}
+                />
+                <Input
+                  id="declared-break"
+                  inputMode="numeric"
+                  aria-label={t("Other (minutes)")}
+                  title={t("Other (minutes)")}
+                  className={`h-11 w-16 px-2 text-base tabular-nums ${declaredCustom ? "outline-2 outline-offset-[-2px] outline-foreground" : ""}`}
+                  value={declaredCustom ? declared : ""}
+                  placeholder={t("min")}
+                  onChange={(e) => setDeclared(e.target.value.trim())}
+                />
+              </div>
             </div>
-            <p id="declared-help" className="min-w-0 flex-1 basis-40 text-sm text-muted-foreground">
-              {t("What they said at clock-out (“Break taken?”). Empty = not said.")}
-            </p>
           </div>
-        </fieldset>
+          <p className="text-xs text-muted-foreground">
+            {t("“–” = they didn't say (“Break taken?” on the receipt).")}
+          </p>
+        </div>
       )}
 
       {preview && (
@@ -624,7 +681,14 @@ function ShiftForm({
         >
           {t("Cancel")}
         </Button>
-        <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
+        {/* Maroon main button, as in the Plan dialog (Nilesh 2026-11-16, same exception to
+            "everyday buttons are black"). */}
+        <Button
+          type="submit"
+          variant="brand"
+          className="h-11 px-5 text-base"
+          disabled={saving}
+        >
           {saving
             ? t("Saving…")
             : mode.kind === "edit"
