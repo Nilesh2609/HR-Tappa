@@ -7,6 +7,7 @@ import { useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { StateTag } from "@/components/StateTag";
 import { english, type Translate } from "@/lib/i18n";
+import { tappedInFor } from "@/convex/lib/planTaps";
 import { Button } from "@/components/ui/button";
 import { RowAction } from "@/components/admin/RowAction";
 import { PlaceTags } from "@/components/admin/StaffStatus";
@@ -26,6 +27,45 @@ import {
 } from "@/lib/breaks";
 
 type ListRow = FunctionReturnType<typeof api.shifts.list>["rows"][number];
+
+/** A planned shift of the range (Timesheet "Planned" column). */
+export type PlanRow = FunctionReturnType<typeof api.rota.plannedRange>[number];
+
+/** "09:00–17:00", or "09:00–open" when the end isn't fixed. */
+export function planTimes(p: Pick<PlanRow, "start" | "end" | "openEnd">, t: Translate = english): string {
+  return `${formatTime(p.start)}–${p.openEnd ? t("open") : formatTime(p.end)}`;
+}
+
+/** A planned shift nobody worked (yet): marked not coming, missed (start long past), or still ahead. */
+export function planState(p: PlanRow, now: number): "not_coming" | "missed" | "upcoming" {
+  if (p.absenceReason !== undefined) return "not_coming";
+  return now - p.start > 15 * 60 * 1000 ? "missed" : "upcoming";
+}
+
+/**
+ * Which planned shifts were worked: those a worked shift covers (same rule as the dashboard's
+ * "Not clocked in", `tappedInFor`) go to that shift's row; the rest (upcoming, missed, not
+ * coming) become their own lines, never counted as hours.
+ */
+export function matchPlans(plans: PlanRow[], rows: HoursRow[]) {
+  const byShift = new Map<string, PlanRow[]>();
+  const plannedOnly: PlanRow[] = [];
+  for (const p of plans) {
+    if (p.absenceReason === undefined) {
+      const mine = rows.filter((r) => r.employeeId === p.employeeId && !r.voided);
+      const others = plans.filter((q) => q.employeeId === p.employeeId && q._id !== p._id);
+      const shift = tappedInFor(p, mine, others)
+        ? mine.find((r) => r.clockIn < p.end && (r.clockOut === undefined || r.clockOut > p.start))
+        : undefined;
+      if (shift) {
+        byShift.set(shift._id, [...(byShift.get(shift._id) ?? []), p]);
+        continue;
+      }
+    }
+    plannedOnly.push(p);
+  }
+  return { byShift, plannedOnly };
+}
 
 /** A row of the Timesheet list with its day total worked out on the page's clock. */
 export type HoursRow = ListRow & {
@@ -436,6 +476,8 @@ export function HoursCards({
   rows,
   now,
   today,
+  plannedFor,
+  plannedOnly,
   onEdit,
   onVoid,
   onReviewDay,
@@ -443,16 +485,30 @@ export function HoursCards({
   rows: HoursRow[];
   now: number;
   today?: string | null;
+  plannedFor?: Map<string, PlanRow[]>; // planned shifts that were worked, by shift
+  plannedOnly?: PlanRow[]; // planned shifts nobody worked (upcoming, missed, not coming)
   onEdit: (row: HoursRow) => void;
   onVoid: (row: HoursRow) => void;
   onReviewDay?: (row: HoursRow) => void;
 }) {
   const t = useT();
-  const days: { date: string; first: number; rows: HoursRow[] }[] = [];
-  for (const r of rows) {
-    const last = days[days.length - 1];
-    if (last && last.date === r.date) last.rows.push(r);
-    else days.push({ date: r.date, first: r.clockIn, rows: [r] });
+  type Item =
+    | { kind: "shift"; row: HoursRow; at: number }
+    | { kind: "plan"; plan: PlanRow; at: number };
+  const items: Item[] = [
+    ...rows.map((row) => ({ kind: "shift" as const, row, at: row.clockIn })),
+    ...(plannedOnly ?? []).map((plan) => ({ kind: "plan" as const, plan, at: plan.start })),
+  ].sort((a, b) => a.at - b.at);
+  const days: { date: string; first: number; rows: HoursRow[]; items: Item[] }[] = [];
+  for (const it of items) {
+    const date = it.kind === "shift" ? it.row.date : it.plan.date;
+    let day = days.find((d) => d.date === date);
+    if (!day) {
+      day = { date, first: it.at, rows: [], items: [] };
+      days.push(day);
+    }
+    day.items.push(it);
+    if (it.kind === "shift") day.rows.push(it.row);
   }
 
   return (
@@ -490,16 +546,21 @@ export function HoursCards({
               )}
             </div>
             <ul className="divide-y divide-border">
-              {day.rows.map((r) => (
-                <ShiftItem
-                  key={r._id}
-                  row={r}
-                  now={now}
-                  onEdit={onEdit}
-                  onVoid={onVoid}
-                  onReviewDay={onReviewDay}
-                />
-              ))}
+              {day.items.map((it) =>
+                it.kind === "shift" ? (
+                  <ShiftItem
+                    key={it.row._id}
+                    row={it.row}
+                    now={now}
+                    planned={plannedFor?.get(it.row._id)}
+                    onEdit={onEdit}
+                    onVoid={onVoid}
+                    onReviewDay={onReviewDay}
+                  />
+                ) : (
+                  <PlanItem key={it.plan._id} plan={it.plan} now={now} />
+                ),
+              )}
             </ul>
           </section>
         );
@@ -516,12 +577,14 @@ export function HoursCards({
 function ShiftItem({
   row: r,
   now,
+  planned,
   onEdit,
   onVoid,
   onReviewDay,
 }: {
   row: HoursRow;
   now: number;
+  planned?: PlanRow[];
   onEdit: (row: HoursRow) => void;
   onVoid: (row: HoursRow) => void;
   onReviewDay?: (row: HoursRow) => void;
@@ -550,6 +613,11 @@ function ShiftItem({
         {r.locationName && <PlaceTags names={[r.locationName]} />}
         <ShiftTags row={r} now={now} />
       </div>
+      {planned && planned.length > 0 && (
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {t("Planned {times}", { times: planned.map((p) => planTimes(p, t)).join(", ") })}
+        </p>
+      )}
       {open && <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />}
       {!r.voided && (
         // The table's row actions (RowAction), aligned with the text above.
@@ -588,5 +656,37 @@ function ShiftItem({
         </div>
       )}
     </li>
+  );
+}
+
+/** A planned shift with no worked shift: still ahead, missed, or marked not coming. */
+function PlanItem({ plan: p, now }: { plan: PlanRow; now: number }) {
+  const t = useT();
+  const state = planState(p, now);
+  return (
+    <li className="flex flex-col gap-1.5 py-2 pl-1 text-muted-foreground">
+      <div className="flex items-center justify-between gap-3">
+        <span className="min-w-0 truncate text-base font-medium text-foreground">{p.name}</span>
+        <span className="text-base tabular-nums">{planTimes(p, t)}</span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {p.locationName && <PlaceTags names={[p.locationName]} />}
+        <PlanStateTag plan={p} now={now} />
+      </div>
+      {state === "not_coming" && <p className="text-sm">{p.absenceReason}</p>}
+    </li>
+  );
+}
+
+/** The word on a planned-only line (Planned / Missed / Not coming). */
+export function PlanStateTag({ plan, now }: { plan: PlanRow; now: number }) {
+  const t = useT();
+  const state = planState(plan, now);
+  return state === "missed" ? (
+    <StateTag tone="action">{t("Missed")}</StateTag>
+  ) : state === "not_coming" ? (
+    <StateTag tone="info">{t("Not coming")}</StateTag>
+  ) : (
+    <StateTag tone="info">{t("Planned")}</StateTag>
   );
 }

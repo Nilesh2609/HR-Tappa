@@ -125,6 +125,22 @@ export const week = query({
     // Only places with rooms (the Hotel) show the Rooms line; rooms = booked that night.
     hasRooms: v.boolean(),
     rooms: v.array(v.object({ date: v.string(), rooms: v.number() })),
+    // What was really worked that week, all places (not removed shifts): shown next to the
+    // plans (worked / missed / not planned) and used for the 10-hour flag. Managers see it
+    // too, read-only (Nilesh, 2026-11-16: the whole workflow visible to admins and managers).
+    worked: v.array(
+      v.object({
+        _id: v.id("shifts"),
+        employeeId: v.id("employees"),
+        date: v.string(),
+        locationId: v.optional(v.id("locations")),
+        locationName: v.optional(v.string()),
+        clockIn: v.number(),
+        clockOut: v.optional(v.number()),
+        breaks: v.optional(v.array(v.object({ start: v.number(), end: v.optional(v.number()) }))),
+        declaredBreakMin: v.optional(v.number()),
+      }),
+    ),
   }),
   handler: async (ctx, args) => {
     await requirePlanner(ctx);
@@ -157,7 +173,21 @@ export const week = query({
           .collect()
       : [];
 
-    const plannedHere = new Set(here.map((p) => p.employeeId));
+    const { start: wStart, end: wEnd } = utcWindowForDates(days[0], days[6]);
+    const worked = (
+      await ctx.db
+        .query("shifts")
+        .withIndex("by_clockIn", (q) => q.gte("clockIn", wStart).lt("clockIn", wEnd))
+        .collect()
+    ).filter((s) => {
+      const d = berlinDateKey(s.clockIn);
+      return !s.voided && d >= days[0] && d <= days[6] && activeIds.has(s.employeeId);
+    });
+    // Anyone who worked here that week is listed too, even if not planned or usually elsewhere.
+    const plannedHere = new Set([
+      ...here.map((p) => p.employeeId),
+      ...worked.filter((s) => s.locationId === args.locationId).map((s) => s.employeeId),
+    ]);
     const people = employees
       .filter(
         (e) =>
@@ -222,6 +252,19 @@ export const week = query({
         })),
       hasRooms,
       rooms: rooms.map((r) => ({ date: r.date, rooms: r.rooms })),
+      worked: worked
+        .map((s) => ({
+          _id: s._id,
+          employeeId: s.employeeId,
+          date: berlinDateKey(s.clockIn),
+          locationId: s.locationId,
+          locationName: s.locationId ? places.get(s.locationId)?.name : undefined,
+          clockIn: s.clockIn,
+          clockOut: s.clockOut,
+          breaks: s.breaks?.map((b) => ({ start: b.start, end: b.end })),
+          declaredBreakMin: s.declaredBreakMin,
+        }))
+        .sort((a, b) => a.clockIn - b.clockIn),
     };
   },
 });
@@ -804,5 +847,82 @@ export const setStatusAndNote = mutation({
     }
     await ctx.db.patch(employee._id, patch);
     return null;
+  },
+});
+
+/**
+ * Planned shifts between two dates for the Timesheet's "Planned" column (all places, admin
+ * only). Deactivated people are left out, as on the Schedule. Plans marked "Not coming" are
+ * kept, with their reason, so the Timesheet can say why nothing was worked.
+ */
+export const plannedRange = query({
+  args: {
+    from: v.string(),
+    to: v.string(),
+    employeeId: v.optional(v.id("employees")),
+    locationId: v.optional(v.id("locations")),
+  },
+  returns: v.array(
+    v.object({
+      _id: v.id("plannedShifts"),
+      employeeId: v.id("employees"),
+      name: v.string(),
+      locationId: v.id("locations"),
+      locationName: v.optional(v.string()),
+      date: v.string(),
+      start: v.number(),
+      end: v.number(),
+      openEnd: v.optional(v.boolean()),
+      breakMin: v.optional(v.number()),
+      absenceReason: v.optional(v.string()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    if (!isDateKey(args.from) || !isDateKey(args.to))
+      throw new ConvexError("Pick valid dates");
+    const span = daysBetween(args.from, args.to);
+    if (span < 0) throw new ConvexError("The start date must be before the end date");
+    if (span >= 93) throw new ConvexError("Pick a range of 3 months or less");
+    const { start, end } = utcWindowForDates(args.from, args.to);
+    const plans = (
+      await ctx.db
+        .query("plannedShifts")
+        .withIndex("by_start", (q) => q.gte("start", start).lt("start", end))
+        .collect()
+    ).filter((p) => {
+      const d = berlinDateKey(p.start);
+      return (
+        d >= args.from &&
+        d <= args.to &&
+        (args.employeeId === undefined || p.employeeId === args.employeeId) &&
+        (args.locationId === undefined || p.locationId === args.locationId)
+      );
+    });
+    const people = new Map(
+      (await ctx.db.query("employees").collect()).map((e) => [e._id, e]),
+    );
+    const places = new Map(
+      (await ctx.db.query("locations").collect()).map((l) => [l._id, l.name]),
+    );
+    const out = [];
+    for (const p of plans) {
+      const emp = people.get(p.employeeId);
+      if (!emp || !emp.active) continue;
+      out.push({
+        _id: p._id,
+        employeeId: p.employeeId,
+        name: emp.name,
+        locationId: p.locationId,
+        locationName: places.get(p.locationId),
+        date: berlinDateKey(p.start),
+        start: p.start,
+        end: p.end,
+        ...(p.openEnd ? { openEnd: true } : {}),
+        ...(p.breakMin ? { breakMin: p.breakMin } : {}),
+        ...(p.absence ? { absenceReason: p.absence.reason } : {}),
+      });
+    }
+    return out.sort((a, b) => a.start - b.start);
   },
 });

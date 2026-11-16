@@ -5,6 +5,7 @@ import * as employeesModule from "./employees";
 import * as healthModule from "./health";
 import * as jobsModule from "./jobs";
 import * as locationsModule from "./locations";
+import * as reportModule from "./report";
 import * as rotaModule from "./rota";
 import * as setupModule from "./setup";
 import * as shiftsModule from "./shifts";
@@ -86,6 +87,8 @@ function cases(): Case[] {
     { name: "locations.list", level: "admin", call: (c) => c.query(api.locations.list, {}) },
     { name: "locations.create", level: "admin", call: (c) => c.mutation(api.locations.create, { name: "Office" }) },
     { name: "locations.rotateToken", level: "admin", call: (c) => c.mutation(api.locations.rotateToken, { id: s.hotel }) },
+    { name: "rota.plannedRange", level: "admin", call: (c) => c.query(api.rota.plannedRange, { from: "2026-11-09", to: "2026-11-15" }) },
+    { name: "report.activity", level: "admin", call: (c) => c.query(api.report.activity, { from: "2026-11-09", to: "2026-11-15", now: 1_800_000_000_000 }) },
     { name: "rota.today", level: "admin", call: (c) => c.query(api.rota.today, { date: "2026-11-10" }) },
     { name: "rota.setAbsence", level: "admin", call: (c) => c.mutation(api.rota.setAbsence, { id: planId }) },
   ];
@@ -105,6 +108,7 @@ describe("every public function is in the access table", () => {
       health: healthModule,
       jobs: jobsModule,
       locations: locationsModule,
+      report: reportModule,
       rota: rotaModule,
       setup: setupModule,
       shifts: shiftsModule,

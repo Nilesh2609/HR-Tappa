@@ -1,6 +1,6 @@
 "use client";
 
-import { useT, type T } from "@/components/LanguageProvider";
+import { useT } from "@/components/LanguageProvider";
 import { useMutation } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";

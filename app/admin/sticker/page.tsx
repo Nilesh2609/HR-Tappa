@@ -1,10 +1,10 @@
 "use client";
 
-import { useT } from "@/components/LanguageProvider";
+import { useT, type T } from "@/components/LanguageProvider";
 import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Copy, Plus } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { Badge } from "@/components/ui/badge";
@@ -30,7 +30,6 @@ import {
 import { errorMessage } from "@/lib/errors";
 import { AdminPage } from "@/components/admin/AdminShell";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { RowAction } from "@/components/admin/RowAction";
 import { placeColor } from "@/components/admin/StaffStatus";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 
@@ -67,14 +66,6 @@ export default function StickerPage() {
     <AdminPage>
       <PageHeader
         title={t("Places & stickers")}
-        description={
-          places && (
-            <span className="label-mono text-sm">
-              {t.plural(places.length, "{n} place", "{n} places")} ·{" "}
-              {t.plural(places.length, "{n} sticker", "{n} stickers")}
-            </span>
-          )
-        }
         actions={
           // Main action (maroon, same exception as "Add person" / "Plan schedule").
           <Button
@@ -105,10 +96,7 @@ export default function StickerPage() {
         </div>
       ) : (
         <>
-          <section aria-labelledby="places-heading" className="flex flex-col">
-            <SectionHeading id="places-heading" count={places.length}>
-              {t("Places")}
-            </SectionHeading>
+          <section aria-label={t("Places")} className="flex flex-col border-t border-foreground">
 
             {/* Phones, tablets and small laptops: one ruled list per place, same actions. */}
             <ul className="xl:hidden">
@@ -119,7 +107,6 @@ export default function StickerPage() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <PlaceTag name={p.name} />
-                    <Rooms on={p.hasRooms} withLabel />
                   </div>
                   <LinkText place={p} />
                   <PlaceActions
@@ -136,14 +123,12 @@ export default function StickerPage() {
               <colgroup>
                 <col className="w-48" />
                 <col />
-                <col className="w-24" />
-                <col className="w-[27rem]" />
+                <col className="w-[26rem]" />
               </colgroup>
               <TableHeader>
                 <TableRow>
                   <TableHead>{t("Place")}</TableHead>
                   <TableHead>{t("Sticker link")}</TableHead>
-                  <TableHead>{t("Rooms")}</TableHead>
                   <TableHead>
                     <span className="sr-only">{t("Actions")}</span>
                   </TableHead>
@@ -160,11 +145,6 @@ export default function StickerPage() {
                     <TableCell className="align-top">
                       <div className="flex min-h-11 items-center">
                         <LinkText place={p} />
-                      </div>
-                    </TableCell>
-                    <TableCell className="align-top">
-                      <div className="flex min-h-11 items-center">
-                        <Rooms on={p.hasRooms} />
                       </div>
                     </TableCell>
                     <TableCell className="align-top">
@@ -231,41 +211,53 @@ function PlaceTag({ name }: { name: string }) {
   );
 }
 
+/** Copies a place's sticker link (NFC Tools adds "https://" itself, so it has a variant without). */
+async function copyLink(place: Place, withoutHttps: boolean, t: T) {
+  const url = linkFor(place.tagToken);
+  try {
+    await navigator.clipboard.writeText(
+      withoutHttps ? url.replace(/^https?:\/\//, "") : url,
+    );
+    toast.success(
+      withoutHttps
+        ? t("{name} link copied without https://", { name: place.name })
+        : t("{name} link copied", { name: place.name }),
+    );
+  } catch {
+    // The table shows a shortened link, so the full one goes in the message to copy by hand.
+    toast.error(t("Couldn't copy. Select the link here and copy it by hand."), {
+      description: url,
+      duration: 30_000,
+    });
+  }
+}
+
+/** The shortened link with a copy button right next to it. */
 function LinkText({ place }: { place: Place }) {
   const t = useT();
   const url = linkFor(place.tagToken);
   return (
-    <span
-      className="min-w-0 truncate font-mono text-sm"
-      title={url}
-      aria-label={t("Sticker link for {name}, ending in {end}", {
-        name: place.name,
-        end: tail(place.tagToken),
-      })}
-    >
-      {shortLink(place.tagToken)}
-    </span>
-  );
-}
-
-/** Hotel rooms on the Schedule (`locations.hasRooms`); read-only, set once per database. */
-function Rooms({
-  on,
-  withLabel = false,
-}: {
-  on: boolean;
-  withLabel?: boolean;
-}) {
-  const t = useT();
-  return (
-    <span className="label-mono text-xs">
-      {on ? (
-        t("Rooms on")
-      ) : (
-        <span className="text-muted-foreground">
-          {withLabel ? t("No rooms") : <span aria-label={t("No rooms")}>–</span>}
-        </span>
-      )}
+    <span className="flex min-w-0 items-center gap-1">
+      <span
+        className="min-w-0 truncate font-mono text-sm"
+        title={url}
+        aria-label={t("Sticker link for {name}, ending in {end}", {
+          name: place.name,
+          end: tail(place.tagToken),
+        })}
+      >
+        {shortLink(place.tagToken)}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        className="size-11 shrink-0 p-0"
+        aria-label={t("Copy the full {name} link", { name: place.name })}
+        title={t("Copy link")}
+        onClick={() => void copyLink(place, false, t)}
+      >
+        <Copy aria-hidden className="size-4" />
+      </Button>
     </span>
   );
 }
@@ -280,52 +272,38 @@ function PlaceActions({
   className?: string;
 }) {
   const t = useT();
-  // NFC Tools adds "https://" itself, so the link is pasted there without it.
-  async function copy(withoutHttps: boolean) {
-    const url = linkFor(place.tagToken);
-    try {
-      await navigator.clipboard.writeText(
-        withoutHttps ? url.replace(/^https?:\/\//, "") : url,
-      );
-      toast.success(
-        withoutHttps
-          ? t("{name} link copied without https://", { name: place.name })
-          : t("{name} link copied", { name: place.name }),
-      );
-    } catch {
-      // The table shows a shortened link, so the full one goes in the message to copy by hand.
-      toast.error(t("Couldn't copy. Select the link here and copy it by hand."), {
-        description: url,
-        duration: 30_000,
-      });
-    }
-  }
-
+  // Quiet outline buttons: clearly buttons, but nothing shouts.
+  const quiet = "h-11 px-3 text-sm font-normal";
   return (
-    <div className={`flex flex-wrap items-center gap-x-1 xl:flex-nowrap ${className ?? ""}`}>
-      <RowAction
-        onClick={() => copy(false)}
+    <div className={`flex flex-wrap items-center gap-2 xl:flex-nowrap ${className ?? ""}`}>
+      <Button
+        variant="outline"
+        className={quiet}
+        onClick={() => void copyLink(place, false, t)}
         aria-label={t("Copy the full {name} link", { name: place.name })}
       >
         {t("Copy link")}
-      </RowAction>
-      <RowAction
-        onClick={() => copy(true)}
+      </Button>
+      <Button
+        variant="outline"
+        className={quiet}
+        onClick={() => void copyLink(place, true, t)}
         aria-label={t("Copy the {name} link without https:// (for NFC Tools)", {
           name: place.name,
         })}
       >
         {t("Copy for NFC Tools")}
-      </RowAction>
-      <RowAction
-        tone="danger"
+      </Button>
+      <Button
+        variant="outline"
+        className={`${quiet} text-muted-foreground hover:text-brand`}
         onClick={onReplace}
         aria-label={t("Replace the {name} link. The old sticker stops working.", {
           name: place.name,
         })}
       >
         {t("Replace link")}
-      </RowAction>
+      </Button>
     </div>
   );
 }

@@ -38,12 +38,12 @@ import {
   formatDateKey,
   formatDateRange,
   formatDuration,
-  formatMonth,
   formatTime,
+  formatWeekday,
   monthRange,
+  payPeriodEndingIn,
+  payPeriodMonthOf,
   relativeMonthLabel,
-  relativeWeekLabel,
-  weekDateKeys,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
 import {
@@ -54,6 +54,10 @@ import {
 import { VoidDialog } from "@/components/admin/VoidDialog";
 import {
   HoursCards,
+  PlanStateTag,
+  matchPlans,
+  planTimes,
+  type PlanRow,
   withDayTotals,
   historyLines,
   breakSummary,
@@ -89,8 +93,11 @@ import { toast } from "sonner";
 
 type Row = HoursRow;
 type DateRange = { from: string; to: string }; // Berlin date keys "YYYY-MM-DD"
-/** Week and Month step like the Schedule; Custom = any From–To (max 3 months). */
-type Period = "week" | "month" | "custom";
+/**
+ * Month = the pay period (21st to the 20th, `payPeriodEndingIn`), stepped like the Schedule;
+ * Custom = any From–To (max 3 months). There is no Week any more (Nilesh, 2026-11-16).
+ */
+type Period = "month" | "custom";
 
 const ALL = "all";
 const MAX_RANGE_DAYS = 93; // must match convex/shifts.ts
@@ -130,21 +137,18 @@ function TimesheetFromLink() {
   );
 }
 
-/** A link's range opens as a week or month when it is exactly one, otherwise as Custom. */
+/** A link's range opens as the month (pay period) when it is exactly one, otherwise as Custom. */
 function periodFromLink(range: DateRange | null): {
   period: Period;
-  weekStart: string | null;
   monthStart: string | null;
   custom: DateRange | null;
 } {
-  const none = { weekStart: null, monthStart: null, custom: null };
-  if (range === null) return { period: "week", ...none };
-  if (weekDateKeys(range.from)[0] === range.from && addDays(range.from, 6) === range.to)
-    return { period: "week", ...none, weekStart: range.from };
-  const month = monthRange(range.from);
-  if (month.from === range.from && month.to === range.to)
-    return { period: "month", ...none, monthStart: range.from };
-  return { period: "custom", ...none, custom: range };
+  if (range === null) return { period: "month", monthStart: null, custom: null };
+  const monthStart = payPeriodMonthOf(range.to);
+  const p = payPeriodEndingIn(monthStart);
+  if (p.from === range.from && p.to === range.to)
+    return { period: "month", monthStart, custom: null };
+  return { period: "custom", monthStart: null, custom: range };
 }
 
 function TimesheetView({
@@ -161,8 +165,7 @@ function TimesheetView({
   const [place, setPlace] = useState<PlaceChoice>(ALL_PLACES);
   const [fromLink] = useState(() => periodFromLink(initialRange));
   const [period, setPeriod] = useState<Period>(fromLink.period);
-  const [weekStart, setWeekStart] = useState<string | null>(fromLink.weekStart); // null = this week
-  const [monthStart, setMonthStart] = useState<string | null>(fromLink.monthStart); // null = this month
+  const [monthStart, setMonthStart] = useState<string | null>(fromLink.monthStart); // null = this month (pay period)
   const [custom, setCustom] = useState<DateRange | null>(fromLink.custom);
   const [chosenEmployee, setEmployee] = useState<string>(initialEmployee);
   const [showVoided, setShowVoided] = useState(false);
@@ -184,39 +187,30 @@ function TimesheetView({
       : ALL;
 
   const today = now !== null ? berlinDateKey(now) : null;
-  const thisWeek = today !== null ? weekDateKeys(today)[0] : null;
-  const thisMonth = today !== null ? monthRange(today).from : null;
-  const shownWeek = weekStart ?? thisWeek;
+  // The month shown is the one the pay period (21st–20th) ENDS in: today the 16th Nov → November.
+  const thisMonth = today !== null ? payPeriodMonthOf(today) : null;
   const shownMonth = monthStart ?? thisMonth;
   const effective: DateRange | null =
     period === "custom"
       ? custom
-      : period === "week"
-        ? shownWeek !== null
-          ? { from: shownWeek, to: addDays(shownWeek, 6) }
-          : null
-        : shownMonth !== null
-          ? monthRange(shownMonth)
-          : null;
+      : shownMonth !== null
+        ? payPeriodEndingIn(shownMonth)
+        : null;
   const rangeOk =
     effective !== null &&
     daysBetween(effective.from, effective.to) >= 0 &&
     daysBetween(effective.from, effective.to) < MAX_RANGE_DAYS;
 
-  // Where you are, as on the Schedule: "THIS WEEK · 9 – 15 Nov 2026", "LAST MONTH ·
-  // October 2026"; a custom range shows only its dates.
+  // Where you are, as on the Schedule: "THIS MONTH · 21 Oct – 20 Nov 2026"; a custom range
+  // shows only its dates.
   const relative =
-    period === "week" && thisWeek !== null && shownWeek !== null
-      ? relativeWeekLabel(thisWeek, shownWeek, t)
-      : period === "month" && thisMonth !== null && shownMonth !== null
-        ? relativeMonthLabel(thisMonth, shownMonth, t)
-        : null;
+    period === "month" && thisMonth !== null && shownMonth !== null
+      ? relativeMonthLabel(thisMonth, shownMonth, t)
+      : null;
   const rangeText =
     effective === null
       ? null
-      : period === "month"
-        ? formatMonth(effective.from, t.locale)
-        : formatDateRange(effective.from, effective.to, t.locale);
+      : formatDateRange(effective.from, effective.to, t.locale);
 
   const choosePeriod = (next: Period) => {
     if (next === period) return;
@@ -224,28 +218,24 @@ function TimesheetView({
       // Start from what is shown, so nothing jumps.
       if (effective !== null) setCustom(effective);
     } else if (period === "custom" && custom !== null) {
-      // Back to steps: the week / month that contains the custom start.
-      setWeekStart(weekDateKeys(custom.from)[0]);
-      setMonthStart(monthRange(custom.from).from);
+      // Back to steps: the pay period that contains the custom start.
+      setMonthStart(payPeriodMonthOf(custom.from));
     }
     setPeriod(next);
   };
   const step = (dir: -1 | 1) => {
-    if (period === "week" && shownWeek !== null)
-      setWeekStart(addDays(shownWeek, 7 * dir));
-    if (period === "month" && shownMonth !== null) {
+    if (shownMonth !== null) {
       const m = monthRange(shownMonth);
       setMonthStart(
         monthRange(dir === -1 ? addDays(m.from, -1) : addDays(m.to, 1)).from,
       );
     }
   };
-  // Jump to any date: shows the week (or month) that contains it.
+  // Jump to any date: shows the pay period that contains it.
   const jumpTo = (date: string) => {
     // While a year is being typed the field briefly holds years like 0002 or 0020: ignore.
     if (!date || date < "2000") return;
-    setWeekStart(weekDateKeys(date)[0]);
-    setMonthStart(monthRange(date).from);
+    setMonthStart(payPeriodMonthOf(date));
   };
 
   const listed = useQuery(
@@ -264,6 +254,18 @@ function TimesheetView({
         }
       : "skip",
   );
+  // Planned shifts of the same range (for the Planned column and the lines of shifts not worked).
+  const plans = useQuery(
+    api.rota.plannedRange,
+    effective !== null && rangeOk && (employee === ALL || employees !== undefined)
+      ? {
+          from: effective.from,
+          to: effective.to,
+          ...(employee !== ALL ? { employeeId: employee as Id<"employees"> } : {}),
+          ...(place !== ALL_PLACES ? { locationId: place as Id<"locations"> } : {}),
+        }
+      : "skip",
+  );
   const tooMany = listed?.tooMany === true;
   // Day totals (10-hour flag) use the page's clock, so they move on while the page is open.
   const rows =
@@ -279,6 +281,16 @@ function TimesheetView({
       : t("{name} (deactivated)", { name: e.name });
 
   const visible = (rows ?? []).filter((r) => showVoided || !r.voided);
+  // Planned shifts: those that were worked sit in that shift's Planned cell; the others (still
+  // ahead, missed, not coming) get their own lines. Never counted as hours, never exported.
+  const matched = matchPlans(plans ?? [], rows ?? []);
+  type Entry =
+    | { kind: "shift"; row: Row; at: number; date: string }
+    | { kind: "plan"; plan: PlanRow; at: number; date: string };
+  const entries: Entry[] = [
+    ...visible.map((row) => ({ kind: "shift" as const, row, at: row.clockIn, date: row.date })),
+    ...matched.plannedOnly.map((plan) => ({ kind: "plan" as const, plan, at: plan.start, date: plan.date })),
+  ].sort((a, b) => a.at - b.at);
   const counted = (rows ?? []).filter(
     (r) => !r.voided && r.clockOut !== undefined,
   );
@@ -423,7 +435,6 @@ function TimesheetView({
             <Segmented
               label={t("Period")}
               options={[
-                { value: "week", label: t("Week") },
                 { value: "month", label: t("Month") },
                 { value: "custom", label: t("Custom") },
               ]}
@@ -462,25 +473,15 @@ function TimesheetView({
               </div>
             ) : (
               rangeText !== null &&
-              shownWeek !== null &&
               shownMonth !== null && (
                 <DateNav
                   className="w-full sm:w-auto"
-                  unit={period === "month" ? "month" : "week"}
+                  unit="month"
                   range={rangeText}
                   onStep={step}
-                  atToday={
-                    period === "month"
-                      ? shownMonth === thisMonth
-                      : shownWeek === thisWeek
-                  }
-                  onToday={() =>
-                    period === "month" ? setMonthStart(null) : setWeekStart(null)
-                  }
-                  jump={{
-                    value: period === "month" ? shownMonth : shownWeek,
-                    onChange: jumpTo,
-                  }}
+                  atToday={shownMonth === thisMonth}
+                  onToday={() => setMonthStart(null)}
+                  jump={{ value: shownMonth, onChange: jumpTo }}
                 />
               )
             )}
@@ -638,86 +639,112 @@ function TimesheetView({
           )}
 
           <div className="min-w-0 2xl:order-1">
-            {visible.length === 0 ? (
-              <p className="py-6 text-center text-lg text-muted-foreground">
-                {t("No worked shifts in this range.")}
-              </p>
-            ) : (
-              <>
-                {/* Phones: one list per day (like the Schedule). Wider screens: the table. */}
-                <div className="sm:hidden">
-                  <HoursCards
-                    rows={visible}
-                    now={now}
-                    today={today}
-                    onEdit={editRow}
-                    onVoid={(r) => setToVoid(r)}
-                    onReviewDay={reviewRow}
-                  />
-                </div>
-                <div className="hidden overflow-x-auto border-t border-foreground sm:block">
-                  {/* Fixed column widths: every row lines up and Notes takes what's left, so
-                      there's no gap before the actions. Below ~1100px it scrolls sideways. */}
-                  <Table className="min-w-[56rem] table-fixed">
-                    <colgroup>
-                      <col className="w-[10.5rem]" />
-                      <col className="w-[12rem]" />
-                      <col className="w-[7rem]" />
-                      <col className="w-[6.5rem]" />
-                      <col />
-                      <col className="w-[13.5rem]" />
-                      <col className="w-12" />
-                    </colgroup>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>{t("Name")}</TableHead>
-                        <TableHead>{t("Date")}</TableHead>
-                        <TableHead>{t("Place")}</TableHead>
-                        <TableHead className="text-right">{t("Duration")}</TableHead>
-                        <TableHead className="pl-4">{t("Notes")}</TableHead>
-                        <TableHead>
-                          <span className="sr-only">{t("Actions")}</span>
-                        </TableHead>
-                        <TableHead>
-                          <span className="sr-only">{t("Details")}</span>
-                        </TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {visible.map((r, i) => (
-                        <ShiftRow
-                          key={r._id}
-                          row={r}
-                          now={now}
-                          isToday={r.date === today}
-                          firstOfDay={i === 0 || visible[i - 1].date !== r.date}
-                          withYear={
-                            visible[0].date.slice(0, 4) !==
-                            visible[visible.length - 1].date.slice(0, 4)
-                          }
-                          onEdit={() => editRow(r)}
-                          onVoid={() => setToVoid(r)}
-                          onReviewDay={reviewRow}
-                        />
-                      ))}
-                    </TableBody>
-                    {employee !== ALL && totalList.length === 1 && (
-                      <TableFooter>
-                        <TableRow>
-                          <TableCell colSpan={3} className="font-bold">
-                            {t("Total")}
-                          </TableCell>
-                          <TableCell className="text-right font-bold tabular-nums">
-                            {formatDuration(grandTotal)}
-                          </TableCell>
-                          <TableCell colSpan={3} />
-                        </TableRow>
-                      </TableFooter>
-                    )}
-                  </Table>
-                </div>
-              </>
-            )}
+            {/* Phones: one list per day (like the Schedule). Wider screens: the table. */}
+            <div className="sm:hidden">
+              {entries.length === 0 ? (
+                <p className="border-t border-foreground py-6 text-center text-lg text-muted-foreground">
+                  {t("No worked shifts in this range.")}
+                </p>
+              ) : (
+                <HoursCards
+                  rows={visible}
+                  now={now}
+                  today={today}
+                  plannedFor={matched.byShift}
+                  plannedOnly={matched.plannedOnly}
+                  onEdit={editRow}
+                  onVoid={(r) => setToVoid(r)}
+                  onReviewDay={reviewRow}
+                />
+              )}
+            </div>
+            <div className="hidden overflow-x-auto border-t border-foreground sm:block">
+              {/* Fixed column widths: every row lines up and Notes takes what's left, so
+                  there's no gap before the actions. Below ~1100px it scrolls sideways. The table
+                  always stays; with nothing to show it holds an empty-state row. */}
+              <Table className="min-w-[64rem] table-fixed">
+                <colgroup>
+                  <col className="w-[10.5rem]" />
+                  <col className="w-[10rem]" />
+                  <col className="w-[7rem]" />
+                  <col className="w-[8rem]" />
+                  <col className="w-[6.5rem]" />
+                  <col />
+                  <col className="w-[13.5rem]" />
+                  <col className="w-12" />
+                </colgroup>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("Name")}</TableHead>
+                    <TableHead>{t("Date")}</TableHead>
+                    <TableHead>{t("Place")}</TableHead>
+                    <TableHead>{t("Planned")}</TableHead>
+                    <TableHead className="text-right">{t("Duration")}</TableHead>
+                    <TableHead className="pl-4">{t("Notes")}</TableHead>
+                    <TableHead>
+                      <span className="sr-only">{t("Actions")}</span>
+                    </TableHead>
+                    <TableHead>
+                      <span className="sr-only">{t("Details")}</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {entries.length === 0 && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell
+                        colSpan={8}
+                        className="py-10 text-center text-base text-muted-foreground"
+                      >
+                        {t("No worked shifts in this range.")}
+                      </TableCell>
+                    </TableRow>
+                  )}
+                  {entries.map((en, i) => {
+                    const firstOfDay = i === 0 || entries[i - 1].date !== en.date;
+                    const withYear =
+                      entries[0].date.slice(0, 4) !==
+                      entries[entries.length - 1].date.slice(0, 4);
+                    return en.kind === "shift" ? (
+                      <ShiftRow
+                        key={en.row._id}
+                        row={en.row}
+                        now={now}
+                        planned={matched.byShift.get(en.row._id)}
+                        isToday={en.row.date === today}
+                        firstOfDay={firstOfDay}
+                        withYear={withYear}
+                        onEdit={() => editRow(en.row)}
+                        onVoid={() => setToVoid(en.row)}
+                        onReviewDay={reviewRow}
+                      />
+                    ) : (
+                      <PlannedOnlyRow
+                        key={en.plan._id}
+                        plan={en.plan}
+                        now={now}
+                        isToday={en.plan.date === today}
+                        firstOfDay={firstOfDay}
+                        withYear={withYear}
+                      />
+                    );
+                  })}
+                </TableBody>
+                {employee !== ALL && totalList.length === 1 && (
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={4} className="font-bold">
+                        {t("Total")}
+                      </TableCell>
+                      <TableCell className="text-right font-bold tabular-nums">
+                        {formatDuration(grandTotal)}
+                      </TableCell>
+                      <TableCell colSpan={3} />
+                    </TableRow>
+                  </TableFooter>
+                )}
+              </Table>
+            </div>
           </div>
         </div>
       )}
@@ -749,6 +776,7 @@ const LINE = "flex min-h-11 items-center";
 function ShiftRow({
   row: r,
   now,
+  planned,
   isToday,
   firstOfDay,
   withYear,
@@ -758,6 +786,7 @@ function ShiftRow({
 }: {
   row: Row;
   now: number;
+  planned?: PlanRow[]; // the planned shifts this worked shift covers
   isToday: boolean;
   firstOfDay: boolean; // first shift of a new day: a firmer line above
   withYear: boolean; // the list crosses a year: dates get their year
@@ -797,6 +826,15 @@ function ShiftRow({
           <div className={LINE}>
             {r.locationName ? (
               <PlaceTags names={[r.locationName]} />
+            ) : (
+              <span className="text-muted-foreground">–</span>
+            )}
+          </div>
+        </TableCell>
+        <TableCell className="text-sm tabular-nums">
+          <div className={LINE}>
+            {planned && planned.length > 0 ? (
+              planned.map((p) => planTimes(p, t)).join(", ")
             ) : (
               <span className="text-muted-foreground">–</span>
             )}
@@ -868,6 +906,63 @@ function ShiftRow({
         </TableRow>
       )}
     </>
+  );
+}
+
+/**
+ * A planned shift nobody worked: still ahead, missed, or marked not coming. A quiet row with
+ * the planned times; no hours, no actions (plans are changed on the Schedule).
+ */
+function PlannedOnlyRow({
+  plan: p,
+  now,
+  isToday,
+  firstOfDay,
+  withYear,
+}: {
+  plan: PlanRow;
+  now: number;
+  isToday: boolean;
+  firstOfDay: boolean;
+  withYear: boolean;
+}) {
+  const t = useT();
+  const [y, m, d] = p.date.split("-");
+  return (
+    <TableRow
+      className={`text-muted-foreground [&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""}`}
+    >
+      <TableCell className="font-medium text-foreground">
+        <div className={LINE}>
+          <span className="truncate" title={p.name}>
+            {p.name}
+          </span>
+        </div>
+      </TableCell>
+      <TableCell className="label-mono text-sm">
+        <div className={`${LINE} gap-x-1 whitespace-nowrap`}>
+          <span>{`${formatWeekday(p.start, t.locale)} ${d}.${m}.${withYear ? y : ""}`}</span>
+          {isToday && <span className="text-brand">· {t("Today")}</span>}
+        </div>
+      </TableCell>
+      <TableCell>
+        <div className={LINE}>
+          {p.locationName ? <PlaceTags names={[p.locationName]} /> : <span>–</span>}
+        </div>
+      </TableCell>
+      <TableCell className="text-sm tabular-nums">
+        <div className={LINE}>{planTimes(p, t)}</div>
+      </TableCell>
+      <TableCell className="text-right">
+        <div className={`${LINE} justify-end`}>–</div>
+      </TableCell>
+      <TableCell className="pl-4" colSpan={3}>
+        <div className={`${LINE} flex-wrap gap-1.5`}>
+          <PlanStateTag plan={p} now={now} />
+          {p.absenceReason && <span className="text-sm">{p.absenceReason}</span>}
+        </div>
+      </TableCell>
+    </TableRow>
   );
 }
 

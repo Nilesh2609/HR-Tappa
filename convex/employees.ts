@@ -79,12 +79,18 @@ export const me = query({
       active: v.boolean(),
       homeLocationId: v.optional(v.id("locations")),
       language: v.optional(language),
+      places: v.array(v.string()), // names of the places they work at (Settings)
     }),
   ),
   handler: async (ctx) => {
     const employee = await getCurrentEmployee(ctx);
     if (employee === null) return null;
     const { name, email, role, active, language } = employee;
+    const places: string[] = [];
+    for (const id of placesOf(employee)) {
+      const place = await ctx.db.get(id);
+      if (place !== null && place.active) places.push(place.name);
+    }
     return {
       name,
       email,
@@ -92,6 +98,7 @@ export const me = query({
       active,
       homeLocationId: placesOf(employee)[0],
       language,
+      places,
     };
   },
 });

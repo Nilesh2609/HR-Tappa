@@ -104,6 +104,11 @@ export const PLAN_OK = "border-[#3FA57B] bg-[#D2F1E4] text-[#0A4A35]";
 export const PLAN_REPLAN = "border-[#C2410C] bg-[#FFA552] text-[#3A1204]";
 // Planned at another place (week grid, one person's day list): the same green family, but
 // dashed and without the fill, so it reads "planned elsewhere" and stays lighter than a box here.
+// A planned shift in the past that nobody clocked in for: dashed maroon edge on a faint red
+// tint, always with the word MISSED (Nilesh, 2026-11-16). Maroon = needs attention.
+export const PLAN_MISSED = "border-dashed border-[#720B03] bg-[#F7E3E0] text-[#4A0802]";
+// Someone worked without being planned: a plain ink box (no tint), always with the words.
+export const WORKED_UNPLANNED = "border-2 border-foreground bg-background text-foreground";
 export const PLAN_ELSEWHERE = "border-dashed border-[#2E9268] text-[#0A4A35]";
 
 // Places by name (Nilesh, 2026-11-15): natural, muted tones. Gasthaus = terracotta/clay,

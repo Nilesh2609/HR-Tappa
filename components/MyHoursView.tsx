@@ -19,10 +19,12 @@ import { BrandBar } from "@/components/BrandBar";
 import { useInAdminShell } from "@/components/admin/AdminShell";
 import { useT } from "@/components/LanguageProvider";
 import {
+  DayStatus,
   NextShift,
   WorkerCalendar,
   calendarRange,
 } from "@/components/WorkerCalendar";
+import { Segmented } from "@/components/Segmented";
 import {
   DAILY_LIMIT_MS,
   DAILY_WARN_MS,
@@ -89,11 +91,14 @@ export function MyHoursView({
   const onBreakSince = current ? pay.get(current._id)?.openBreakSince : undefined;
 
   const todayKey = berlinDateKey(now);
-  // Same arguments as the calendar's first month, so this shares its live query.
-  const calendar = useQuery(
-    api.rota.myCalendar,
-    calendarRange(monthRange(todayKey).from),
-  );
+  // The calendar's month and the chosen day (today to start with). The chosen day is shown in
+  // words as the first row of the shifts table.
+  const [monthStart, setMonthStart] = useState(monthRange(todayKey).from);
+  const [selectedDay, setSelectedDay] = useState(todayKey);
+  const [tab, setTab] = useState<"upcoming" | "worked">("upcoming");
+  const calendar = useQuery(api.rota.myCalendar, calendarRange(monthStart));
+  // Their next planned shifts (the page's own clock drops ones that have started).
+  const upcoming = (calendar?.upcoming ?? []).filter((p) => p.start > now);
   // The 10-hour limit counts the whole day (split days together). The day is the date its
   // shifts started (rule 3): after midnight on a night shift that's still yesterday.
   const limitDayStart = current?.clockIn ?? now;
@@ -335,82 +340,178 @@ export function MyHoursView({
                   days={daysWorked(inMonth)}
                 />
               </dl>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {current ? `${t("Totals include your current shift so far.")} ` : ""}
-                {t(
-                  "Breaks are not paid, so they are taken off. Over 6 hours the law needs a 30-minute break: what you didn't take is taken off too.",
-                )}
-              </p>
+              {current && (
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t("Totals include your current shift so far.")}
+                </p>
+              )}
             </div>
           </div>
 
           <div className="flex min-w-0 flex-col gap-8">
             {/* Calendar: planned (from the Schedule) and worked shifts, past and future. */}
-            <WorkerCalendar now={now} />
+            <WorkerCalendar
+              now={now}
+              monthStart={monthStart}
+              onMonthChange={setMonthStart}
+              selected={selectedDay}
+              onSelect={setSelectedDay}
+              data={calendar}
+            />
             <section
-              aria-labelledby="recent-heading"
+              aria-labelledby="shifts-heading"
               className="flex min-w-0 flex-col gap-2"
             >
-              {/* Section heading like the Staff / Schedule groups: MONO CAPS · count. */}
-              <h2
-                id="recent-heading"
-                className="label-mono flex flex-wrap items-baseline gap-x-2 text-sm"
-              >
-                <span className="font-bold">{t("Worked shifts")}</span>
-                <span className="text-muted-foreground">
-                  · {t("Last 6 weeks")} · {shifts.length}
-                </span>
-              </h2>
-              {groups.size === 0 && (
-                <p className="border-t border-foreground py-3 text-base text-muted-foreground">
-                  {t("No worked shifts in the last 6 weeks.")}
-                </p>
-              )}
-              {/* Like the Timesheet phone list: one ruled list per day, day hours on the right. */}
-              {[...groups.entries()].map(([key, dayShifts]) => {
-                const dayTotal = dayShifts.reduce((t, s) => t + worked(s), 0);
-                return (
-                  <section
-                    key={key}
-                    aria-label={`${formatWeekday(dayShifts[0].clockIn, t.locale)} ${formatDateKey(key)}`}
-                    aria-current={key === todayKey ? "date" : undefined}
-                    className="border-t border-foreground"
-                  >
-                    <div className="flex min-h-11 items-center justify-between gap-2 px-1 pt-1">
-                      <h3 className="label-mono text-sm">
-                        {formatWeekday(dayShifts[0].clockIn, t.locale)}{" "}
-                        {formatDateKey(key)}
-                        {key === todayKey && (
-                          <span className="text-brand"> · {t("Today")}</span>
-                        )}
-                      </h3>
-                      {/* Only for split days: with one shift the row already says it. */}
-                      {dayShifts.length > 1 && dayTotal > 0 && (
-                        <span className="label-mono text-xs whitespace-nowrap">
-                          {/* normal-case: durations read "8h 29m", never "8H 29M". */}
-                          <span className="text-sm font-bold normal-case">
-                            {formatDuration(dayTotal)}
-                          </span>{" "}
-                          {t("worked")}
-                        </span>
-                      )}
-                    </div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                {/* Section heading like the Staff / Schedule groups: MONO CAPS · count. */}
+                <h2
+                  id="shifts-heading"
+                  className="label-mono flex flex-wrap items-baseline gap-x-2 text-sm"
+                >
+                  <span className="font-bold">{t("Shifts")}</span>
+                  <span className="text-muted-foreground">
+                    ·{" "}
+                    {tab === "upcoming"
+                      ? upcoming.length
+                      : t("Last 6 weeks") + " · " + shifts.length}
+                  </span>
+                </h2>
+                <Segmented
+                  label={t("Show")}
+                  options={[
+                    { value: "upcoming", label: t("Upcoming shifts") },
+                    { value: "worked", label: t("Worked shifts") },
+                  ]}
+                  value={tab}
+                  onChange={setTab}
+                />
+              </div>
+              {/* A table: header band, the chosen day first (today to start with), then the list. */}
+              <div className="border-t border-foreground">
+                <div
+                  aria-hidden
+                  className="thead-band grid grid-cols-[5.5rem_1fr_auto] gap-x-3 py-1 pl-2 pr-1 text-xs"
+                >
+                  <span>{t("Date")}</span>
+                  <span>{t("Shift")}</span>
+                  <span className="text-right">{t("Hours")}</span>
+                </div>
+                <DayStatus day={selectedDay} now={now} data={calendar} />
+                {tab === "upcoming" ? (
+                  <>
+                    {upcoming.length === 0 && (
+                      <p className="border-t border-border py-3 pl-2 text-base text-muted-foreground">
+                        {t("No shifts planned yet. Your manager adds them on the schedule.")}
+                      </p>
+                    )}
                     <ul className="divide-y divide-border">
-                      {dayShifts.map((s) => (
-                        <ShiftRow
-                          key={s._id}
-                          shift={s}
-                          isCurrent={s === current}
-                          isForgotten={forgotten.includes(s)}
-                          workedMs={worked(s)}
-                          pay={pay.get(s._id)}
-                          overLimit={dayTotal > DAILY_LIMIT_MS}
-                        />
-                      ))}
+                      {upcoming.map((p, i) => {
+                        const key = berlinDateKey(p.start);
+                        const first = i === 0 || berlinDateKey(upcoming[i - 1].start) !== key;
+                        return (
+                          <li
+                            key={`${p.start}-${i}`}
+                            className="grid grid-cols-[5.5rem_1fr_auto] gap-x-3 py-2 pl-2"
+                          >
+                            <p className="label-mono text-xs">
+                              {first && (
+                                <>
+                                  <span className="font-bold">
+                                    {formatWeekday(p.start, t.locale)}
+                                  </span>
+                                  <span className="block text-muted-foreground">
+                                    {formatDateKey(key).slice(0, 5)}
+                                  </span>
+                                </>
+                              )}
+                            </p>
+                            <div className="flex min-w-0 flex-col gap-1">
+                              <span className="text-lg tabular-nums">
+                                {formatTime(p.start)}–
+                                {p.openEnd ? t("open") : formatTime(p.end)}
+                              </span>
+                              {(p.locationName || p.jobName) && (
+                                <span className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                                  {p.locationName && (
+                                    <PlaceTags names={[p.locationName]} />
+                                  )}
+                                  {p.jobName}
+                                </span>
+                              )}
+                              {!!p.breakMin && (
+                                <span className="text-sm text-muted-foreground">
+                                  {t("{min}m break", { min: p.breakMin })}
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-lg font-semibold tabular-nums">
+                              {p.openEnd
+                                ? "~"
+                                : formatDuration(
+                                    p.end - p.start - (p.breakMin ?? 0) * 60_000,
+                                  )}
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
-                  </section>
-                );
-              })}
+                  </>
+                ) : (
+                  <>
+                    {groups.size === 0 && (
+                      <p className="border-t border-border py-3 pl-2 text-base text-muted-foreground">
+                        {t("No worked shifts in the last 6 weeks.")}
+                      </p>
+                    )}
+                    {/* One ruled block per day: the date in the first column, the day's hours
+                        under it for split days. */}
+                    {[...groups.entries()].map(([key, dayShifts]) => {
+                      const dayTotal = dayShifts.reduce((sum, s) => sum + worked(s), 0);
+                      return (
+                        <ul
+                          key={key}
+                          aria-label={`${formatWeekday(dayShifts[0].clockIn, t.locale)} ${formatDateKey(key)}`}
+                          aria-current={key === todayKey ? "date" : undefined}
+                          className="divide-y divide-border border-t border-border"
+                        >
+                          {dayShifts.map((s, i) => (
+                            <li
+                              key={s._id}
+                              className="grid grid-cols-[5.5rem_1fr] gap-x-3 pl-2"
+                            >
+                              <p className="label-mono pt-3 text-xs">
+                                {i === 0 && (
+                                  <>
+                                    <span className="font-bold">
+                                      {formatWeekday(s.clockIn, t.locale)}
+                                    </span>
+                                    <span className="block text-muted-foreground">
+                                      {formatDateKey(key).slice(0, 5)}
+                                    </span>
+                                    {dayShifts.length > 1 && dayTotal > 0 && (
+                                      <span className="mt-1 block text-sm font-bold normal-case">
+                                        {formatDuration(dayTotal)}
+                                      </span>
+                                    )}
+                                  </>
+                                )}
+                              </p>
+                              <ShiftRow
+                                shift={s}
+                                isCurrent={s === current}
+                                isForgotten={forgotten.includes(s)}
+                                workedMs={worked(s)}
+                                pay={pay.get(s._id)}
+                                overLimit={dayTotal > DAILY_LIMIT_MS}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
             </section>
           </div>
         </div>
@@ -508,7 +609,7 @@ function ShiftRow({
     shift.source === "manual" ||
     shift.changedByManager;
   return (
-    <li
+    <div
       onClick={long ? rowToggleClick(toggle) : undefined}
       className={`flex flex-col gap-1.5 py-2 pl-1 ${long ? "cursor-pointer" : ""} ${open ? "bg-muted/50" : ""}`}
     >
@@ -596,6 +697,6 @@ function ShiftRow({
             : t("Changed by your manager: “{reason}”", { reason })}
         </p>
       )}
-    </li>
+    </div>
   );
 }

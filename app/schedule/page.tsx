@@ -30,11 +30,12 @@ import {
 } from "@/components/ui/select";
 import {
   StatusTag,
-  statusLabel,
   placeColor,
   PLAN_OK,
   PLAN_REPLAN,
   PLAN_ELSEWHERE,
+  PLAN_MISSED,
+  WORKED_UNPLANNED,
   planFlagText,
   replanLabel,
   shiftFlag,
@@ -54,6 +55,14 @@ import {
   weekDateKeys,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
+import { MissedWord, UnplannedBox, WorkedLine } from "@/components/rota/WorkedBits";
+import {
+  planOutcome,
+  unplannedWork,
+  workedFlags,
+  workedFor,
+  type PlanOutcome,
+} from "@/lib/scheduleStatus";
 import {
   formatPlannedTotal,
   planRange,
@@ -146,6 +155,23 @@ export default function SchedulePage() {
   // Counts people, not shifts: a split day (two shifts) is still one person.
   const uniquePeople = (plans: { employeeId: Id<"employees"> }[]) =>
     new Set(plans.map((p) => p.employeeId)).size;
+  // What became of each plan (worked / missed / not coming / still ahead), and what was
+  // worked without a plan (2026-11-16). Before the first clock reading nothing counts as missed.
+  const workedAll = week?.worked ?? [];
+  const allPlans = [...(week?.plans ?? []), ...(week?.elsewhere ?? [])];
+  const workedOfPerson = (id: string) => workedAll.filter((w) => w.employeeId === id);
+  const plansOfPerson = (id: string) => allPlans.filter((p) => p.employeeId === id);
+  const outcomeOf = (p: Plan): PlanOutcome =>
+    now === null
+      ? "upcoming"
+      : planOutcome(p, workedOfPerson(p.employeeId), plansOfPerson(p.employeeId), now);
+  const workedBy = (p: Plan) =>
+    workedFor(p, workedOfPerson(p.employeeId), plansOfPerson(p.employeeId));
+  // Worked at THIS place on that day, and no plan (anywhere) covers it.
+  const unplannedHere = (personId: string, date: string) =>
+    unplannedWork(workedOfPerson(personId), plansOfPerson(personId)).filter(
+      (w) => w.date === date && w.locationId === placeId,
+    );
   // Status has no dates yet ("sick from now until changed back"), so only shifts from today
   // on are flagged; past days stay as they were.
   const flagFor = (plan: Plan): PlanFlag | null => {
@@ -389,6 +415,33 @@ export default function SchedulePage() {
         <LoadingBlocks />
       ) : (
         <>
+          {/* What happened this week at this place, in one mono line, then the colour key. */}
+          {now !== null && (
+            <WeekStatus
+              plans={week.plans.filter((p) => !chosen || p.employeeId === chosen._id)}
+              outcomeOf={outcomeOf}
+              unplanned={shownPeople.reduce(
+                (n, x) => n + days.reduce((m, d) => m + unplannedHere(x._id, d).length, 0),
+                0,
+              )}
+              over10={
+                new Set(
+                  workedAll
+                    .filter(
+                      (w) =>
+                        w.locationId === placeId &&
+                        (!chosen || w.employeeId === chosen._id) &&
+                        workedFlags(
+                          w,
+                          workedOfPerson(w.employeeId).filter((x) => x.date === w.date),
+                          now,
+                        ).over10,
+                    )
+                    .map((w) => `${w.employeeId}|${w.date}`),
+                ).size
+              }
+            />
+          )}
           {/* Phones: the people list (status and notes) is below the days. The old summary
               sentence above the table was removed (2026-11-15); "Everyone" in the Person
               picker is the way back from one person. */}
@@ -469,6 +522,7 @@ export default function SchedulePage() {
                   <ul className="flex flex-col gap-1">
                     {dayPlans.map((p) => {
                       const flag = flagFor(p);
+                      const outcome = outcomeOf(p);
                       return (
                         <li key={p._id}>
                           <button
@@ -476,7 +530,11 @@ export default function SchedulePage() {
                             onClick={() => openEdit(p)}
                             className={cn(
                               "flex min-h-12 w-full items-baseline justify-between gap-3 border px-2 py-2 text-left hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
-                              flag ? `border-2 ${PLAN_REPLAN}` : PLAN_OK,
+                              flag
+                                ? `border-2 ${PLAN_REPLAN}`
+                                : outcome === "missed"
+                                  ? `border-2 ${PLAN_MISSED}`
+                                  : PLAN_OK,
                             )}
                           >
                             <span className="flex min-w-0 flex-col">
@@ -497,6 +555,14 @@ export default function SchedulePage() {
                                   {jobName(p.jobId)}
                                 </span>
                               )}
+                              {outcome === "worked" && now !== null && (
+                                <WorkedLine
+                                  shifts={workedBy(p)}
+                                  workedOfPerson={workedOfPerson(p.employeeId)}
+                                  now={now}
+                                />
+                              )}
+                              {outcome === "missed" && !flag && <MissedWord />}
                             </span>
                             <span className="flex shrink-0 flex-col items-end">
                               <span className="text-base whitespace-nowrap tabular-nums">
@@ -512,6 +578,26 @@ export default function SchedulePage() {
                         </li>
                       );
                     })}
+                    {now !== null &&
+                      people
+                        .filter((x) => !chosen || x._id === chosen._id)
+                        .flatMap((x) =>
+                          unplannedHere(x._id, d).map((w) => ({ w, x })),
+                        )
+                        .map(({ w, x }) => (
+                          <li key={w._id} className="flex items-start gap-2">
+                            <span className="min-w-0 flex-1">
+                              <span className="label-mono block px-1 text-xs text-muted-foreground">
+                                {x.name}
+                              </span>
+                              <UnplannedBox
+                                shift={w}
+                                workedOfPerson={workedOfPerson(x._id)}
+                                now={now}
+                              />
+                            </span>
+                          </li>
+                        ))}
                     {dayElsewhere.map((p) => (
                       <li
                         key={p._id}
@@ -793,6 +879,7 @@ export default function SchedulePage() {
                         {days.map((d) => {
                           const cell = mine.filter((p) => p.date === d);
                           const other = away.filter((p) => p.date === d);
+                          const unplanned = unplannedHere(person._id, d);
                           return (
                             <td
                               key={d}
@@ -803,6 +890,7 @@ export default function SchedulePage() {
                                   // Green = planned. Sick, on vacation, Not coming…: orange
                                   // with the word ("SICK · REPLAN"), so it stands out.
                                   const flag = flagFor(p);
+                                  const outcome = outcomeOf(p);
                                   return (
                                     <button
                                       key={p._id}
@@ -814,12 +902,16 @@ export default function SchedulePage() {
                                           name: person.name,
                                           day: `${dayName(d, t)} ${formatDateKey(d)}`,
                                           times: planRangeLong(p, t),
-                                          details: `${planBreak(p, t)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag, t)}` : ""}`,
+                                          details: `${planBreak(p, t)}${jobName(p.jobId) ? `, ${jobName(p.jobId)}` : ""}${flag ? `, ${planFlagText(flag, t)}` : ""}${outcome === "missed" ? `, ${t("Missed")}` : ""}`,
                                         },
                                       )}
                                       className={cn(
                                         "min-h-11 border px-1 py-1 text-left text-[0.8125rem] whitespace-nowrap tabular-nums hover:border-foreground hover:bg-foreground hover:text-background focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
-                                        flag ? `border-2 ${PLAN_REPLAN}` : PLAN_OK,
+                                        flag
+                                          ? `border-2 ${PLAN_REPLAN}`
+                                          : outcome === "missed"
+                                            ? `border-2 ${PLAN_MISSED}`
+                                            : PLAN_OK,
                                       )}
                                     >
                                       {timeRange(p)}
@@ -849,6 +941,15 @@ export default function SchedulePage() {
                                           {jobName(p.jobId)}
                                         </span>
                                       )}
+                                      {/* What really happened: worked (with the times) or missed. */}
+                                      {outcome === "worked" && now !== null && (
+                                        <WorkedLine
+                                          shifts={workedBy(p)}
+                                          workedOfPerson={workedOfPerson(person._id)}
+                                          now={now}
+                                        />
+                                      )}
+                                      {outcome === "missed" && !flag && <MissedWord />}
                                     </button>
                                   );
                                 })}
@@ -877,6 +978,15 @@ export default function SchedulePage() {
                                     {timeRange(p)}
                                   </span>
                                 ))}
+                                {now !== null &&
+                                  unplanned.map((w) => (
+                                    <UnplannedBox
+                                      key={w._id}
+                                      shift={w}
+                                      workedOfPerson={workedOfPerson(person._id)}
+                                      now={now}
+                                    />
+                                  ))}
                                 {cell.length === 0 && (
                                   <button
                                     type="button"
@@ -940,5 +1050,49 @@ export default function SchedulePage() {
       />
       <NoteDialog person={notePerson} onClose={() => setNotePerson(null)} />
     </AdminPage>
+  );
+}
+
+/**
+ * One mono line with what happened this week: worked, missed, not coming, worked without a
+ * plan, days over 10 hours, then the colour key (every box also carries its word).
+ */
+function WeekStatus({
+  plans,
+  outcomeOf,
+  unplanned,
+  over10,
+}: {
+  plans: Plan[];
+  outcomeOf: (p: Plan) => PlanOutcome;
+  unplanned: number;
+  over10: number;
+}) {
+  const t = useT();
+  const outcomes = plans.map(outcomeOf);
+  const n = (o: PlanOutcome) => outcomes.filter((x) => x === o).length;
+  const item = (count: number, label: string, alert = false) => (
+    <span className={cn("whitespace-nowrap", alert && count > 0 && "font-bold text-brand")}>
+      <span className="font-bold tabular-nums">{count}</span> {label}
+    </span>
+  );
+  const key = "inline-block h-3 w-5 border align-[-2px]";
+  return (
+    <section aria-label={t("This week at a glance")} className="flex flex-col gap-2 border-y border-foreground py-2">
+      <p className="label-mono flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        {item(n("worked"), t("worked"))}
+        {item(n("missed"), t("missed"), true)}
+        {item(n("not_coming"), t("not coming"), true)}
+        {item(unplanned, t("worked, not planned"))}
+        {item(over10, t("days over 10h"), true)}
+      </p>
+      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span><span aria-hidden className={cn(key, PLAN_OK)} /> {t("Planned")}</span>
+        <span><span aria-hidden className={cn(key, PLAN_OK, "text-center leading-3")}>✓</span> {t("Worked as planned")}</span>
+        <span><span aria-hidden className={cn(key, "border-2", PLAN_MISSED)} /> {t("Missed")}</span>
+        <span><span aria-hidden className={cn(key, WORKED_UNPLANNED)} /> {t("Worked, not planned")}</span>
+        <span><span aria-hidden className={cn(key, "border-2", PLAN_REPLAN)} /> {t("Needs re-planning")}</span>
+      </p>
+    </section>
   );
 }
