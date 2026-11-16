@@ -27,21 +27,13 @@ function row(over: Partial<ExportRow>): ExportRow {
   };
 }
 
-async function sheets(rows: ExportRow[]) {
-  const buffer = await buildHoursWorkbook({
-    from: day,
-    to: day,
-    employeeName: null,
-    rows,
-  });
+async function sheet(rows: ExportRow[]) {
+  const buffer = await buildHoursWorkbook({ from: day, to: day, employeeName: null, rows });
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
-  const values = (name: string) => {
-    const out: unknown[][] = [];
-    wb.getWorksheet(name)!.eachRow((r) => out.push((r.values as unknown[]).slice(1)));
-    return out;
-  };
-  return { shifts: values("Shifts"), totals: values("Totals") };
+  const out: unknown[][] = [];
+  wb.worksheets[0].eachRow((r) => out.push((r.values as unknown[]).slice(1)));
+  return { names: wb.worksheets.map((w) => w.name), rows: out };
 }
 
 describe("export check (Fix first / Export anyway)", () => {
@@ -61,64 +53,44 @@ describe("export check (Fix first / Export anyway)", () => {
   });
 });
 
-describe("Excel file", () => {
-  it("totals are grouped by person, not by name (two staff with the same name)", async () => {
-    const { totals } = await sheets([
-      row({ employeeId: "a", name: "Anna Klein", clockIn: at(8), clockOut: at(12) }),
-      row({ employeeId: "b", name: "Anna Klein", clockIn: at(8), clockOut: at(14) }),
+describe("Excel file (one simple sheet, 2026-11-17)", () => {
+  it("one sheet: Date, In, Out, Break, Place, then the total time worked", async () => {
+    const { names, rows } = await sheet([
+      row({ breakMs: 30 * 60_000, paidMs: 7.5 * H, locationName: "Gasthaus" }),
+      row({ clockIn: at(17), clockOut: at(20), locationName: "Hotel" }),
     ]);
-    const anna = totals.filter((r) => r[0] === "Anna Klein");
-    expect(anna).toHaveLength(2);
-    expect(anna.map((r) => r[2]).sort()).toEqual([4, 6]);
-    const everyone = totals.find((r) => r[0] === "Everyone")!;
-    expect(everyone[2]).toBe(10);
+    expect(names).toEqual(["Timesheet"]);
+    expect(rows[0]).toEqual(["Date", "In", "Out", "Break", "Place"]);
+    expect(rows[1].slice(1)).toEqual(["08:00", "16:00", "0h 30m", "Gasthaus"]);
+    expect(rows[2].slice(1)).toEqual(["17:00", "20:00", "0h 0m", "Hotel"]);
+    // The blank row isn't returned by eachRow; the last row is the total (7h 30m + 3h).
+    expect(rows[rows.length - 1]).toEqual(["Total time worked", "10h 30m"]);
   });
 
-  it("removed and open shifts get no hours, so a column SUM matches the totals", async () => {
-    const { shifts, totals } = await sheets([
+  it("removed shifts are left out; an open shift is listed but not counted", async () => {
+    const { rows } = await sheet([
       row({}),
       row({ clockIn: at(17), clockOut: undefined }),
       row({ clockIn: at(6), clockOut: at(7), voided: true }),
     ]);
-    const body = shifts.slice(2); // title row, header row (blank row isn't returned)
-    const hours = body.map((r) => r[6]).filter((h) => typeof h === "number");
-    expect(hours).toEqual([8]);
-    const leon = totals.find((r) => r[0] === "Leon Fischer")!;
-    expect(leon[1]).toBe(1);
-    expect(leon[2]).toBe(8);
-    expect(leon[4]).toBe("1 shift without clock-out time");
+    expect(rows).toHaveLength(4); // header, 2 shifts, total
+    expect(rows[2].slice(1, 3)).toEqual(["17:00", ""]);
+    expect(rows[3]).toEqual(["Total time worked", "8h 0m"]);
   });
 
   it("night shifts show (+1) and stay on their start date (rule 3)", async () => {
-    const { shifts } = await sheets([row({ clockIn: at(22), clockOut: at(22) + 8 * H })]);
-    const r = shifts[2];
-    expect(r[4]).toBe("22:00");
-    expect(r[5]).toBe("06:00 (+1)");
-    expect(r[6]).toBe(8);
+    const { rows } = await sheet([row({ clockIn: at(22), clockOut: at(22) + 8 * H })]);
+    expect(rows[1].slice(1, 3)).toEqual(["22:00", "06:00 (+1)"]);
   });
 
-  it("an unchecked long day is marked in the notes", async () => {
-    const { shifts } = await sheets([row({ clockIn: at(6), clockOut: at(17), dayTotalMs: 11 * H })]);
-    expect(String(shifts[2][11])).toContain("OVER 10H (day 11h 0m) not checked yet");
-  });
-
-  it("breaks: Break (min) and Paid hours columns; Totals use paid hours", async () => {
-    const { shifts, totals } = await sheets([
-      row({ breakMs: 30 * 60_000, paidMs: 7.5 * H, breakNote: "12:00–12:30 (30m)" }),
+  it("more than one person: a Name column comes first", async () => {
+    const { rows } = await sheet([
+      row({ employeeId: "a", name: "Anna Klein" }),
+      row({ employeeId: "b", name: "=HYPERLINK(\"x\")" }),
     ]);
-    expect(shifts[1].slice(6, 10)).toEqual(["Clocked hours", "Break (min)", "Paid hours", "Paid"]);
-    const r = shifts[2];
-    expect(r[6]).toBe(8); // clocked
-    expect(r[7]).toBe(30); // break minutes
-    expect(r[8]).toBe(7.5); // paid, exact decimal
-    expect(r[9]).toBe("7h 30m");
-    expect(String(r[11])).toContain("Breaks: 12:00–12:30 (30m)");
-    expect(totals.find((t) => t[0] === "Everyone")![2]).toBe(7.5);
-  });
-
-  it("formula-like text is stored as text", async () => {
-    const { shifts } = await sheets([row({ name: "=HYPERLINK(\"x\")" })]);
-    expect(shifts[2][2]).toBe("=HYPERLINK(\"x\")");
+    expect(rows[0]).toEqual(["Name", "Date", "In", "Out", "Break", "Place"]);
+    expect(rows[2][0]).toBe("=HYPERLINK(\"x\")"); // formula-like text stays text
+    expect(rows[rows.length - 1]).toEqual(["", "Total time worked", "16h 0m"]);
   });
 
   it("file name: umlauts and ß made plain", () => {
