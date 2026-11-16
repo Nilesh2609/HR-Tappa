@@ -251,6 +251,10 @@ export const seed = internalMutation({
     splitDay: v.optional(v.boolean()), // Renn has two plans today (Hotel morning, Gasthaus evening)
     // Leon worked 24.10.2026 22:00 – 25.10.2026 04:00 (the night the clocks go back).
     octoberNight: v.optional(v.boolean()),
+    // Sabrina's calendar shows every day state (2026-11-17): a missed Gasthaus plan two days
+    // ago, a forgotten clock-out 6 days ago, an unchecked day over 10h 8 days ago, and
+    // upcoming plans at the Gasthaus as well as the Hotel.
+    workerCalendar: v.optional(v.boolean()),
     // The "Phone battery dead" manual shift gets a change history (added, then edited).
     // Only for code that has `shifts.history` (2026-11-08 and later).
     history: v.optional(v.boolean()),
@@ -614,6 +618,18 @@ export const seed = internalMutation({
       }
       const tomorrow = addDays(today, 1);
       await plan("sabrina", "Hotel", at(tomorrow, "17:00"), at(tomorrow, "21:00"), true);
+    }
+
+    if (args.workerCalendar) {
+      const d = (n: number) => addDays(today, n);
+      await plan("sabrina", "Gasthaus", at(d(-2), "09:00"), at(d(-2), "12:30")); // missed
+      // Never clocked out. Saved with an end first, so only that day's shift is replaced
+      // (an open row would drop every later loop shift up to now), then the end is removed.
+      const open = await work("sabrina", "Hotel", at(d(-6), "13:58"), at(d(-6), "22:00"));
+      await ctx.db.patch(open, { clockOut: undefined });
+      await work("sabrina", "Hotel", at(d(-8), "08:00"), at(d(-8), "19:30")); // over 10h
+      await plan("sabrina", "Gasthaus", at(d(3), "10:00"), at(d(3), "14:00"));
+      await plan("sabrina", "Gasthaus", at(d(5), "18:00"), at(d(5), "22:00"));
     }
 
     // An edited and a manual shift from earlier this week or last week, for the audit notes.

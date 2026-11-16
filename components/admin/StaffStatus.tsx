@@ -37,12 +37,13 @@ export const STATUS_ORDER: StaffStatus[] = [
   "training",
 ];
 
-// Colour coding (Nilesh, 2026-11-07; Training amber since 2026-11-15): soft tints with dark text (readable, AA contrast), and
+// Colour coding (Nilesh, 2026-11-07; Training amber since 2026-11-15; On vacation rose since
+// 2026-11-17, because Hotel is blue now): soft tints with dark text (readable, AA contrast), and
 // the word is always written on the tag, so colour is never the only signal. Places and
 // statuses use different colours, so a place tag can't be mistaken for a status.
 const STATUS_COLORS: Record<StaffStatus, string> = {
   working: "", // quiet text, see StatusTag
-  vacation: "border-[#8FA6CF] bg-[#DAE3F3] text-[#1F3B66]",
+  vacation: "border-[#C2649A] bg-[#F7DAEA] text-[#6A1747]",
   sick: "border-[#D9A09A] bg-[#F6DAD7] text-[#720B03]",
   off: "border-[#B9B5AC] bg-[#E7E5E0] text-[#3A3A3A]",
   training: "border-[#C9A227] bg-[#F6EBB8] text-[#574200]",
@@ -114,17 +115,18 @@ export const PLAN_MISSED = "border-dashed border-[#720B03] bg-[#F7E3E0] text-[#4
 export const WORKED_UNPLANNED = "border-2 border-foreground bg-background text-foreground";
 export const PLAN_ELSEWHERE = "border-dashed border-[#2E9268] text-[#0A4A35]";
 
-// Places by name (Nilesh, 2026-11-15): natural, muted tones. Gasthaus = terracotta/clay,
-// Hotel = sage/olive (yellow-grey, unlike the Schedule's cool mint "planned" green), Office = plum.
-// Text on tint ≥ 7:1. Any other place gets the next colour from the spare list.
+// Places by name (Nilesh, 2026-11-17): Hotel = blue, Gasthaus = purple, Office = steel teal.
+// Soft tint, darker border, dark text (text on tint ≥ 7:1). Hues kept clear of the statuses
+// (vacation rose, sick red, training amber, day off grey) and the Schedule shift states (mint,
+// deep green, orange, maroon). Any other place gets the next colour from the spare list.
 const PLACE_COLORS: Record<string, string> = {
-  gasthaus: "border-[#B5693F] bg-[#EFD5C2] text-[#6B2F12]",
-  hotel: "border-[#8A9868] bg-[#E0E6D2] text-[#3A4521]",
-  office: "border-[#B58AB1] bg-[#ECDDEB] text-[#5A2A57]",
+  hotel: "border-[#5B82C0] bg-[#DCE6F6] text-[#173A6B]",
+  gasthaus: "border-[#8E6BC2] bg-[#E6DCF2] text-[#3F2366]",
+  office: "border-[#6E98A3] bg-[#D6E6EA] text-[#1E4650]",
 };
 const SPARE_PLACE_COLORS = [
-  "border-[#6E98A3] bg-[#D6E6EA] text-[#1E4650]",
-  "border-[#8E9BB0] bg-[#E2E6EE] text-[#2D3A4F]",
+  "border-[#8A9868] bg-[#E0E6D2] text-[#3A4521]", // sage
+  "border-[#B5693F] bg-[#EFD5C2] text-[#6B2F12]", // clay
 ];
 
 export function placeColor(name: string): string {
