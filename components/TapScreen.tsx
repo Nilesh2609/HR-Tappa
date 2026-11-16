@@ -1000,7 +1000,7 @@ function Screen({
       className={`flex min-h-dvh flex-1 flex-col px-6 pt-6 pb-8 ${TONES[tone]}`}
     >
       <p className="label-mono mx-auto w-full max-w-md border-b border-current pb-2 text-sm">
-        HR-Tappa · Hotel Rennschuh
+        {t("Hotel Rennschuh · Shift management")}
       </p>
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 py-8">
         {/* The status region makes screen readers announce the result; the h1 stays a heading. */}

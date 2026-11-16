@@ -1557,4 +1557,8 @@ export const de: Record<string, string> = {
     "Höchstens {n} Orte",
   "Place not found":
     "Ort nicht gefunden",
+  "Shift management":
+    "Schichtmanagement",
+  "Hotel Rennschuh · Shift management":
+    "Hotel Rennschuh · Schichtmanagement",
 };
