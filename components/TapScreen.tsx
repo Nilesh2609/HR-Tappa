@@ -1055,7 +1055,7 @@ function Screen({
             href="/me"
             className="inline-flex h-14 w-full items-center justify-center border-2 border-current text-xl font-semibold focus-visible:outline-current"
           >
-            {t("See my hours")}
+            {t("See my schedule")}
           </Link>
         )}
         {/* Shared or borrowed phone: say whose account it is and what to do. */}

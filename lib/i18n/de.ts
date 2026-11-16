@@ -233,8 +233,6 @@ export const de: Record<string, string> = {
     "Bleiben Sie hier, bis Sie „Eingestempelt“ oder „Ausgestempelt“ sehen.",
   "All done. You can lock your phone.":
     "Fertig. Sie können Ihr Handy sperren.",
-  "See my hours":
-    "Meine Stunden ansehen",
   "Not you? This was recorded for {person}. Sign out, then tell your manager.":
     "Nicht Sie? Das wurde für {person} erfasst. Melden Sie sich ab und sagen Sie es Ihrer Leitung.",
   "Not you? Sign out. Nothing was recorded.":
@@ -289,10 +287,6 @@ export const de: Record<string, string> = {
     "Pausen werden nicht bezahlt und daher abgezogen. Bei über 6 Stunden verlangt das Gesetz 30 Minuten Pause: Was Sie nicht genommen haben, wird ebenfalls abgezogen.",
   "Worked shifts":
     "Gearbeitete Schichten",
-  "Last 6 weeks":
-    "Letzte 6 Wochen",
-  "No worked shifts in the last 6 weeks.":
-    "Keine gearbeiteten Schichten in den letzten 6 Wochen.",
   "Today":
     "Heute",
   "worked":
@@ -301,30 +295,14 @@ export const de: Record<string, string> = {
     "jetzt",
   "no clock-out":
     "kein Ausstempeln",
-  "+{min} min by law":
-    "+{min} Min. gesetzlich",
   "+1 day":
     "+1 Tag",
-  "Hide the full reason":
-    "Vollständigen Grund ausblenden",
-  "Show the full reason":
-    "Vollständigen Grund anzeigen",
-  "Hide":
-    "Ausblenden",
-  "Show all":
-    "Alles anzeigen",
   "Over 10h":
     "Über 10 Std.",
   "Added by hand":
     "Von Hand hinzugefügt",
   "Edited":
     "Bearbeitet",
-  "Breaks {parts} · {duration} not paid":
-    "Pausen {parts} · {duration} unbezahlt",
-  "Added by your manager: “{reason}”":
-    "Von Ihrer Leitung hinzugefügt: „{reason}“",
-  "Changed by your manager: “{reason}”":
-    "Von Ihrer Leitung geändert: „{reason}“",
   "{n} day":
     "{n} Tag",
   "{n} days":
@@ -1549,8 +1527,6 @@ export const de: Record<string, string> = {
     "Schichtmanagement",
   "Hotel Rennschuh · Shift management":
     "Hotel Rennschuh · Schichtmanagement",
-  "Upcoming shifts":
-    "Kommende Schichten",
   "Shift":
     "Schicht",
   "not worked":
@@ -1655,4 +1631,14 @@ export const de: Record<string, string> = {
     "Wählen Sie jetzt den letzten Tag.",
   "Choose the first day, then the last day.":
     "Wählen Sie den ersten Tag, dann den letzten Tag.",
+  "See my schedule":
+    "Meinen Dienstplan ansehen",
+  "My schedule":
+    "Mein Dienstplan",
+  "My timesheet":
+    "Mein Stundenzettel",
+  "All your worked shifts and hours, month by month (21st to 20th).":
+    "Alle Ihre gearbeiteten Schichten und Stunden, Monat für Monat (21. bis 20.).",
+  "confirmed: “{reason}”":
+    "bestätigt: „{reason}“",
 };

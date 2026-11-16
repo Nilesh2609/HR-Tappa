@@ -376,10 +376,12 @@ export function ShiftDetails({
             {r.dayRunning
               ? t("still clocked in, check it after they clock out")
               : r.dayCheck
-                ? t("confirmed: “{reason}” · {name}", {
-                    reason: r.dayCheck.reason,
-                    name: r.dayCheck.byName,
-                  })
+                ? r.dayCheck.byName
+                  ? t("confirmed: “{reason}” · {name}", {
+                      reason: r.dayCheck.reason,
+                      name: r.dayCheck.byName,
+                    })
+                  : t("confirmed: “{reason}”", { reason: r.dayCheck.reason })
                 : t("over 10 hours, needs check")}
           </span>
           {f.needsCheck && onReviewDay && (
@@ -484,10 +486,12 @@ export function HoursCards({
   today,
   plannedFor,
   plannedOnly,
+  readOnly = false,
   onEdit,
   onVoid,
   onReviewDay,
 }: {
+  readOnly?: boolean; // own timesheet: no Review / Edit / Remove
   rows: HoursRow[];
   now: number;
   today?: string | null;
@@ -559,6 +563,7 @@ export function HoursCards({
                     row={it.row}
                     now={now}
                     planned={plannedFor?.get(it.row._id)}
+                    readOnly={readOnly}
                     onEdit={onEdit}
                     onVoid={onVoid}
                     onReviewDay={onReviewDay}
@@ -584,6 +589,7 @@ function ShiftItem({
   row: r,
   now,
   planned,
+  readOnly = false,
   onEdit,
   onVoid,
   onReviewDay,
@@ -591,6 +597,7 @@ function ShiftItem({
   row: HoursRow;
   now: number;
   planned?: PlanRow[];
+  readOnly?: boolean;
   onEdit: (row: HoursRow) => void;
   onVoid: (row: HoursRow) => void;
   onReviewDay?: (row: HoursRow) => void;
@@ -625,7 +632,7 @@ function ShiftItem({
         </p>
       )}
       {open && <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />}
-      {!r.voided && (
+      {!r.voided && !readOnly && (
         // The table's row actions (RowAction), aligned with the text above.
         <div className="-ml-3 flex">
           {f.needsCheck && onReviewDay && (

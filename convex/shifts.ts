@@ -804,7 +804,12 @@ export const list = query({
     ),
   }),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    // Admins see everyone. Everyone else (workers, managers) gets their OWN timesheet only
+    // (Nilesh 2026-11-17), decided here on the server, whatever the page asks for: no other
+    // people, no removed shifts, and no names of who changed or checked something (rule 5;
+    // workers never see which manager edited, decision 2026-11-05).
+    const me = await requireEmployee(ctx);
+    const own = me.role !== "admin";
     if (!isDateKey(args.from) || !isDateKey(args.to))
       throw new ConvexError("Pick valid dates");
     const span = daysBetween(args.from, args.to);
@@ -814,7 +819,7 @@ export const list = query({
       throw new ConvexError("Pick a range of 3 months or less");
 
     const { start, end } = utcWindowForDates(args.from, args.to);
-    const employeeId = args.employeeId;
+    const employeeId = own ? me._id : args.employeeId;
     const candidates =
       employeeId !== undefined
         ? await ctx.db
@@ -836,6 +841,7 @@ export const list = query({
     const inRange = candidates.filter((s) => {
       const date = berlinDateKey(s.clockIn);
       if (date < args.from || date > args.to) return false; // outside the Berlin dates asked for
+      if (own && s.voided) return false; // removed shifts are an admin matter
       return args.locationId === undefined || s.locationId === args.locationId;
     });
     if (inRange.length > MAX_ROWS) return { tooMany: true, rows: [] };
@@ -865,7 +871,7 @@ export const list = query({
         if (checkCovers(check, finished))
           day.check = {
             reason: check.reason,
-            byName: await nameOf(check.confirmedBy),
+            byName: own ? "" : await nameOf(check.confirmedBy),
           };
       }
       days.set(key, day);
@@ -876,7 +882,7 @@ export const list = query({
       const date = berlinDateKey(s.clockIn);
       const day = days.get(`${s.employeeId}|${date}`);
       const history = [];
-      for (const h of s.history ?? [])
+      for (const h of own ? [] : (s.history ?? []))
         history.push({
           action: h.action,
           byName: await nameOf(h.by),
@@ -901,7 +907,7 @@ export const list = query({
         edited: s.editedBy !== undefined,
         editReason: s.editReason,
         editedByName:
-          s.editedBy !== undefined ? await nameOf(s.editedBy) : undefined,
+          !own && s.editedBy !== undefined ? await nameOf(s.editedBy) : undefined,
         originalClockIn: s.originalClockIn,
         originalClockOut: s.originalClockOut,
         voided: s.voided === true,

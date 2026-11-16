@@ -918,7 +918,9 @@ export const plannedRange = query({
     }),
   ),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    // Admins: everyone. Everyone else: only their own plans (own timesheet, 2026-11-17).
+    const me = await requireEmployee(ctx);
+    if (me.role !== "admin") args = { ...args, employeeId: me._id };
     if (!isDateKey(args.from) || !isDateKey(args.to))
       throw new ConvexError("Pick valid dates");
     const span = daysBetween(args.from, args.to);

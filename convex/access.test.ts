@@ -72,7 +72,7 @@ function cases(): Case[] {
     { name: "jobs.list", level: "planner", call: (c) => c.query(api.jobs.list, {}) },
     // Admins only (hours, staff, stickers, dashboard).
     { name: "shifts.openNow", level: "admin", call: (c) => c.query(api.shifts.openNow, {}) },
-    { name: "shifts.list", level: "admin", call: (c) => c.query(api.shifts.list, plan) },
+    { name: "shifts.list", level: "employee", call: (c) => c.query(api.shifts.list, plan) },
     { name: "shifts.longDays", level: "admin", call: (c) => c.query(api.shifts.longDays, {}) },
     { name: "shifts.dayDetail", level: "admin", call: (c) => c.query(api.shifts.dayDetail, { employeeId: s.other, date: "2026-11-10" }) },
     { name: "shifts.confirmLongDay", level: "admin", call: (c) => c.mutation(api.shifts.confirmLongDay, { employeeId: s.other, date: "2026-11-09", reason: "Busy evening", seenTotalMs: 0 }) },
@@ -87,7 +87,7 @@ function cases(): Case[] {
     { name: "locations.list", level: "admin", call: (c) => c.query(api.locations.list, {}) },
     { name: "locations.create", level: "admin", call: (c) => c.mutation(api.locations.create, { name: "Office" }) },
     { name: "locations.rotateToken", level: "admin", call: (c) => c.mutation(api.locations.rotateToken, { id: s.hotel }) },
-    { name: "rota.plannedRange", level: "admin", call: (c) => c.query(api.rota.plannedRange, { from: "2026-11-09", to: "2026-11-15" }) },
+    { name: "rota.plannedRange", level: "employee", call: (c) => c.query(api.rota.plannedRange, { from: "2026-11-09", to: "2026-11-15" }) },
     { name: "report.activity", level: "admin", call: (c) => c.query(api.report.activity, { from: "2026-11-09", to: "2026-11-15", now: 1_800_000_000_000 }) },
     { name: "rota.today", level: "admin", call: (c) => c.query(api.rota.today, { date: "2026-11-10" }) },
     { name: "rota.setAbsence", level: "admin", call: (c) => c.mutation(api.rota.setAbsence, { id: planId }) },
@@ -204,6 +204,28 @@ describe("rule 5: workers only see their own data", () => {
     expect(cal.planned).toHaveLength(1);
     expect(cal.worked).toHaveLength(0);
     expect(JSON.stringify(cal)).not.toContain("Fridays");
+  });
+
+  it("shifts.list and rota.plannedRange give a worker only their own timesheet, without names of editors", async () => {
+    const D = "2026-11-12";
+    await insertPlan(t, s.worker, s.gasthaus, berlin(D, "08:00"), berlin(D, "16:00"), s.manager);
+    await insertPlan(t, s.other, s.gasthaus, berlin(D, "08:00"), berlin(D, "16:00"), s.manager);
+    const mine = await insertShift(t, s.worker, s.gasthaus, NOW - 5 * HOUR, NOW - 2 * HOUR);
+    await insertShift(t, s.other, s.gasthaus, NOW - 4 * HOUR, NOW - HOUR);
+    await t.run((ctx) =>
+      ctx.db.patch(mine, { editedBy: s.admin, editedAt: NOW, editReason: "Wrong time" }),
+    );
+    const range = { from: "2026-11-01", to: "2026-11-20" };
+    // Asking for someone else is ignored: still only their own.
+    const list = await s.as(s.worker).query(api.shifts.list, { ...range, employeeId: s.other });
+    expect(list.rows.map((r) => r.employeeId)).toEqual([s.worker]);
+    expect(list.rows[0].editedByName).toBeUndefined();
+    expect(list.rows[0].editReason).toBe("Wrong time");
+    const plans = await s.as(s.worker).query(api.rota.plannedRange, { ...range, employeeId: s.other });
+    expect(plans.every((p) => p.employeeId === s.worker)).toBe(true);
+    // The admin still sees everyone.
+    const all = await s.as(s.admin).query(api.shifts.list, range);
+    expect(new Set(all.rows.map((r) => r.employeeId)).size).toBe(2);
   });
 
   it("employees.me never returns the private note", async () => {
