@@ -29,7 +29,7 @@ export function BrandBar({
         >
           <span
             aria-hidden
-            className="flex size-10 items-center justify-center bg-brand text-lg font-bold text-brand-foreground"
+            className="flex size-10 shrink-0 items-center justify-center bg-brand text-lg font-bold text-brand-foreground"
           >
             HR
           </span>

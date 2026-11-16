@@ -3,7 +3,7 @@
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import { SignOutButton } from "@clerk/nextjs";
 import { Clock, LogOut, Settings } from "lucide-react";
 import { api } from "@/convex/_generated/api";
@@ -37,6 +37,10 @@ const settingsLink = (t: T): NavLink => ({
   label: t("Settings"),
 });
 
+// True inside the shell, so shared pages (My hours, Settings) can leave out their own top bar.
+const InAdminShell = createContext(false);
+export const useInAdminShell = () => useContext(InAdminShell);
+
 export function AdminShell({ children }: { children: ReactNode }) {
   const t = useT();
   const pathname = usePathname();
@@ -53,6 +57,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     // data-density: compact sizes on a desk (see the compact block in app/globals.css).
+    <InAdminShell.Provider value={true}>
     <div data-density="compact" className="flex min-h-dvh flex-1 flex-col">
       <div className="flex flex-1">
         {/* Desktop: sidebar. */}
@@ -64,7 +69,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           >
             <span
               aria-hidden
-              className="flex size-10 items-center justify-center bg-brand text-lg font-bold text-brand-foreground"
+              className="flex size-10 shrink-0 items-center justify-center bg-brand text-lg font-bold text-brand-foreground"
             >
               HR
             </span>
@@ -182,6 +187,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       </div>
     </div>
+    </InAdminShell.Provider>
   );
 }
 
