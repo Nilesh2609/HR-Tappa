@@ -1533,16 +1533,8 @@ export const de: Record<string, string> = {
     "Über die App",
   "Missed":
     "Verpasst",
-  "This week at a glance":
-    "Diese Woche auf einen Blick",
   "missed":
     "verpasst",
-  "not coming":
-    "kommt nicht",
-  "worked, not planned":
-    "gearbeitet, nicht geplant",
-  "days over 10h":
-    "Tage über 10h",
   "Worked as planned":
     "Wie geplant gearbeitet",
   "Worked, not planned":
