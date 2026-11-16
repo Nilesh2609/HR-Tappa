@@ -5,9 +5,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { SignOutButton } from "@clerk/nextjs";
-import { LogOut } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { BrandBar } from "@/components/BrandBar";
+import { useT, type T } from "@/components/LanguageProvider";
 import { cn } from "@/lib/utils";
 
 // Frame for every admin and manager page. Desktop-first (they mostly work at a computer):
@@ -16,28 +17,38 @@ import { cn } from "@/lib/utils";
 // The current page is a solid maroon block (fill + bold + aria-current), not just colour.
 // Admins (the owner) see everything; managers only plan the schedule for now.
 type NavLink = { href: string; label: string };
-const ADMIN_LINKS: NavLink[] = [
-  { href: "/admin", label: "Dashboard" },
-  { href: "/schedule", label: "Schedule" },
-  { href: "/admin/timesheet", label: "Timesheet" },
-  { href: "/admin/employees", label: "Staff" },
+const adminLinks = (t: T): NavLink[] => [
+  { href: "/admin", label: t("Dashboard") },
+  { href: "/schedule", label: t("Schedule") },
+  { href: "/admin/timesheet", label: t("Timesheet") },
+  { href: "/admin/employees", label: t("Staff") },
 ];
-const ADMIN_SETUP: NavLink[] = [
-  { href: "/admin/sticker", label: "Places & stickers" },
+const adminSetup = (t: T): NavLink[] => [
+  { href: "/admin/sticker", label: t("Places & stickers") },
 ];
-const MANAGER_LINKS: NavLink[] = [{ href: "/schedule", label: "Schedule" }];
+const managerLinks = (t: T): NavLink[] => [
+  { href: "/schedule", label: t("Schedule") },
+];
 // Admins and managers often work shifts too (tap in/out like everyone): their own hours and
 // calendar are on the worker page /me.
-const MY_HOURS: NavLink = { href: "/me", label: "My hours" };
-
-const ROLE_LABEL = { admin: "Admin", manager: "Manager", worker: "Worker" };
+const myHours = (t: T): NavLink => ({ href: "/me", label: t("My hours") });
+const settingsLink = (t: T): NavLink => ({
+  href: "/settings",
+  label: t("Settings"),
+});
 
 export function AdminShell({ children }: { children: ReactNode }) {
+  const t = useT();
   const pathname = usePathname();
   const me = useQuery(api.employees.me);
   const asManager = me?.role === "manager";
-  const links = asManager ? MANAGER_LINKS : ADMIN_LINKS;
-  const setup = asManager ? [] : ADMIN_SETUP;
+  const links = asManager ? managerLinks(t) : adminLinks(t);
+  const setup = asManager ? [] : adminSetup(t);
+  const roleLabel = {
+    admin: t("Admin"),
+    manager: t("Manager"),
+    worker: t("Worker"),
+  };
   const home = asManager ? "/schedule" : "/admin";
 
   return (
@@ -68,15 +79,18 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <SideLinks links={links} pathname={pathname} />
             <div className="flex flex-col gap-1">
               <span className="label-mono px-3 text-xs text-muted-foreground">
-                You
+                {t("You")}
               </span>
-              <SideLinks links={[MY_HOURS]} pathname={pathname} />
+              <SideLinks
+                links={[myHours(t), settingsLink(t)]}
+                pathname={pathname}
+              />
             </div>
             {/* Setup sits at the bottom of the menu, just above the name. */}
             {setup.length > 0 && (
               <div className="mt-auto flex flex-col gap-1">
                 <span className="label-mono px-3 text-xs text-muted-foreground">
-                  Setup
+                  {t("Setup")}
                 </span>
                 <SideLinks links={setup} pathname={pathname} />
               </div>
@@ -91,7 +105,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     {me.name}
                   </span>
                   <span className="label-mono text-xs text-muted-foreground">
-                    {ROLE_LABEL[me.role]}
+                    {roleLabel[me.role]}
                   </span>
                 </>
               )}
@@ -99,8 +113,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <SignOutButton>
               <button
                 type="button"
-                aria-label="Sign out"
-                title="Sign out"
+                aria-label={t("Sign out")}
+                title={t("Sign out")}
                 className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
               >
                 <LogOut aria-hidden className="size-5" />
@@ -115,16 +129,24 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <BrandBar href={home} wide>
               {/* Not a 5th tab: 4 tabs is what fits a 360px phone. */}
               <Link
-                href={MY_HOURS.href}
+                href={myHours(t).href}
                 className="label-mono inline-flex h-11 items-center px-2 text-sm whitespace-nowrap underline underline-offset-4 hover:text-brand"
               >
-                {MY_HOURS.label}
+                {myHours(t).label}
+              </Link>
+              <Link
+                href="/settings"
+                aria-label={t("Settings")}
+                title={t("Settings")}
+                className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+              >
+                <Settings aria-hidden className="size-5" />
               </Link>
               <SignOutButton>
                 <button
                   type="button"
-                  aria-label="Sign out"
-                  title="Sign out"
+                  aria-label={t("Sign out")}
+                  title={t("Sign out")}
                   className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   <LogOut aria-hidden className="size-5" />

@@ -56,6 +56,7 @@ function cases(): Case[] {
     { name: "shifts.mine", level: "employee", call: (c) => c.query(api.shifts.mine, {}) },
     { name: "shifts.declareBreak", level: "employee", call: (c) => c.mutation(api.shifts.declareBreak, { shiftId, minutes: 30 }) },
     { name: "rota.myCalendar", level: "employee", call: (c) => c.query(api.rota.myCalendar, plan) },
+    { name: "employees.setMyLanguage", level: "employee", call: (c) => c.mutation(api.employees.setMyLanguage, { language: "de" }) },
     // Managers and admins (the schedule).
     { name: "rota.week", level: "planner", call: (c) => c.query(api.rota.week, { weekStart: "2026-11-09", locationId: s.gasthaus }) },
     { name: "rota.month", level: "planner", call: (c) => c.query(api.rota.month, { ...plan, locationId: s.gasthaus }) },
@@ -348,5 +349,21 @@ describe("internal set-up functions", () => {
     await expect(
       t.mutation(internal.setup.makeAdmin, { email: "worker@example.com" }),
     ).rejects.toThrow(/already exists/);
+  });
+});
+
+describe("Settings: language", () => {
+  it("saves the caller's own language and nobody else's", async () => {
+    await s.as(s.worker).mutation(api.employees.setMyLanguage, { language: "de" });
+    const mine = await s.as(s.worker).query(api.employees.me, {});
+    expect(mine?.language).toBe("de");
+    const other = await s.as(s.other).query(api.employees.me, {});
+    expect(other?.language).toBeUndefined();
+  });
+
+  it("refuses a language the app doesn't have", async () => {
+    await expect(
+      s.as(s.worker).mutation(api.employees.setMyLanguage, { language: "fr" as never }),
+    ).rejects.toThrow();
   });
 });

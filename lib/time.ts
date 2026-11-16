@@ -3,6 +3,10 @@
 
 const TIME_ZONE = "Europe/Berlin";
 
+/** The languages dates can be worded in (words only: numbers stay dd.MM.yyyy and HH:mm). */
+export type DisplayLocale = "en" | "de";
+const INTL_LOCALE: Record<DisplayLocale, string> = { en: "en-GB", de: "de-DE" };
+
 const timeFormat = new Intl.DateTimeFormat("en-GB", {
   timeZone: TIME_ZONE,
   hour: "2-digit",
@@ -47,19 +51,19 @@ const keyFormat = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-const weekdayFormat = new Intl.DateTimeFormat("en-GB", {
-  timeZone: TIME_ZONE,
-  weekday: "short",
-});
+const weekdayFormats: Record<DisplayLocale, Intl.DateTimeFormat> = {
+  en: new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, weekday: "short" }),
+  de: new Intl.DateTimeFormat("de-DE", { timeZone: TIME_ZONE, weekday: "short" }),
+};
 
 /** Berlin calendar date of a moment, as "2026-11-05". */
 export function berlinDateKey(ms: number): string {
   return keyFormat.format(ms); // en-CA formats as YYYY-MM-DD
 }
 
-/** "Thu" */
-export function formatWeekday(ms: number): string {
-  return weekdayFormat.format(ms);
+/** "Thu", or "Do" in German (without the full stop Intl adds, to match "Thu"). */
+export function formatWeekday(ms: number, locale: DisplayLocale = "en"): string {
+  return weekdayFormats[locale].format(ms).replace(/\.$/, "");
 }
 
 /** Is this a "YYYY-MM-DD" date key? */
@@ -94,9 +98,9 @@ export function monthKey(key: string): string {
   return key.slice(0, 7);
 }
 
-/** "November 2026" from "2026-11-05" */
-export function formatMonth(key: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
+/** "November 2026" from "2026-11-05" ("November 2026" / "März 2026" in German). */
+export function formatMonth(key: string, locale: DisplayLocale = "en"): string {
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
     timeZone: "UTC",
     month: "long",
     year: "numeric",
@@ -127,25 +131,34 @@ export function formatDateKey(key: string): string {
  * A date range in the app's dd.MM.yyyy style, without repeating what both ends share:
  * "09.–15.11.2026", "30.11.–06.12.2026", "29.12.2026–04.01.2027"; one day = "09.11.2026".
  */
-export function formatDateRange(from: string, to: string): string {
+export function formatDateRange(
+  from: string,
+  to: string,
+  locale: DisplayLocale = "en",
+): string {
   // Plain words for the toolbar (Nilesh, 2026-11-15): "9 – 15 Nov 2026",
   // "30 Nov – 6 Dec 2026", "29 Dec 2025 – 4 Jan 2026". Elsewhere dates stay dd.MM.yyyy.
-  const day = (key: string) => String(Number(key.slice(8)));
-  const end = `${day(to)} ${shortMonth(to)} ${to.slice(0, 4)}`;
+  // German writes the day with a full stop: "9. – 15. Nov 2026".
+  const day = (key: string) =>
+    `${Number(key.slice(8))}${locale === "de" ? "." : ""}`;
+  const month = (key: string) => shortMonth(key, locale);
+  const end = `${day(to)} ${month(to)} ${to.slice(0, 4)}`;
   if (from === to) return end;
   if (from.slice(0, 4) !== to.slice(0, 4))
-    return `${day(from)} ${shortMonth(from)} ${from.slice(0, 4)} – ${end}`;
+    return `${day(from)} ${month(from)} ${from.slice(0, 4)} – ${end}`;
   if (from.slice(5, 7) !== to.slice(5, 7))
-    return `${day(from)} ${shortMonth(from)} – ${end}`;
+    return `${day(from)} ${month(from)} – ${end}`;
   return `${day(from)} – ${end}`;
 }
 
-/** "Nov" for a date key (English, from Intl). */
-function shortMonth(key: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
+/** "Nov" for a date key (from Intl; German "Nov", without Intl's full stop). */
+function shortMonth(key: string, locale: DisplayLocale): string {
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
     month: "short",
     timeZone: TIME_ZONE,
-  }).format(keyToUtcNoon(key));
+  })
+    .format(keyToUtcNoon(key))
+    .replace(/\.$/, "");
 }
 
 /**

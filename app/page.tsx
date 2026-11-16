@@ -5,11 +5,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
 import { SignOutLink } from "@/components/SignOutLink";
+import { useT } from "@/components/LanguageProvider";
 
 // Home: links the Clerk account to an employee (linkMe), then redirects by role.
 // proxy.ts already sent signed-out visitors to /sign-in, so here we just wait for Convex
 // to receive the sign-in token before calling linkMe.
 export default function Home() {
+  const t = useT();
   const { isLoading, isAuthenticated } = useConvexAuth();
   const linkMe = useMutation(api.employees.linkMe);
   const router = useRouter();
@@ -44,8 +46,10 @@ export default function Home() {
   if (failed || (!isLoading && !isAuthenticated)) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
-        <h1 className="text-3xl font-bold">Something went wrong</h1>
-        <p className="text-lg">Check your internet connection and try again.</p>
+        <h1 className="text-3xl font-bold">{t("Something went wrong")}</h1>
+        <p className="text-lg">
+          {t("Check your internet connection and try again.")}
+        </p>
         <SignOutLink />
       </main>
     );
@@ -61,7 +65,7 @@ export default function Home() {
       </span>
       <h1 className="text-5xl font-bold tracking-tight">HR-Tappa</h1>
       <p role="status" className="label-mono text-base">
-        Loading…
+        {t("Loading…")}
       </p>
     </main>
   );

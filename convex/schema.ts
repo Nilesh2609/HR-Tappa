@@ -42,6 +42,8 @@ export default defineSchema({
     // Private note for admins and managers (e.g. "No late shifts on Fridays"). Workers never
     // see it: `employees.me` doesn't return it.
     note: v.optional(v.string()),
+    // The language they chose in Settings. Missing = follow the phone's language.
+    language: v.optional(v.union(v.literal("en"), v.literal("de"))),
   })
     .index("by_email", ["email"])
     .index("by_clerkId", ["clerkId"]),
