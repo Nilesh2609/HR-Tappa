@@ -80,13 +80,14 @@ export function NextShift({
     <p
       className={cn(
         "flex flex-col gap-1 text-base",
-        tint ? cn("border-2 px-4 py-3", tint) : "border-b border-foreground pb-3",
+        // Text in ink (#141414), not the place's dark tint: easier to read (Nilesh 2026-11-17).
+        tint ? cn("border-2 px-4 py-3", tint, "text-foreground") : "border-b border-foreground pb-3",
       )}
     >
       <span
         className={cn(
           "label-mono block text-xs",
-          tint ? "opacity-80" : "text-muted-foreground",
+          tint ? "text-foreground/75" : "text-muted-foreground",
         )}
       >
         {t("Next shift")}
