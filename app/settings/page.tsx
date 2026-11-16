@@ -5,6 +5,7 @@ import { Settings as SettingsIcon } from "lucide-react";
 import Link from "next/link";
 import { api } from "@/convex/_generated/api";
 import { BrandBar } from "@/components/BrandBar";
+import { useInAdminShell } from "@/components/admin/AdminShell";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { RoleGate } from "@/components/RoleGate";
 import { Segmented } from "@/components/Segmented";
@@ -26,6 +27,7 @@ function Settings() {
   const t = useT();
   const { locale, setLocale } = useLocale();
   const me = useQuery(api.employees.me);
+  const inShell = useInAdminShell();
 
   if (me == null) return <LoadingBlocks rows={3} />;
 
@@ -44,6 +46,7 @@ function Settings() {
 
   return (
     <>
+      {!inShell && (
       <BrandBar href={back.href}>
         <Link
           href={back.href}
@@ -52,6 +55,7 @@ function Settings() {
           {back.label}
         </Link>
       </BrandBar>
+      )}
       <header className="border-b border-foreground bg-page-head">
         <div className="mx-auto flex w-full max-w-md items-center gap-3 px-4 pt-4 pb-3 md:max-w-2xl md:px-6 md:pt-6 md:pb-5">
           <SettingsIcon aria-hidden className="size-7 shrink-0" />

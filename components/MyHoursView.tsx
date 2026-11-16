@@ -16,6 +16,7 @@ import { PlaceTags } from "@/components/admin/StaffStatus";
 import { api } from "@/convex/_generated/api";
 import Link from "next/link";
 import { BrandBar } from "@/components/BrandBar";
+import { useInAdminShell } from "@/components/admin/AdminShell";
 import { useT } from "@/components/LanguageProvider";
 import {
   NextShift,
@@ -67,6 +68,7 @@ export function MyHoursView({
   back?: { href: string; label: string }; // admins/managers: way back to their own pages
 }) {
   const t = useT();
+  const inShell = useInAdminShell(); // admins and managers: the sidebar replaces the top bar
   // Open shifts: the current one (≤ 12h) counts as "clocked in"; older ones are forgotten.
   const open = shifts.filter((s) => s.clockOut === undefined);
   const current = open.find((s) => now - s.clockIn <= STALE_OPEN_MS) ?? null;
@@ -125,6 +127,7 @@ export function MyHoursView({
   return (
     <>
       {/* Settings and Sign out sit in the top bar (where people look for them). */}
+      {!inShell && (
       <BrandBar href="/me">
         {back && (
           <Link
@@ -166,6 +169,7 @@ export function MyHoursView({
           </SignOutButton>
         )}
       </BrandBar>
+      )}
       {/* Page header band, as on the admin pages (2026-11-15): title + where "this week" is.
           No explanation sentence; the status band below says what to do. */}
       <header className="border-b border-foreground bg-page-head">

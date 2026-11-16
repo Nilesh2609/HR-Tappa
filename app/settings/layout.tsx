@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getServerT } from "@/lib/i18n/server";
+import { StaffFrame } from "@/components/admin/StaffFrame";
 
 // Browser tab title for this page (the page itself is a client component), in the reader's language.
 export async function generateMetadata(): Promise<Metadata> {
@@ -8,5 +9,5 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function Layout({ children }: LayoutProps<"/settings">) {
-  return children;
+  return <StaffFrame>{children}</StaffFrame>;
 }
