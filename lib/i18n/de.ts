@@ -1559,4 +1559,6 @@ export const de: Record<string, string> = {
     "Ort nicht gefunden",
   "Shift management":
     "Schichtmanagement",
+  "Hotel Rennschuh · Shift management":
+    "Hotel Rennschuh · Schichtmanagement",
 };

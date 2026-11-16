@@ -21,11 +21,11 @@ export function BrandBar({
     <div className="border-b border-foreground">
       <div aria-hidden className="h-1.5 bg-brand" />
       <div
-        className={`mx-auto flex w-full items-center gap-3 px-4 py-2 ${wide ? "sm:px-6" : "max-w-5xl"}`}
+        className={`mx-auto flex w-full items-center gap-2 px-4 py-2 min-[400px]:gap-3 ${wide ? "sm:px-6" : "max-w-5xl"}`}
       >
         <Link
           href={href}
-          className="flex min-h-11 items-center gap-3 outline-none"
+          className="flex min-h-11 min-w-0 items-center gap-2 outline-none min-[400px]:gap-3"
         >
           <span
             aria-hidden
@@ -34,8 +34,10 @@ export function BrandBar({
             HR
           </span>
           <span className="flex flex-col leading-tight">
-            <span className="text-lg font-bold">Hotel Rennschuh</span>
-            <span className="label-mono text-xs text-muted-foreground">
+            <span className="text-base font-bold whitespace-nowrap min-[400px]:text-lg">
+              Hotel Rennschuh
+            </span>
+            <span className="label-mono text-[11px] whitespace-nowrap text-muted-foreground min-[400px]:text-xs">
               {t("Shift management")}
             </span>
           </span>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { SignOutButton } from "@clerk/nextjs";
-import { LogOut, Settings } from "lucide-react";
+import { Clock, LogOut, Settings } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { BrandBar } from "@/components/BrandBar";
 import { useT, type T } from "@/components/LanguageProvider";
@@ -130,9 +130,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
               {/* Not a 5th tab: 4 tabs is what fits a 360px phone. */}
               <Link
                 href={myHours(t).href}
-                className="label-mono inline-flex h-11 items-center px-1 text-xs whitespace-nowrap underline underline-offset-4 hover:text-brand min-[400px]:px-2 min-[400px]:text-sm"
+                className="label-mono inline-flex h-11 min-w-11 items-center justify-center px-1 text-xs whitespace-nowrap hover:text-brand min-[480px]:px-2 min-[480px]:text-sm min-[480px]:underline min-[480px]:underline-offset-4"
               >
-                {myHours(t).label}
+                <Clock aria-hidden className="size-5 min-[480px]:hidden" />
+                <span className="max-[479px]:sr-only">{myHours(t).label}</span>
               </Link>
               <Link
                 href="/settings"

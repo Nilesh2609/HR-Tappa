@@ -63,7 +63,9 @@ export default function Home() {
       >
         HR
       </span>
-      <h1 className="text-5xl font-bold tracking-tight">HR-Tappa</h1>
+      <h1 className="text-center text-4xl font-bold tracking-tight">
+        Hotel Rennschuh
+      </h1>
       <p role="status" className="label-mono text-base">
         {t("Loading…")}
       </p>
