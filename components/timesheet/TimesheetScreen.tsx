@@ -27,6 +27,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { FilterField, FilterSheet } from "@/components/FilterSheet";
 import { DateNav } from "@/components/DateNav";
 import { Segmented } from "@/components/Segmented";
 import { DateField } from "@/components/fields/DateField";
@@ -469,6 +470,64 @@ function TimesheetView({
               value={period}
               onChange={choosePeriod}
             />
+          {/* Phones: the filters behind one Filter button (a dialog), so the list starts high. */}
+          {!own && (
+            <FilterSheet
+              className="ml-auto"
+              active={
+                (place !== ALL_PLACES ? 1 : 0) +
+                (employee !== ALL ? 1 : 0) +
+                (showVoided ? 1 : 0)
+              }
+              onReset={() => {
+                setPlace(ALL_PLACES);
+                setEmployee(ALL);
+                setShowVoided(false);
+              }}
+            >
+              {places !== undefined && places.length > 1 && (
+                <PlaceFilter
+                  label={t("Place")}
+                  places={places}
+                  value={place}
+                  onChange={setPlace}
+                />
+              )}
+              <FilterField label={t("Person")} htmlFor="employee-filter-sheet">
+                <Select
+                  items={employeeItems}
+                  value={employee}
+                  onValueChange={(value) =>
+                    setEmployee(typeof value === "string" ? value : ALL)
+                  }
+                >
+                  <SelectTrigger id="employee-filter-sheet" className="h-11 w-full text-base">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={ALL}>{t("Everyone")}</SelectItem>
+                    {(employees ?? []).map((e) => (
+                      <SelectItem key={e._id} value={e._id}>
+                        {employeeItems[e._id]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+              <label className="flex min-h-11 items-center gap-3 text-base">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-foreground"
+                  checked={showVoided}
+                  onChange={(e) => setShowVoided(e.target.checked)}
+                />
+                {t("Show removed shifts")}
+                {voidedCount > 0 && (
+                  <span className="text-muted-foreground">({voidedCount})</span>
+                )}
+              </label>
+            </FilterSheet>
+          )}
             {period === "custom" && custom !== null ? (
               // Any range up to 3 months: From and To as day fields (‹ › a day, calendar).
               <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
@@ -514,7 +573,7 @@ function TimesheetView({
               )
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+          <div className="hidden flex-wrap items-center gap-2 sm:flex xl:ml-auto">
             {places !== undefined && places.length > 1 && (
               <PlaceFilter
                 label={t("Place")}

@@ -383,6 +383,18 @@ export const de: Record<string, string> = {
     "Leitung",
   "Worker":
     "Mitarbeitende",
+  "Filter":
+    "Filter",
+  "Filter, {n} in use":
+    "Filter, {n} aktiv",
+  "Reset":
+    "Zurücksetzen",
+  "Show results":
+    "Ergebnisse anzeigen",
+  "Menu":
+    "Menü",
+  "Close menu":
+    "Menü schließen",
   "You":
     "Persönlich",
   "Setup":
