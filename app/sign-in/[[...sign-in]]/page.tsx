@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
 import { ClerkLoaded, ClerkLoading, SignIn } from "@clerk/nextjs";
 import { BrandBar } from "@/components/BrandBar";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
+import { getServerT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Sign in" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getServerT();
+  return { title: t("Sign in") };
+}
 
 // Clerk's sign-in form. The [[...sign-in]] folder lets Clerk use sub-steps like /sign-in/factor-one.
 // After sign-in, Clerk sends the user back to ?redirect_url (e.g. the /tap link), otherwise to "/".
@@ -42,32 +47,36 @@ const appearance = {
 export default async function SignInPage({
   searchParams,
 }: PageProps<"/sign-in/[[...sign-in]]">) {
+  const { t } = await getServerT();
   // Came from a sticker? (proxy.ts and /not-registered send redirect_url=…/tap?t=…)
   const { redirect_url } = await searchParams;
   const fromTap =
     typeof redirect_url === "string" && redirect_url.includes("/tap");
   return (
     <>
-      <BrandBar />
+      <BrandBar>
+        <LanguageSwitch />
+      </BrandBar>
       <main className="flex flex-1 flex-col items-center justify-center gap-5 p-5">
         <div className="flex max-w-sm flex-col gap-2 text-center">
-          <h1 className="text-4xl font-bold tracking-tight">Sign in</h1>
+          <h1 className="text-4xl font-bold tracking-tight">{t("Sign in")}</h1>
           {fromTap && (
             <p className="border-l-4 border-brand bg-card p-3 text-left text-lg font-semibold">
-              Your tap will count as soon as you&apos;ve signed in.
+              {t("Your tap will count as soon as you've signed in.")}
             </p>
           )}
           <p className="text-lg">
-            Sign in once with the email address your manager added. After that,
-            tapping the sticker is enough.
+            {t(
+              "Sign in once with the email address your manager added. After that, tapping the sticker is enough.",
+            )}
           </p>
           <p className="text-base text-muted-foreground">
-            You&apos;ll get a 6-digit code by email. No password needed.
+            {t("You'll get a 6-digit code by email. No password needed.")}
           </p>
         </div>
         <ClerkLoading>
           <p role="status" className="py-10 text-xl">
-            Loading…
+            {t("Loading…")}
           </p>
         </ClerkLoading>
         <ClerkLoaded>

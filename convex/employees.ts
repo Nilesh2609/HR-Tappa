@@ -6,7 +6,12 @@ import {
   type MutationCtx,
   type QueryCtx,
 } from "./_generated/server";
-import { getCurrentEmployee, requireAdmin, requirePlanner } from "./lib/auth";
+import {
+  getCurrentEmployee,
+  requireAdmin,
+  requireEmployee,
+  requirePlanner,
+} from "./lib/auth";
 import { placesOf, staffStatus } from "./lib/staff";
 
 const role = v.union(
@@ -14,6 +19,9 @@ const role = v.union(
   v.literal("manager"),
   v.literal("worker"),
 );
+
+/** Languages the app is available in (Settings). */
+const language = v.union(v.literal("en"), v.literal("de"));
 
 /**
  * Called by the home page after sign-in. Links the Clerk account to the employee row
@@ -70,13 +78,32 @@ export const me = query({
       role,
       active: v.boolean(),
       homeLocationId: v.optional(v.id("locations")),
+      language: v.optional(language),
     }),
   ),
   handler: async (ctx) => {
     const employee = await getCurrentEmployee(ctx);
     if (employee === null) return null;
-    const { name, email, role, active } = employee;
-    return { name, email, role, active, homeLocationId: placesOf(employee)[0] };
+    const { name, email, role, active, language } = employee;
+    return {
+      name,
+      email,
+      role,
+      active,
+      homeLocationId: placesOf(employee)[0],
+      language,
+    };
+  },
+});
+
+/** Settings: the signed-in person's own language. Only changes their own row. */
+export const setMyLanguage = mutation({
+  args: { language },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const me = await requireEmployee(ctx);
+    await ctx.db.patch(me._id, { language: args.language });
+    return null;
   },
 });
 

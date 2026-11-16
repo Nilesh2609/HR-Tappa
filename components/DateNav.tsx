@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef } from "react";
 import { cn } from "@/lib/utils";
@@ -45,6 +46,7 @@ export function DateNav({
   jump?: { value: string; onChange: (date: string) => void };
   className?: string;
 }) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const openPicker = () => {
     const el = inputRef.current;
@@ -57,15 +59,19 @@ export function DateNav({
     el.focus();
     el.click();
   };
-  const prev = `Previous ${unit}`;
-  const next = `Next ${unit}`;
+  const prev = unit === "week" ? t("Previous week") : t("Previous month");
+  const next = unit === "week" ? t("Next week") : t("Next month");
   const todayTip = atToday
-    ? `Already showing this ${unit}`
-    : `Go to this ${unit}`;
+    ? unit === "week"
+      ? t("Already showing this week")
+      : t("Already showing this month")
+    : unit === "week"
+      ? t("Go to this week")
+      : t("Go to this month");
   return (
     <div
       role="group"
-      aria-label={unit === "week" ? "Choose week" : "Choose month"}
+      aria-label={unit === "week" ? t("Choose week") : t("Choose month")}
       className={cn("flex min-w-0 items-center gap-1.5", className)}
     >
       <div className={cn(segGroup, "min-w-0 flex-1 sm:flex-none")}>
@@ -109,14 +115,14 @@ export function DateNav({
             "cursor-default border-border text-muted-foreground hover:bg-transparent",
         )}
       >
-        Today
+        {t("Today")}
       </button>
       {jump && (
         <span className="relative shrink-0">
           <button
             type="button"
-            aria-label="Go to date"
-            title="Go to date"
+            aria-label={t("Go to date")}
+            title={t("Go to date")}
             onClick={openPicker}
             className={cn(navBox, "w-11")}
           >

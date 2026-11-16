@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useId } from "react";
 import type { Id } from "@/convex/_generated/dataModel";
 import { placeColor } from "@/components/admin/StaffStatus";
@@ -28,7 +29,7 @@ export function PlaceFilter({
   places,
   value,
   onChange,
-  label = "Place",
+  label,
   allowAll = true,
   look = "boxed",
   hideLabel = false,
@@ -41,6 +42,7 @@ export function PlaceFilter({
   look?: "boxed" | "tags";
   hideLabel?: boolean; // label for screen readers only (compact toolbars)
 }) {
+  const t = useT();
   const labelId = useId();
   const options = places.map((p) => ({
     value: p._id as string,
@@ -52,9 +54,12 @@ export function PlaceFilter({
         id={labelId}
         className={cn("label-mono text-xs", hideLabel && "sr-only")}
       >
-        {label}
+        {label ?? t("Place")}
         {allowAll && value !== ALL_PLACES && (
-          <span className="text-muted-foreground"> · tap again for all</span>
+          <span className="text-muted-foreground">
+            {" "}
+            · {t("tap again for all")}
+          </span>
         )}
       </span>
       <div
@@ -70,7 +75,7 @@ export function PlaceFilter({
           const on = value === o.value;
           const toggle = () => onChange(on && allowAll ? ALL_PLACES : o.value);
           const tip =
-            hideLabel && on && allowAll ? "Tap again to show all places" : undefined;
+            hideLabel && on && allowAll ? t("Tap again to show all places") : undefined;
           if (look === "tags")
             return (
               <button

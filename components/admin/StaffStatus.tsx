@@ -1,6 +1,8 @@
 "use client";
 
 import { Badge } from "@/components/ui/badge";
+import { useT } from "@/components/LanguageProvider";
+import type { Translate } from "@/lib/i18n";
 
 // Availability of a person (Nilesh, 2026-11-06). Always shown as a word, never colour only.
 export type StaffStatus = "working" | "vacation" | "sick" | "off" | "training";
@@ -12,6 +14,21 @@ export const STATUS_LABELS: Record<StaffStatus, string> = {
   off: "Day off",
   training: "Training",
 };
+/** The status word in the reader's language (STATUS_LABELS above are the English keys). */
+export function statusLabel(status: StaffStatus, t: Translate): string {
+  switch (status) {
+    case "working":
+      return t("Working");
+    case "vacation":
+      return t("On vacation");
+    case "sick":
+      return t("Sick");
+    case "off":
+      return t("Day off");
+    case "training":
+      return t("Training");
+  }
+}
 export const STATUS_ORDER: StaffStatus[] = [
   "working",
   "vacation",
@@ -36,15 +53,16 @@ const STATUS_COLORS: Record<StaffStatus, string> = {
  * (still the word, same height as a tag); colour is kept for the exceptions (audit #21).
  */
 export function StatusTag({ status }: { status: StaffStatus }) {
+  const t = useT();
   if (status === "working")
     return (
       <span className="label-mono inline-flex h-6 items-center text-[0.7rem] text-muted-foreground">
-        {STATUS_LABELS.working}
+        {statusLabel("working", t)}
       </span>
     );
   return (
     <Badge variant="outline" className={STATUS_COLORS[status]}>
-      {STATUS_LABELS[status]}
+      {statusLabel(status, t)}
     </Badge>
   );
 }
@@ -54,8 +72,8 @@ export function StatusTag({ status }: { status: StaffStatus }) {
  * than Working (sick, on vacation…). null = nothing to flag.
  * Status has no dates yet, so callers only flag shifts from today on.
  */
-export function shiftFlag(status: StaffStatus): string | null {
-  return status === "working" ? null : STATUS_LABELS[status];
+export function shiftFlag(status: StaffStatus, t: Translate): string | null {
+  return status === "working" ? null : statusLabel(status, t);
 }
 
 /**
@@ -67,15 +85,15 @@ export function shiftFlag(status: StaffStatus): string | null {
 export type PlanFlag = { label: string; reason?: string };
 
 /** "Sick · Replan": the word on an orange planned-shift box (label first, never cut). */
-export function replanLabel(flag: PlanFlag): string {
-  return `${flag.label} · Replan`;
+export function replanLabel(flag: PlanFlag, t: Translate): string {
+  return t("{label} · Replan", { label: flag.label });
 }
 
 /** "Not coming · Replan · Sick", for titles and screen readers. */
-export function planFlagText(flag: PlanFlag): string {
+export function planFlagText(flag: PlanFlag, t: Translate): string {
   return flag.reason
-    ? `${replanLabel(flag)} · ${flag.reason}`
-    : replanLabel(flag);
+    ? `${replanLabel(flag, t)} · ${flag.reason}`
+    : replanLabel(flag, t);
 }
 
 // Planned-shift boxes on the Schedule (Nilesh, 2026-11-15; a colour exception like the tags):
@@ -111,10 +129,11 @@ export function placeColor(name: string): string {
 
 /** Place names as colour-coded square tags (someone can work at several places). */
 export function PlaceTags({ names }: { names: string[] }) {
+  const t = useT();
   if (names.length === 0)
     return (
       <span className="label-mono text-xs text-muted-foreground">
-        Place not set
+        {t("Place not set")}
       </span>
     );
   return (

@@ -3,6 +3,7 @@
 // be recorded); a day over the limit is flagged and an admin confirms it with a reason.
 // The day total is working time: breaks come off first (lib/breaks.ts, 2026-11-15).
 
+import { english, type Translate } from "./i18n";
 import {
   berlinDateKey,
   formatDate,
@@ -35,17 +36,23 @@ export function dayTotalMs(shifts: Timed[], now: number): number {
  * "today", or "on Sat 07.11.2026" for a day that began yesterday and is still running after
  * midnight (a night shift). `onDayMs` = any moment on that day, e.g. a shift's clock-in.
  */
-export function dayWords(onDayMs: number, now: number): string {
+export function dayWords(
+  onDayMs: number,
+  now: number,
+  t: Translate = english,
+): string {
   return berlinDateKey(onDayMs) === berlinDateKey(now)
-    ? "today"
-    : `on ${formatWeekday(onDayMs)} ${formatDate(onDayMs)}`;
+    ? t("today")
+    : t("on {day}", {
+        day: `${formatWeekday(onDayMs, t.locale ?? "en")} ${formatDate(onDayMs)}`,
+      });
 }
 
 /** "23:15" for a time today, "Sat 23:15" for one on another day. */
-export function timeWords(ms: number, now: number): string {
+export function timeWords(ms: number, now: number, t: Translate = english): string {
   return berlinDateKey(ms) === berlinDateKey(now)
     ? formatTime(ms)
-    : `${formatWeekday(ms)} ${formatTime(ms)}`;
+    : `${formatWeekday(ms, t.locale ?? "en")} ${formatTime(ms)}`;
 }
 
 /**
@@ -54,12 +61,28 @@ export function timeWords(ms: number, now: number): string {
  * "You've already worked 10h 20m today, over the 10-hour limit. Your manager will check it."
  * `day` is "today" or, after midnight on a night shift, "on Sat 07.11.2026" (see dayWords).
  */
-export function dailyLimitNote(dayMs: number, day = "today"): string {
+export function dailyLimitNote(
+  dayMs: number,
+  day?: string,
+  t: Translate = english,
+): string {
+  const today = t("today");
+  const when = day ?? today;
   if (dayMs > DAILY_LIMIT_MS) {
-    return `You've already worked ${formatDuration(dayMs)} ${day}, over the 10-hour limit. Your manager will check it.`;
+    return t(
+      "You've already worked {worked} {day}, over the 10-hour limit. Your manager will check it.",
+      { worked: formatDuration(dayMs), day: when },
+    );
   }
   const left = formatDuration(DAILY_LIMIT_MS - dayMs);
-  return day === "today"
-    ? `Today so far: ${formatDuration(dayMs)}. You can work ${left} more today (10-hour limit).`
-    : `So far ${day}: ${formatDuration(dayMs)}. You can work ${left} more (10-hour limit).`;
+  return when === today
+    ? t("Today so far: {worked}. You can work {left} more today (10-hour limit).", {
+        worked: formatDuration(dayMs),
+        left,
+      })
+    : t("So far {day}: {worked}. You can work {left} more (10-hour limit).", {
+        day: when,
+        worked: formatDuration(dayMs),
+        left,
+      });
 }

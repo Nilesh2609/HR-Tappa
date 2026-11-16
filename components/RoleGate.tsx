@@ -4,6 +4,7 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
 import { api } from "@/convex/_generated/api";
+import { useT } from "@/components/LanguageProvider";
 
 // Client-side guard for pages meant for one role. This is for a smooth UI only:
 // the real protection is requireEmployee / requirePlanner / requireAdmin in each Convex function.
@@ -23,6 +24,7 @@ export function RoleGate({
 }) {
   // Wait until Convex has the sign-in token. Before that, `me` would wrongly come back null
   // (it runs as signed-out) and we'd try to link or redirect too early.
+  const t = useT();
   const { isLoading: authLoading, isAuthenticated } = useConvexAuth();
   const me = useQuery(api.employees.me, isAuthenticated ? {} : "skip");
   const linkMe = useMutation(api.employees.linkMe);
@@ -78,7 +80,7 @@ export function RoleGate({
     if (loading !== undefined) return <>{loading}</>;
     return (
       <p role="status" className="p-6 text-center text-xl">
-        Loading…
+        {t("Loading…")}
       </p>
     );
   }

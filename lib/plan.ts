@@ -1,6 +1,7 @@
 // How planned shifts read everywhere (Schedule, dashboard, worker calendar). A plan with an
 // open end ("End not fixed", 2026-11-15) still stores an expected `end` for planned hours,
 // but shows as "17:00–open"; totals that include one are marked as estimates ("~").
+import { english, type Translate } from "./i18n";
 import { formatDuration, formatTime } from "./time";
 
 export type PlanTimes = {
@@ -11,20 +12,26 @@ export type PlanTimes = {
 };
 
 /** " · 30m break" for a plan with a planned break, else "". */
-export function planBreak(p: { breakMin?: number }): string {
-  return p.breakMin ? ` · ${p.breakMin}m break` : "";
+export function planBreak(
+  p: { breakMin?: number },
+  t: Translate = english,
+): string {
+  return p.breakMin ? ` · ${t("{min}m break", { min: p.breakMin })}` : "";
 }
 
 /** "10:00–14:00", or "17:00–open" when the end isn't fixed. */
-export function planRange(p: PlanTimes): string {
-  return `${formatTime(p.start)}–${p.openEnd ? "open" : formatTime(p.end)}`;
+export function planRange(p: PlanTimes, t: Translate = english): string {
+  return `${formatTime(p.start)}–${p.openEnd ? t("open") : formatTime(p.end)}`;
 }
 
 /** For screen readers and titles: "17:00 to open end (about 21:00)". */
-export function planRangeLong(p: PlanTimes): string {
+export function planRangeLong(p: PlanTimes, t: Translate = english): string {
   return p.openEnd
-    ? `${formatTime(p.start)} to open end (about ${formatTime(p.end)})`
-    : `${formatTime(p.start)} to ${formatTime(p.end)}`;
+    ? t("{start} to open end (about {end})", {
+        start: formatTime(p.start),
+        end: formatTime(p.end),
+      })
+    : t("{start} to {end}", { start: formatTime(p.start), end: formatTime(p.end) });
 }
 
 /** Sum of planned (paid) time, planned breaks taken off; `estimate` = an open end is in it. */

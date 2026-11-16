@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { Clock } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,7 @@ export function TimeField({
   describedBy?: string;
   className?: string;
 }) {
+  const t = useT();
   const listId = useId();
   const errorId = useId();
   const listRef = useRef<HTMLUListElement>(null);
@@ -158,8 +160,8 @@ export function TimeField({
         }}
         onBlur={() => {
           setOpen(false);
-          const t = parseTimeInput(text);
-          if (t) setText(t);
+          const parsed = parseTimeInput(text);
+          if (parsed) setText(parsed);
           else if (text.trim() !== "") setTypoError(true);
         }}
         onKeyDown={onKeyDown}
@@ -168,8 +170,8 @@ export function TimeField({
       <button
         type="button"
         tabIndex={-1}
-        aria-label="Show times"
-        title="Show times"
+        aria-label={t("Show times")}
+        title={t("Show times")}
         disabled={disabled}
         // Keep the focus in the field, so typing and the keyboard keep working.
         onMouseDown={(e) => e.preventDefault()}
@@ -187,27 +189,27 @@ export function TimeField({
           ref={listRef}
           id={listId}
           role="listbox"
-          aria-label="Times"
+          aria-label={t("Times")}
           className="absolute top-full right-0 left-0 z-30 mt-px max-h-56 overflow-y-auto overscroll-contain border border-foreground bg-popover"
         >
-          {STEPS.map((t, i) => {
-            const note = hint?.(t);
+          {STEPS.map((time, i) => {
+            const note = hint?.(time);
             return (
               <li
-                key={t}
+                key={time}
                 id={`${listId}-${i}`}
                 role="option"
-                aria-selected={t === value}
+                aria-selected={time === value}
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(t)}
+                onClick={() => pick(time)}
                 onMouseMove={() => active !== i && setActive(i)}
                 className={cn(
                   "flex min-h-11 cursor-pointer items-center justify-between gap-2 px-2.5 text-base tabular-nums",
                   i === active && "bg-foreground text-background",
-                  t === value && i !== active && "font-bold",
+                  time === value && i !== active && "font-bold",
                 )}
               >
-                <span>{t}</span>
+                <span>{time}</span>
                 {note && (
                   <span
                     className={cn(
@@ -225,7 +227,7 @@ export function TimeField({
       )}
       {showError && (
         <p id={errorId} className="mt-1 text-sm font-medium text-destructive">
-          Not a time. Type it like 17:30 (or 1730, 17).
+          {t("Not a time. Type it like 17:30 (or 1730, 17).")}
         </p>
       )}
     </div>

@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import { RoleGate } from "@/components/RoleGate";
 import { TapScreen, TapWaiting } from "@/components/TapScreen";
+import { getServerT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Clock in or out" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getServerT();
+  return { title: t("Clock in or out") };
+}
 
 // The NFC sticker opens https://<domain>/tap?t=<tagToken> (CLAUDE.md §3).
 // proxy.ts makes signed-out visitors sign in first and returns them here with the same ?t=.

@@ -3,12 +3,13 @@
 import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef } from "react";
 import { segGroup, segItem } from "@/components/DateNav";
+import { useT } from "@/components/LanguageProvider";
 import { cn } from "@/lib/utils";
 import { addDays, berlinToUtc, formatDateKey, formatWeekday } from "@/lib/time";
 
 /** "Mon 09.11.2026" for a Berlin date key. */
-export function dayText(key: string): string {
-  return `${formatWeekday(berlinToUtc(key, "12:00") ?? 0)} ${formatDateKey(key)}`;
+export function dayText(key: string, locale: "en" | "de" = "en"): string {
+  return `${formatWeekday(berlinToUtc(key, "12:00") ?? 0, locale)} ${formatDateKey(key)}`;
 }
 
 /**
@@ -40,6 +41,7 @@ export function DateField({
   describedBy?: string;
   className?: string;
 }) {
+  const t = useT();
   const inputRef = useRef<HTMLInputElement>(null);
   const canPrev = !disabled && !!value && (!min || addDays(value, -1) >= min);
   const canNext = !disabled && !!value && (!max || addDays(value, 1) <= max);
@@ -57,13 +59,13 @@ export function DateField({
     el.focus();
     el.click();
   };
-  const text = value ? dayText(value) : "Choose a day";
+  const text = value ? dayText(value, t.locale) : t("Choose a day");
   return (
     <div className={cn(segGroup, "min-w-0 border-input", className)}>
       <button
         type="button"
-        aria-label="Previous day"
-        title="Previous day"
+        aria-label={t("Previous day")}
+        title={t("Previous day")}
         disabled={!canPrev}
         onClick={() => step(-1)}
         className={cn(segItem, "w-11 border-input disabled:opacity-40 disabled:hover:bg-transparent")}
@@ -77,7 +79,7 @@ export function DateField({
           disabled={disabled}
           aria-describedby={describedBy}
           // The label + the day + what it does, so a screen reader hears all three.
-          aria-label={`${label}: ${text}. Open calendar`}
+          aria-label={t("{label}: {day}. Open calendar", { label, day: text })}
           onClick={openPicker}
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
@@ -109,8 +111,8 @@ export function DateField({
       </span>
       <button
         type="button"
-        aria-label="Next day"
-        title="Next day"
+        aria-label={t("Next day")}
+        title={t("Next day")}
         disabled={!canNext}
         onClick={() => step(1)}
         className={cn(segItem, "w-11 border-input disabled:opacity-40 disabled:hover:bg-transparent")}

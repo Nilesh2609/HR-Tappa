@@ -2,13 +2,21 @@
 
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { Check, ChevronDown, Clock, Coffee, LogOut } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  Clock,
+  Coffee,
+  LogOut,
+  Settings,
+} from "lucide-react";
 import { useState } from "react";
 import { rowToggleClick } from "@/components/admin/HoursCards";
 import { PlaceTags } from "@/components/admin/StaffStatus";
 import { api } from "@/convex/_generated/api";
 import Link from "next/link";
 import { BrandBar } from "@/components/BrandBar";
+import { useT } from "@/components/LanguageProvider";
 import {
   NextShift,
   WorkerCalendar,
@@ -58,6 +66,7 @@ export function MyHoursView({
   now: number;
   back?: { href: string; label: string }; // admins/managers: way back to their own pages
 }) {
+  const t = useT();
   // Open shifts: the current one (≤ 12h) counts as "clocked in"; older ones are forgotten.
   const open = shifts.filter((s) => s.clockOut === undefined);
   const current = open.find((s) => now - s.clockIn <= STALE_OPEN_MS) ?? null;
@@ -115,7 +124,7 @@ export function MyHoursView({
 
   return (
     <>
-      {/* Sign out sits in the top bar (where people look for it), out of the content's way. */}
+      {/* Settings and Sign out sit in the top bar (where people look for them). */}
       <BrandBar href="/me">
         {back && (
           <Link
@@ -125,13 +134,21 @@ export function MyHoursView({
             {back.label}
           </Link>
         )}
+        <Link
+          href="/settings"
+          aria-label={t("Settings")}
+          title={t("Settings")}
+          className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          <Settings aria-hidden className="size-5" />
+        </Link>
         {/* With a back link there's no room for two words: same icon as the admin sidebar. */}
         {back && (
           <SignOutButton>
             <button
               type="button"
-              aria-label="Sign out"
-              title="Sign out"
+              aria-label={t("Sign out")}
+              title={t("Sign out")}
               className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <LogOut aria-hidden className="size-5" />
@@ -144,7 +161,7 @@ export function MyHoursView({
               type="button"
               className="label-mono inline-flex h-11 items-center px-2 text-sm underline underline-offset-4 hover:text-brand"
             >
-              Sign out
+              {t("Sign out")}
             </button>
           </SignOutButton>
         )}
@@ -154,10 +171,12 @@ export function MyHoursView({
       <header className="border-b border-foreground bg-page-head">
         <div className="mx-auto flex w-full max-w-md items-end justify-between gap-3 px-4 pt-4 pb-3 md:max-w-5xl md:px-6 md:pt-6 md:pb-5">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-3xl font-bold tracking-tight">My hours</h1>
+            <h1 className="text-3xl font-bold tracking-tight">
+              {t("My hours")}
+            </h1>
             <p className="text-sm text-muted-foreground">
-              <span className="label-mono">This week</span> ·{" "}
-              {formatDateRange(week[0], week[6])}
+              <span className="label-mono">{t("This week")}</span> ·{" "}
+              {formatDateRange(week[0], week[6], t.locale)}
             </p>
           </div>
           {name && (
@@ -178,7 +197,7 @@ export function MyHoursView({
                 (audit #10, #13): a maroon band when in, a paper band between ink rules when out. */}
             <section
               aria-live="polite"
-              aria-label="Status"
+              aria-label={t("Status")}
               className={
                 onBreakSince !== undefined
                   ? "bg-foreground p-4 text-background" // on a break: the tap screen's ink band
@@ -202,15 +221,19 @@ export function MyHoursView({
                     className={`label-mono text-sm ${current ? "" : "text-muted-foreground"}`}
                   >
                     {current
-                      ? `Status: ${onBreakSince !== undefined ? "On break" : "In"}${current.locationName ? ` · ${current.locationName}` : ""}`
-                      : "Status: Out"}
+                      ? `${onBreakSince !== undefined ? t("Status: On break") : t("Status: In")}${current.locationName ? ` · ${current.locationName}` : ""}`
+                      : t("Status: Out")}
                   </p>
                   <p className="text-2xl leading-tight font-bold">
                     {onBreakSince !== undefined
-                      ? `On break since ${formatTime(onBreakSince)}`
+                      ? t("On break since {time}", {
+                          time: formatTime(onBreakSince),
+                        })
                       : current
-                        ? `Clocked in since ${formatTime(current.clockIn)}`
-                        : "Not clocked in"}
+                        ? t("Clocked in since {time}", {
+                            time: formatTime(current.clockIn),
+                          })
+                        : t("Not clocked in")}
                   </p>
                   <p
                     className={
@@ -218,24 +241,32 @@ export function MyHoursView({
                     }
                   >
                     {onBreakSince !== undefined
-                      ? `Break ${formatDuration(now - onBreakSince)} · worked ${formatDuration(worked(current!))} so far`
+                      ? t("Break {break} · worked {worked} so far", {
+                          break: formatDuration(now - onBreakSince),
+                          worked: formatDuration(worked(current!)),
+                        })
                       : current
-                      ? `${formatDuration(worked(current))} worked so far`
-                      : lastOut !== undefined
-                        ? `Last out ${formatTime(lastOut)} on ${formatDate(lastOut)}`
-                        : shifts.length === 0
-                          ? "No shifts yet"
-                          : "Tap the sticker to clock in"}
+                        ? t("{worked} worked so far", {
+                            worked: formatDuration(worked(current)),
+                          })
+                        : lastOut !== undefined
+                          ? t("Last out {time} on {date}", {
+                              time: formatTime(lastOut),
+                              date: formatDate(lastOut),
+                            })
+                          : shifts.length === 0
+                            ? t("No shifts yet")
+                            : t("Tap the sticker to clock in")}
                   </p>
                   {/* How it works, in one quiet line (was a separate paragraph). */}
                   <p
                     className={`mt-1 text-sm ${current ? "opacity-90" : "text-muted-foreground"}`}
                   >
                     {onBreakSince !== undefined
-                      ? "Tap the sticker when your break is over."
+                      ? t("Tap the sticker when your break is over.")
                       : current
-                        ? "Tap the sticker again for a break or to clock out."
-                        : "Tap your phone on the sticker at the entrance."}
+                        ? t("Tap the sticker again for a break or to clock out.")
+                        : t("Tap your phone on the sticker at the entrance.")}
                   </p>
                 </div>
               </div>
@@ -249,13 +280,13 @@ export function MyHoursView({
                 <span>
                   <StateTag tone="action">
                     {dayMs > DAILY_LIMIT_MS
-                      ? "Over 10 hours"
-                      : "Almost 10 hours"}
+                      ? t("Over 10 hours")
+                      : t("Almost 10 hours")}
                   </StateTag>
                 </span>
                 {/* Same words as on the tap screen. */}
                 <span>
-                  {dailyLimitNote(dayMs, dayWords(limitDayStart, now))}
+                  {dailyLimitNote(dayMs, dayWords(limitDayStart, now, t), t)}
                 </span>
               </p>
             )}
@@ -267,12 +298,16 @@ export function MyHoursView({
                 className="flex flex-col gap-1 border-l-4 border-brand py-1 pl-4 text-base"
               >
                 <span>
-                  <StateTag tone="action">Forgot to clock out</StateTag>
+                  <StateTag tone="action">{t("Forgot to clock out")}</StateTag>
                 </span>
                 <span>
-                  You didn&apos;t clock out on {formatWeekday(s.clockIn)}{" "}
-                  {formatDate(s.clockIn)} (in since {formatTime(s.clockIn)}).
-                  Tell your manager what time you left.
+                  {t(
+                    "You didn't clock out on {day} (in since {time}). Tell your manager what time you left.",
+                    {
+                      day: `${formatWeekday(s.clockIn, t.locale)} ${formatDate(s.clockIn)}`,
+                      time: formatTime(s.clockIn),
+                    },
+                  )}
                 </span>
               </p>
             ))}
@@ -284,23 +319,23 @@ export function MyHoursView({
             <div>
               <dl className="grid grid-cols-2 border-y border-foreground">
                 <TotalCard
-                  title="This week"
-                  subtitle={formatDateRange(week[0], week[6])}
+                  title={t("This week")}
+                  subtitle={formatDateRange(week[0], week[6], t.locale)}
                   total={sum(inWeek)}
                   days={daysWorked(inWeek)}
                 />
                 <TotalCard
-                  title="This month"
-                  subtitle={formatMonth(todayKey)}
+                  title={t("This month")}
+                  subtitle={formatMonth(todayKey, t.locale)}
                   total={sum(inMonth)}
                   days={daysWorked(inMonth)}
                 />
               </dl>
               <p className="mt-1 text-sm text-muted-foreground">
-                {current ? "Totals include your current shift so far. " : ""}
-                Breaks are not paid, so they are taken off. Over 6 hours the
-                law needs a 30-minute break: what you didn&apos;t take is
-                taken off too.
+                {current ? `${t("Totals include your current shift so far.")} ` : ""}
+                {t(
+                  "Breaks are not paid, so they are taken off. Over 6 hours the law needs a 30-minute break: what you didn't take is taken off too.",
+                )}
               </p>
             </div>
           </div>
@@ -317,14 +352,14 @@ export function MyHoursView({
                 id="recent-heading"
                 className="label-mono flex flex-wrap items-baseline gap-x-2 text-sm"
               >
-                <span className="font-bold">Worked shifts</span>
+                <span className="font-bold">{t("Worked shifts")}</span>
                 <span className="text-muted-foreground">
-                  · Last 6 weeks · {shifts.length}
+                  · {t("Last 6 weeks")} · {shifts.length}
                 </span>
               </h2>
               {groups.size === 0 && (
                 <p className="border-t border-foreground py-3 text-base text-muted-foreground">
-                  No worked shifts in the last 6 weeks.
+                  {t("No worked shifts in the last 6 weeks.")}
                 </p>
               )}
               {/* Like the Timesheet phone list: one ruled list per day, day hours on the right. */}
@@ -333,16 +368,16 @@ export function MyHoursView({
                 return (
                   <section
                     key={key}
-                    aria-label={`${formatWeekday(dayShifts[0].clockIn)} ${formatDateKey(key)}`}
+                    aria-label={`${formatWeekday(dayShifts[0].clockIn, t.locale)} ${formatDateKey(key)}`}
                     aria-current={key === todayKey ? "date" : undefined}
                     className="border-t border-foreground"
                   >
                     <div className="flex min-h-11 items-center justify-between gap-2 px-1 pt-1">
                       <h3 className="label-mono text-sm">
-                        {formatWeekday(dayShifts[0].clockIn)}{" "}
+                        {formatWeekday(dayShifts[0].clockIn, t.locale)}{" "}
                         {formatDateKey(key)}
                         {key === todayKey && (
-                          <span className="text-brand"> · Today</span>
+                          <span className="text-brand"> · {t("Today")}</span>
                         )}
                       </h3>
                       {/* Only for split days: with one shift the row already says it. */}
@@ -352,7 +387,7 @@ export function MyHoursView({
                           <span className="text-sm font-bold normal-case">
                             {formatDuration(dayTotal)}
                           </span>{" "}
-                          worked
+                          {t("worked")}
                         </span>
                       )}
                     </div>
@@ -391,6 +426,7 @@ function TotalCard({
   total: number;
   days: number;
 }) {
+  const t = useT();
   return (
     <div className="flex flex-col gap-1 border-foreground py-3 pr-3 not-first:border-l not-first:pl-4">
       <dt className="flex flex-col">
@@ -404,7 +440,7 @@ function TotalCard({
           {formatDuration(total)}
         </span>
         <span className="text-sm text-muted-foreground">
-          {days} {days === 1 ? "day" : "days"}
+          {t.plural(days, "{n} day", "{n} days")}
         </span>
       </dd>
     </div>
@@ -433,13 +469,14 @@ function ShiftRow({
   pay?: ShiftBreakdown;
   overLimit: boolean;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const end =
     shift.clockOut !== undefined
       ? formatTime(shift.clockOut)
       : isCurrent
-        ? "now"
-        : "no clock-out";
+        ? t("now")
+        : t("no clock-out");
   const reason = shift.changeReason;
   const long = reason !== undefined && reason.length > LONG_REASON;
   const detailsId = `my-shift-${shift._id}`;
@@ -449,12 +486,14 @@ function ShiftRow({
   const breakParts = [
     ...(shift.breaks ?? []).map(
       (b) =>
-        `${formatTime(b.start)}–${b.end === undefined ? "now" : formatTime(b.end)}`,
+        `${formatTime(b.start)}–${b.end === undefined ? t("now") : formatTime(b.end)}`,
     ),
     ...(shift.declaredBreakMin
-      ? [`you said ${shift.declaredBreakMin} min`]
+      ? [t("you said {min} min", { min: shift.declaredBreakMin })]
       : []),
-    ...(pay && pay.legalMs > 0 ? [`+${minutes(pay.legalMs)} min by law`] : []),
+    ...(pay && pay.legalMs > 0
+      ? [t("+{min} min by law", { min: minutes(pay.legalMs) })]
+      : []),
   ];
   const tags =
     onBreak ||
@@ -478,7 +517,7 @@ function ShiftRow({
                 berlinDateKey(shift.clockIn) && (
                 <span className="label-mono text-xs text-muted-foreground">
                   {" "}
-                  +1 day
+                  {t("+1 day")}
                 </span>
               )}
           </span>
@@ -496,9 +535,9 @@ function ShiftRow({
               aria-expanded={open}
               aria-controls={detailsId}
               aria-label={
-                open ? "Hide the full reason" : "Show the full reason"
+                open ? t("Hide the full reason") : t("Show the full reason")
               }
-              title={open ? "Hide" : "Show all"}
+              title={open ? t("Hide") : t("Show all")}
               onClick={(e) => {
                 e.stopPropagation(); // the row's own click would toggle it back
                 toggle();
@@ -515,26 +554,32 @@ function ShiftRow({
       </div>
       {tags && (
         <div className="flex flex-wrap items-center gap-1.5">
-          {isCurrent && !onBreak && <StateTag tone="live">Clocked in</StateTag>}
-          {onBreak && <StateTag tone="live">On break</StateTag>}
+          {isCurrent && !onBreak && (
+            <StateTag tone="live">{t("Clocked in")}</StateTag>
+          )}
+          {onBreak && <StateTag tone="live">{t("On break")}</StateTag>}
           {!onBreak && (pay?.tappedMs ?? 0) + (pay?.declaredMs ?? 0) > 0 && (
-            <StateTag tone="info">Break</StateTag>
+            <StateTag tone="info">{t("Break")}</StateTag>
           )}
           {isForgotten && (
-            <StateTag tone="action">Forgot to clock out</StateTag>
+            <StateTag tone="action">{t("Forgot to clock out")}</StateTag>
           )}
-          {overLimit && <StateTag tone="info">Over 10h</StateTag>}
+          {overLimit && <StateTag tone="info">{t("Over 10h")}</StateTag>}
           {shift.source === "manual" ? (
-            <StateTag tone="info">Added by hand</StateTag>
+            <StateTag tone="info">{t("Added by hand")}</StateTag>
           ) : (
-            shift.changedByManager && <StateTag tone="info">Edited</StateTag>
+            shift.changedByManager && (
+              <StateTag tone="info">{t("Edited")}</StateTag>
+            )
           )}
         </div>
       )}
       {breakParts.length > 0 && (pay?.breakMs ?? 0) > 0 && (
         <p className="text-sm text-muted-foreground tabular-nums">
-          Breaks {breakParts.join(" · ")} ·{" "}
-          {formatDuration(pay!.breakMs)} not paid
+          {t("Breaks {parts} · {duration} not paid", {
+            parts: breakParts.join(" · "),
+            duration: formatDuration(pay!.breakMs),
+          })}
         </p>
       )}
       {reason && (
@@ -542,8 +587,9 @@ function ShiftRow({
           id={detailsId}
           className={`text-sm text-muted-foreground ${long && !open ? "truncate" : ""}`}
         >
-          {shift.source === "manual" ? "Added" : "Changed"} by your manager: “
-          {reason}”
+          {shift.source === "manual"
+            ? t("Added by your manager: “{reason}”", { reason })
+            : t("Changed by your manager: “{reason}”", { reason })}
         </p>
       )}
     </li>

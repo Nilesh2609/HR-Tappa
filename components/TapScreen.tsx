@@ -24,6 +24,7 @@ import {
 import { api } from "@/convex/_generated/api";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { Button } from "@/components/ui/button";
+import { useT, type T } from "@/components/LanguageProvider";
 import { Stamp } from "@/components/Stamp";
 import {
   berlinDateKey,
@@ -146,6 +147,8 @@ function useSendTap() {
 // Full-screen confirmation after tapping the NFC sticker. Used one-handed at the door:
 // huge time, 56px buttons at the bottom, and every status has an icon and words, not just a colour.
 export function TapScreen() {
+  const t = useT();
+  const bold = { b: (c: ReactNode) => <strong>{c}</strong> };
   const sendTap = useSendTap();
   // Already loaded by RoleGate, so this costs nothing. Shown so a wrong account is spotted.
   const person = useQuery(api.employees.me)?.name;
@@ -245,10 +248,10 @@ export function TapScreen() {
       <Screen
         tone="neutral"
         icon={<Clock aria-hidden className="size-7" />}
-        title="Tap the sticker"
+        title={t("Tap the sticker")}
       >
         <p className="text-xl">
-          Hold your phone to the sticker at the entrance to clock in or out.
+          {t("Hold your phone to the sticker at the entrance to clock in or out.")}
         </p>
       </Screen>
     );
@@ -264,12 +267,14 @@ export function TapScreen() {
       <Screen
         tone="neutral"
         icon={<WifiOff aria-hidden className="size-7" />}
-        title="No internet"
-        actions={<BigButton onClick={retry}>Try again</BigButton>}
+        title={t("No internet")}
+        actions={<BigButton onClick={retry}>{t("Try again")}</BigButton>}
       >
         <p className="text-xl">
-          Your tap was <strong>not</strong> saved. Move to Wi-Fi or mobile data
-          and tap again.
+          {t.rich(
+            "Your tap was <b>not</b> saved. Move to Wi-Fi or mobile data and tap again.",
+            bold,
+          )}
         </p>
       </Screen>
     );
@@ -280,16 +285,17 @@ export function TapScreen() {
       <Screen
         tone="neutral"
         icon={<WifiOff aria-hidden className="size-7" />}
-        title="No connection"
-        actions={<BigButton onClick={retry}>Try again</BigButton>}
+        title={t("No connection")}
+        actions={<BigButton onClick={retry}>{t("Try again")}</BigButton>}
       >
         <p className="text-xl">
-          We couldn&apos;t reach the server, so your tap was probably{" "}
-          <strong>not</strong> saved. Move to Wi-Fi or mobile data and press Try
-          again.
+          {t.rich(
+            "We couldn't reach the server, so your tap was probably <b>not</b> saved. Move to Wi-Fi or mobile data and press Try again.",
+            bold,
+          )}
         </p>
         <p className="text-lg opacity-80">
-          If it did go through, Try again won&apos;t record it twice.
+          {t("If it did go through, Try again won't record it twice.")}
         </p>
       </Screen>
     );
@@ -300,12 +306,12 @@ export function TapScreen() {
       <Screen
         tone="neutral"
         icon={<CircleAlert aria-hidden className="size-7" />}
-        title="That didn't work"
+        title={t("That didn't work")}
         person={person}
-        actions={<BigButton onClick={retry}>Try again</BigButton>}
+        actions={<BigButton onClick={retry}>{t("Try again")}</BigButton>}
       >
-        <p className="text-xl">{state.message}</p>
-        <p className="text-lg opacity-80">Nothing was recorded.</p>
+        <p className="text-xl">{t.message(state.message)}</p>
+        <p className="text-lg opacity-80">{t("Nothing was recorded.")}</p>
       </Screen>
     );
   }
@@ -315,15 +321,15 @@ export function TapScreen() {
       <Screen
         tone="neutral"
         icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
-        title="Nothing changed"
+        title={t("Nothing changed")}
         person={person}
       >
         <p className="text-xl">
           {state.onBreak
-            ? "You're still on your break."
+            ? t("You're still on your break.")
             : state.clockedIn
-              ? "You're still clocked in."
-              : "You're still clocked out."}
+              ? t("You're still clocked in.")
+              : t("You're still clocked out.")}
         </p>
         <AllDone />
       </Screen>
@@ -340,33 +346,43 @@ export function TapScreen() {
         <Screen
           tone="in"
           icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
-          title="Clocked in"
+          title={t("Clocked in")}
           hero={formatTime(r.at)}
           person={person}
           recorded
           facts={[
-            ["Place", r.locationName],
-            ["Date", formatDate(r.at)], // no weekday: it would wrap at 360px
+            [t("Place"), r.locationName],
+            [t("Date"), formatDate(r.at)], // no weekday: it would wrap at 360px
           ]}
         >
           {r.closedElsewhere && (
-            <Note label={`Clocked out of ${r.closedElsewhere.locationName}`}>
-              Clocked out of {r.closedElsewhere.locationName} at{" "}
-              {formatTime(r.at)} (in since{" "}
-              {formatTime(r.closedElsewhere.clockIn)}). If you left earlier,
-              tell your manager what time.
+            <Note
+              label={t("Clocked out of {place}", {
+                place: r.closedElsewhere.locationName,
+              })}
+            >
+              {t(
+                "Clocked out of {place} at {time} (in since {since}). If you left earlier, tell your manager what time.",
+                {
+                  place: r.closedElsewhere.locationName,
+                  time: formatTime(r.at),
+                  since: formatTime(r.closedElsewhere.clockIn),
+                },
+              )}
             </Note>
           )}
           {forgot !== undefined && (
-            <Note label="Not clocked out last time">
-              You didn&apos;t clock out on {dayAndDate(forgot)} (in since{" "}
-              {formatTime(forgot)}). Tell your manager what time you left.
+            <Note label={t("Not clocked out last time")}>
+              {t(
+                "You didn't clock out on {day} (in since {time}). Tell your manager what time you left.",
+                { day: dayAndDate(forgot, t), time: formatTime(forgot) },
+              )}
             </Note>
           )}
           {/* Second shift the same day (split day): how much is left before the 10h limit. */}
           {r.earlierTodayMs > 0 && (
-            <Note label="10-hour limit">
-              {dailyLimitNote(r.earlierTodayMs)}
+            <Note label={t("10-hour limit")}>
+              {dailyLimitNote(r.earlierTodayMs, undefined, t)}
             </Note>
           )}
           <AllDone />
@@ -381,34 +397,35 @@ export function TapScreen() {
         <Screen
           tone="neutral"
           icon={<Clock aria-hidden className="size-7" />}
-          title="Break or clock out?"
+          title={t("Break or clock out?")}
           hero={formatDuration(r.workedMs)}
-          heroLabel="Worked so far"
+          heroLabel={t("Worked so far")}
           person={person}
           hoursLink={false}
           facts={[
-            ["In", formatTime(r.clockIn)],
-            ["Place", r.placeName],
+            [t("In"), formatTime(r.clockIn)],
+            [t("Place"), r.placeName],
           ]}
           actions={
             <>
               <BigButton onClick={() => void run({ act: "startBreak" })}>
                 <Coffee aria-hidden className="mr-3 size-6 shrink-0" />
-                Start break
+                {t("Start break")}
               </BigButton>
               <BigButton
                 variant="outline"
                 onClick={() => void run({ act: "clockOut" })}
               >
                 <LogOut aria-hidden className="mr-3 size-6 shrink-0" />
-                Clock out
+                {t("Clock out")}
               </BigButton>
             </>
           }
         >
           <p className="text-lg opacity-80">
-            Nothing changes until you press a button. Breaks are not paid
-            working time.
+            {t(
+              "Nothing changes until you press a button. Breaks are not paid working time.",
+            )}
           </p>
         </Screen>
       );
@@ -417,19 +434,20 @@ export function TapScreen() {
         <Screen
           tone="out"
           icon={<Coffee aria-hidden className="size-7" />}
-          title="On break"
+          title={t("On break")}
           hero={formatTime(r.at)}
-          heroLabel="Break started"
+          heroLabel={t("Break started")}
           person={person}
           recorded
           facts={[
-            ["In since", formatTime(r.clockIn)],
-            ["Place", r.placeName],
+            [t("In since"), formatTime(r.clockIn)],
+            [t("Place"), r.placeName],
           ]}
         >
-          <Note label="Back to work">
-            Tap the sticker again when your break is over. Your break is not
-            paid.
+          <Note label={t("Back to work")}>
+            {t(
+              "Tap the sticker again when your break is over. Your break is not paid.",
+            )}
           </Note>
           <AllDone />
         </Screen>
@@ -440,15 +458,15 @@ export function TapScreen() {
         <Screen
           tone="in"
           icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
-          title="Break over"
+          title={t("Break over")}
           hero={formatDuration(r.at - r.breakStart)}
-          heroLabel="Break"
+          heroLabel={t("Break")}
           person={person}
           recorded
           facts={[
-            ["From", formatTime(r.breakStart)],
-            ["To", formatTime(r.at)],
-            ["Place", r.placeName],
+            [t("From"), formatTime(r.breakStart)],
+            [t("To"), formatTime(r.at)],
+            [t("Place"), r.placeName],
           ]}
           actions={
             <BigButton
@@ -456,14 +474,14 @@ export function TapScreen() {
               onClick={() => void run({ act: "clockOut" }, { fresh: true })}
             >
               <LogOut aria-hidden className="mr-3 size-6 shrink-0" />
-              Clock out instead
+              {t("Clock out instead")}
             </BigButton>
           }
         >
-          <p className="text-xl">You&apos;re back at work.</p>
+          <p className="text-xl">{t("You're back at work.")}</p>
           {other >= 60_000 && (
-            <Note label="Breaks this shift">
-              {formatDuration(r.breaksMs)} in all.
+            <Note label={t("Breaks this shift")}>
+              {t("{duration} in all.", { duration: formatDuration(r.breaksMs) })}
             </Note>
           )}
         </Screen>
@@ -475,37 +493,32 @@ export function TapScreen() {
         <Screen
           tone="neutral"
           icon={<Clock aria-hidden className="size-7" />}
-          title="Clock out now?"
+          title={t("Clock out now?")}
           person={person}
           hoursLink={false}
           actions={
             <>
               <BigButton onClick={() => void run({ long: "clockOut" })}>
                 {r.samePlace
-                  ? "Yes, clock out"
-                  : `Yes, clock out of ${r.openPlaceName}`}
+                  ? t("Yes, clock out")
+                  : t("Yes, clock out of {place}", { place: r.openPlaceName })}
               </BigButton>
               <BigButton
                 variant="outline"
                 onClick={() => void run({ long: "newShift" })}
               >
-                I forgot to clock out – start a new shift
+                {t("I forgot to clock out – start a new shift")}
               </BigButton>
             </>
           }
         >
           <p className="text-xl">
-            You&apos;ve been clocked in
-            {!r.samePlace && ` at the ${r.openPlaceName}`} since{" "}
-            {formatTime(r.openSince)}
-            {berlinDateKey(r.openSince) !== berlinDateKey(r.at) &&
-              ` on ${dayAndDate(r.openSince)}`}{" "}
-            ({formatDuration(r.at - r.openSince)}).
-            {!r.samePlace && ` This sticker is the ${r.hereName}.`}
+            {longShiftSentence(t, r, berlinDateKey(r.openSince) !== berlinDateKey(r.at))}
           </p>
           <p className="text-base opacity-80">
-            Nothing changes until you press a button. If you forgot to clock
-            out, start a new shift and tell your manager what time you left.
+            {t(
+              "Nothing changes until you press a button. If you forgot to clock out, start a new shift and tell your manager what time you left.",
+            )}
           </p>
         </Screen>
       );
@@ -515,26 +528,35 @@ export function TapScreen() {
           tone="neutral"
           icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
           title={
-            r.why === "already_saved" ? "Already saved" : "Nothing changed"
+            r.why === "already_saved" ? t("Already saved") : t("Nothing changed")
           }
           person={person}
           recorded={r.why === "already_saved"}
         >
           <p className="text-xl">
             {r.why === "already_saved"
-              ? "Your tap had already gone through, so nothing was recorded twice."
-              : "Your shift was already changed (for example by your manager), so nothing was recorded."}
+              ? t("Your tap had already gone through, so nothing was recorded twice.")
+              : t(
+                  "Your shift was already changed (for example by your manager), so nothing was recorded.",
+                )}
           </p>
           <p className="text-xl">
             {r.clockedInSince !== undefined
-              ? `You're clocked in${r.placeName ? ` at the ${r.placeName}` : ""} since ${formatTime(r.clockedInSince)}.`
-              : "You're clocked out."}
+              ? r.placeName
+                ? t("You're clocked in at the {place} since {time}.", {
+                    place: r.placeName,
+                    time: formatTime(r.clockedInSince),
+                  })
+                : t("You're clocked in since {time}.", {
+                    time: formatTime(r.clockedInSince),
+                  })
+              : t("You're clocked out.")}
             {r.onBreakSince !== undefined &&
-              ` You're on a break since ${formatTime(r.onBreakSince)}.`}
+              ` ${t("You're on a break since {time}.", { time: formatTime(r.onBreakSince) })}`}
           </p>
           {r.why === "changed" && (
             <p className="text-lg opacity-80">
-              Tap the sticker again if you want to clock in or out.
+              {t("Tap the sticker again if you want to clock in or out.")}
             </p>
           )}
         </Screen>
@@ -544,88 +566,124 @@ export function TapScreen() {
         <Screen
           tone="neutral"
           icon={<MapPin aria-hidden className="size-7" />}
-          title={`Still clocked in at ${r.openPlaceName}`}
+          title={t("Still clocked in at {place}", { place: r.openPlaceName })}
           person={person}
           hoursLink={false}
           actions={
             <>
               <BigButton onClick={() => void run({ otherPlace: "switch" })}>
-                Clock out of {r.openPlaceName} and clock in here
+                {t("Clock out of {place} and clock in here", {
+                  place: r.openPlaceName,
+                })}
               </BigButton>
               <BigButton
                 variant="outline"
                 onClick={() => void run({ otherPlace: "clockOut" })}
               >
-                Just clock out of {r.openPlaceName}
+                {t("Just clock out of {place}", { place: r.openPlaceName })}
               </BigButton>
             </>
           }
         >
           <p className="text-xl">
-            You clocked in at the {r.openPlaceName} at {formatTime(r.openSince)}
-            {berlinDateKey(r.openSince) !== berlinDateKey(r.at) &&
-              ` on ${dayAndDate(r.openSince)}`}{" "}
-            and didn&apos;t clock out. This sticker is the {r.hereName}.
+            {berlinDateKey(r.openSince) !== berlinDateKey(r.at)
+              ? t(
+                  "You clocked in at the {place} at {time} on {day} and didn't clock out. This sticker is the {here}.",
+                  {
+                    place: r.openPlaceName,
+                    time: formatTime(r.openSince),
+                    day: dayAndDate(r.openSince, t),
+                    here: r.hereName,
+                  },
+                )
+              : t(
+                  "You clocked in at the {place} at {time} and didn't clock out. This sticker is the {here}.",
+                  {
+                    place: r.openPlaceName,
+                    time: formatTime(r.openSince),
+                    here: r.hereName,
+                  },
+                )}
           </p>
           <p className="text-base opacity-80">
-            Nothing changes until you press a button. If you left the{" "}
-            {r.openPlaceName} earlier, tell your manager what time.
+            {t(
+              "Nothing changes until you press a button. If you left the {place} earlier, tell your manager what time.",
+              { place: r.openPlaceName },
+            )}
           </p>
         </Screen>
       );
     case "confirm": {
       // Most often the phone read the chip twice, so "leave it as it is" is the big button.
       const clockingOut = r.wouldClock === "out";
+      const ago =
+        r.minutesAgo < 1
+          ? t("less than a minute ago")
+          : t.plural(r.minutesAgo, "{n} minute ago", "{n} minutes ago");
       if (r.wouldClock === "end_break")
         return (
           <Screen
             tone="neutral"
             icon={<CircleAlert aria-hidden className="size-7" />}
-            title="End break already?"
+            title={t("End break already?")}
             person={person}
             hoursLink={false}
             actions={
               <>
                 <BigButton onClick={() => keep(true, true)}>
-                  No, stay on break
+                  {t("No, stay on break")}
                 </BigButton>
                 <BigButton
                   variant="outline"
                   onClick={() => void run({ act: "endBreak" })}
                 >
-                  Yes, end my break
+                  {t("Yes, end my break")}
                 </BigButton>
               </>
             }
           >
             <p className="text-xl">
-              Your break started{" "}
-              {r.minutesAgo < 1
-                ? "less than a minute ago"
-                : r.minutesAgo === 1
-                  ? "1 minute ago"
-                  : `${r.minutesAgo} minutes ago`}
-              , at {formatTime(r.lastEventAt)}.
+              {t("Your break started {ago}, at {time}.", {
+                ago,
+                time: formatTime(r.lastEventAt),
+              })}
             </p>
           </Screen>
         );
-      const ago =
-        r.minutesAgo < 1
-          ? "less than a minute ago"
-          : r.minutesAgo === 1
-            ? "1 minute ago"
-            : `${r.minutesAgo} minutes ago`;
+      const sentence = clockingOut
+        ? r.lastPlaceName
+          ? t("You clocked in {ago}, at {time} ({place}).", {
+              ago,
+              time: formatTime(r.lastEventAt),
+              place: r.lastPlaceName,
+            })
+          : t("You clocked in {ago}, at {time}.", {
+              ago,
+              time: formatTime(r.lastEventAt),
+            })
+        : r.lastPlaceName
+          ? t("You clocked out {ago}, at {time} ({place}).", {
+              ago,
+              time: formatTime(r.lastEventAt),
+              place: r.lastPlaceName,
+            })
+          : t("You clocked out {ago}, at {time}.", {
+              ago,
+              time: formatTime(r.lastEventAt),
+            });
       return (
         <Screen
           tone="neutral"
           icon={<CircleAlert aria-hidden className="size-7" />}
-          title={clockingOut ? "Clock out already?" : "Clock in again?"}
+          title={clockingOut ? t("Clock out already?") : t("Clock in again?")}
           person={person}
           hoursLink={false}
           actions={
             <>
               <BigButton onClick={() => keep(clockingOut)}>
-                {clockingOut ? "No, stay clocked in" : "No, stay clocked out"}
+                {clockingOut
+                  ? t("No, stay clocked in")
+                  : t("No, stay clocked out")}
               </BigButton>
               <BigButton
                 variant="outline"
@@ -633,16 +691,14 @@ export function TapScreen() {
                   void run(clockingOut ? { act: "clockOut" } : { confirm: true })
                 }
               >
-                {clockingOut ? "Yes, clock out now" : "Yes, clock in again"}
+                {clockingOut
+                  ? t("Yes, clock out now")
+                  : t("Yes, clock in again")}
               </BigButton>
             </>
           }
         >
-          <p className="text-xl">
-            You clocked {clockingOut ? "in" : "out"} {ago}, at{" "}
-            {formatTime(r.lastEventAt)}
-            {r.lastPlaceName && ` (${r.lastPlaceName})`}.
-          </p>
+          <p className="text-xl">{sentence}</p>
         </Screen>
       );
     }
@@ -651,14 +707,40 @@ export function TapScreen() {
         <Screen
           tone="neutral"
           icon={<CircleAlert aria-hidden className="size-7" />}
-          title="This sticker isn't working"
+          title={t("This sticker isn't working")}
         >
           <p className="text-xl">
-            Please tell your manager. Nothing was recorded.
+            {t("Please tell your manager. Nothing was recorded.")}
           </p>
         </Screen>
       );
   }
+}
+
+type LongShiftResult = Extract<TapResult, { status: "long_shift" }>;
+
+/** "You've been clocked in … since 08:00 (13h 5m)." as one whole sentence per case. */
+function longShiftSentence(t: T, r: LongShiftResult, otherDay: boolean): string {
+  const values = {
+    time: formatTime(r.openSince),
+    day: dayAndDate(r.openSince, t),
+    duration: formatDuration(r.at - r.openSince),
+    place: r.openPlaceName,
+    here: r.hereName,
+  };
+  if (r.samePlace)
+    return otherDay
+      ? t("You've been clocked in since {time} on {day} ({duration}).", values)
+      : t("You've been clocked in since {time} ({duration}).", values);
+  return otherDay
+    ? t(
+        "You've been clocked in at the {place} since {time} on {day} ({duration}). This sticker is the {here}.",
+        values,
+      )
+    : t(
+        "You've been clocked in at the {place} since {time} ({duration}). This sticker is the {here}.",
+        values,
+      );
 }
 
 type ClockedOutResult = Extract<TapResult, { status: "clocked_out" }>;
@@ -669,6 +751,7 @@ type ClockedOutResult = Extract<TapResult, { status: "clocked_out" }>;
  * `declareBreak` (only within a few minutes, own shift) and the numbers update.
  */
 function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
+  const t = useT();
   const declare = useMutation(api.shifts.declareBreak);
   const [answer, setAnswer] = useState<{
     minutes: number;
@@ -684,7 +767,7 @@ function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
   const legalMs = answer?.legalMs ?? r.legalMs;
   const dayTotalMs = answer?.dayTotalMs ?? r.dayTotalMs;
   // A night shift belongs to the day it started (rule 3): don't call that day "today".
-  const startDay = dayWords(r.clockIn, r.at);
+  const startDay = dayWords(r.clockIn, r.at, t);
 
   async function pick(min: number) {
     setSaving(min);
@@ -693,38 +776,43 @@ function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
       const res = await declare({ shiftId: r.shiftId, minutes: min });
       setAnswer({ minutes: min, ...res });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(t.message(errorMessage(err)));
     } finally {
       setSaving(null);
     }
   }
 
   const breakWords = [
-    r.tappedBreakMs > 0 ? `tapped ${formatDuration(r.tappedBreakMs)}` : null,
-    answer && answer.minutes > 0 ? `you said ${answer.minutes} min` : null,
-    legalMs > 0 ? `legal minimum ${minutes(legalMs)} min` : null,
+    r.tappedBreakMs > 0
+      ? t("tapped {duration}", { duration: formatDuration(r.tappedBreakMs) })
+      : null,
+    answer && answer.minutes > 0
+      ? t("you said {min} min", { min: answer.minutes })
+      : null,
+    legalMs > 0 ? t("legal minimum {min} min", { min: minutes(legalMs) }) : null,
   ].filter(Boolean);
 
   return (
     <Screen
       tone="out"
       icon={<LogOut aria-hidden className="size-7" />}
-      title="Clocked out"
+      title={t("Clocked out")}
       // When leaving, the number people want is how long they worked (paid: breaks off).
       hero={formatDuration(netMs)}
-      heroLabel={breakMs > 0 ? "Worked (breaks off)" : "Worked"}
+      heroLabel={breakMs > 0 ? t("Worked (breaks off)") : t("Worked")}
       person={person}
       recorded
       // Place = the shift's own place, so "I was still in at the Hotel" is easy to spot.
       facts={[
-        ["In", formatTime(r.clockIn)],
-        ["Out", formatTime(r.at)],
-        ["Place", r.locationName],
+        [t("In"), formatTime(r.clockIn)],
+        [t("Out"), formatTime(r.at)],
+        [t("Place"), r.locationName],
       ]}
     >
       <p className="label-mono text-sm opacity-80">
-        {dayAndDate(r.at)}
-        {r.stickerName && ` · tapped out at the ${r.stickerName}`}
+        {dayAndDate(r.at, t)}
+        {r.stickerName &&
+          ` · ${t("tapped out at the {place}", { place: r.stickerName })}`}
       </p>
       {r.askBreak && (
         <section
@@ -732,11 +820,12 @@ function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
           className="flex flex-col gap-3 border-l-4 border-current pl-4"
         >
           <h2 id="break-taken" className="label-mono text-sm font-bold">
-            Break taken?
+            {t("Break taken?")}
           </h2>
           <p className="text-lg">
-            You worked over 6 hours and didn&apos;t tap a break. How long was
-            your break in all?
+            {t(
+              "You worked over 6 hours and didn't tap a break. How long was your break in all?",
+            )}
           </p>
           <div className="grid grid-cols-4 gap-2">
             {DECLARE_CHOICES.map((min) => (
@@ -748,17 +837,23 @@ function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
                 onClick={() => void pick(min)}
                 className="h-14 border-2 border-current text-lg font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current aria-pressed:bg-background aria-pressed:text-foreground disabled:opacity-60"
               >
-                {min === 0 ? "None" : `${min}`}
-                {min > 0 && <span className="sr-only"> minutes</span>}
+                {min === 0 ? t("None") : `${min}`}
+                {min > 0 && <span className="sr-only"> {t("minutes")}</span>}
               </button>
             ))}
           </div>
           <p className="label-mono text-xs opacity-80" aria-live="polite">
             {saving !== null
-              ? "Saving…"
+              ? t("Saving…")
               : answer
-                ? `Saved: ${answer.minutes === 0 ? "no break" : `${answer.minutes} min`}. You can change it for 10 minutes.`
-                : "Minutes · over 6 hours the law needs a 30-min break; what's missing is taken off"}
+                ? answer.minutes === 0
+                  ? t("Saved: no break. You can change it for 10 minutes.")
+                  : t("Saved: {min} min. You can change it for 10 minutes.", {
+                      min: answer.minutes,
+                    })
+                : t(
+                    "Minutes · over 6 hours the law needs a 30-min break; what's missing is taken off",
+                  )}
           </p>
           {error && (
             <p role="alert" className="text-base font-semibold">
@@ -768,22 +863,31 @@ function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
         </section>
       )}
       {breakMs > 0 && (
-        <Note label="Breaks">
-          {formatDuration(breakMs)} not paid ({breakWords.join(", ")}).
+        <Note label={t("Breaks")}>
+          {t("{duration} not paid ({parts}).", {
+            duration: formatDuration(breakMs),
+            parts: breakWords.join(", "),
+          })}
           {r.endedBreakAt !== undefined &&
-            " You were on a break: it ended when you clocked out."}
+            ` ${t("You were on a break: it ended when you clocked out.")}`}
         </Note>
       )}
       {/* Over the daily limit: never cut, but flagged for the manager. */}
       {dayTotalMs > DAILY_LIMIT_MS ? (
-        <Note label="Over 10 hours">
-          You worked {formatDuration(dayTotalMs)} {startDay}, over the 10-hour
-          limit. Your manager will check it.
+        <Note label={t("Over 10 hours")}>
+          {t(
+            "You worked {duration} {day}, over the 10-hour limit. Your manager will check it.",
+            { duration: formatDuration(dayTotalMs), day: startDay },
+          )}
         </Note>
       ) : (
         dayTotalMs > netMs + 60_000 && (
           <Note
-            label={startDay === "today" ? "Today in total" : `In total ${startDay}`}
+            label={
+              startDay === t("today")
+                ? t("Today in total")
+                : t("In total {day}", { day: startDay })
+            }
           >
             {formatDuration(dayTotalMs)}
           </Note>
@@ -791,10 +895,14 @@ function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
       )}
       {/* Clocked in over a planned break? Maybe they forgot to clock out at the break. */}
       {r.plannedBreak && (
-        <Note label="Planned break">
-          Your schedule had a break from {formatTime(r.plannedBreak.from)} to{" "}
-          {formatTime(r.plannedBreak.to)}. If you left during it, tell your
-          manager what time. To start your next shift, tap the sticker again.
+        <Note label={t("Planned break")}>
+          {t(
+            "Your schedule had a break from {from} to {to}. If you left during it, tell your manager what time. To start your next shift, tap the sticker again.",
+            {
+              from: formatTime(r.plannedBreak.from),
+              to: formatTime(r.plannedBreak.to),
+            },
+          )}
         </Note>
       )}
       <AllDone />
@@ -807,16 +915,17 @@ function ClockedOut({ r, person }: { r: ClockedOutResult; person?: string }) {
  * so there's one waiting screen from opening the link to the result.
  */
 export function TapWaiting({ slow = false }: { slow?: boolean }) {
+  const t = useT();
   return (
     <Screen
       tone="neutral"
       icon={<Clock aria-hidden className="size-7 animate-pulse" />}
-      title={slow ? "Still trying…" : "One moment…"}
+      title={slow ? t("Still trying…") : t("One moment…")}
       hoursLink={false}
     >
       {slow && (
         <p className="text-xl">
-          Stay here until you see Clocked in or Clocked out.
+          {t("Stay here until you see Clocked in or Clocked out.")}
         </p>
       )}
     </Screen>
@@ -824,8 +933,8 @@ export function TapWaiting({ slow = false }: { slow?: boolean }) {
 }
 
 /** "Fri 06.11.2026" */
-function dayAndDate(ms: number) {
-  return `${formatWeekday(ms)} ${formatDate(ms)}`;
+function dayAndDate(ms: number, t: T) {
+  return `${formatWeekday(ms, t.locale)} ${formatDate(ms)}`;
 }
 
 // A short ruled note under the facts: label in mono capitals, then one sentence.
@@ -840,8 +949,11 @@ function Note({ label, children }: { label: string; children: ReactNode }) {
 
 /** The quiet "you're finished" line under a result. */
 function AllDone() {
+  const t = useT();
   return (
-    <p className="text-lg opacity-80">All done. You can lock your phone.</p>
+    <p className="text-lg opacity-80">
+      {t("All done. You can lock your phone.")}
+    </p>
   );
 }
 
@@ -881,6 +993,7 @@ function Screen({
   recorded?: boolean; // true when this screen shows a tap that was saved
   children?: ReactNode;
 }) {
+  const t = useT();
   const shownFacts = (facts ?? []).filter(([, v]) => v);
   return (
     <main
@@ -942,7 +1055,7 @@ function Screen({
             href="/me"
             className="inline-flex h-14 w-full items-center justify-center border-2 border-current text-xl font-semibold focus-visible:outline-current"
           >
-            See my hours
+            {t("See my hours")}
           </Link>
         )}
         {/* Shared or borrowed phone: say whose account it is and what to do. */}
@@ -951,15 +1064,15 @@ function Screen({
           <div className="flex flex-col items-start gap-0 text-left text-sm opacity-80">
             <p>
               {recorded
-                ? `Not you? This was recorded for ${person}. Sign out, then tell your manager.`
-                : "Not you? Sign out. Nothing was recorded."}
+                ? t("Not you? This was recorded for {person}. Sign out, then tell your manager.", { person })
+                : t("Not you? Sign out. Nothing was recorded.")}
             </p>
             <SignOutButton>
               <button
                 type="button"
                 className="label-mono inline-flex h-11 items-center text-sm underline underline-offset-4 focus-visible:outline-current"
               >
-                Sign out
+                {t("Sign out")}
               </button>
             </SignOutButton>
           </div>

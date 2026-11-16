@@ -1,9 +1,16 @@
 import type { Metadata } from "next";
+import { Fragment } from "react";
 import { currentUser } from "@clerk/nextjs/server";
 import { BrandBar } from "@/components/BrandBar";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { SignOutLink } from "@/components/SignOutLink";
+import { richParts } from "@/lib/i18n";
+import { getServerT } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Not registered" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getServerT();
+  return { title: t("Not registered") };
+}
 
 // Public page. "/" and RoleGate send people here when their email isn't on the staff list,
 // or with ?reason=deactivated when their account was switched off. RoleGate adds ?next=
@@ -11,6 +18,7 @@ export const metadata: Metadata = { title: "Not registered" };
 export default async function NotRegisteredPage({
   searchParams,
 }: PageProps<"/not-registered">) {
+  const { t } = await getServerT();
   const { reason, next } = await searchParams;
   const deactivated = reason === "deactivated";
 
@@ -33,33 +41,51 @@ export default async function NotRegisteredPage({
 
   return (
     <>
-      <BrandBar />
+      <BrandBar>
+        <LanguageSwitch />
+      </BrandBar>
       <main className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
         <h1 className="text-3xl font-bold tracking-tight">
           {deactivated
-            ? "Your account is switched off"
-            : "You're not on the staff list"}
+            ? t("Your account is switched off")
+            : t("You're not on the staff list")}
         </h1>
         {email && (
           <p className="max-w-sm text-lg">
-            You signed in as <strong className="break-all">{email}</strong>.
+            {richParts(t("You signed in as <b>{email}</b>.", { email })).map(
+              (part, i) =>
+                part.tag === "b" ? (
+                  <strong key={i} className="break-all">
+                    {part.text}
+                  </strong>
+                ) : (
+                  <Fragment key={i}>{part.text}</Fragment>
+                ),
+            )}
           </p>
         )}
         <p className="max-w-sm text-lg">
           {deactivated
-            ? "You can't clock in with this account any more. If this is a mistake, talk to your manager."
+            ? t(
+                "You can't clock in with this account any more. If this is a mistake, talk to your manager.",
+              )
             : email
-              ? "This email isn't on the staff list. Show this screen to your manager, or sign in with a different email."
-              : "Ask your manager to add you. Use the same email address they add."}
+              ? t(
+                  "This email isn't on the staff list. Show this screen to your manager, or sign in with a different email.",
+                )
+              : t(
+                  "Ask your manager to add you. Use the same email address they add.",
+                )}
         </p>
         {back?.startsWith("/tap") && (
           <p className="max-w-sm text-base text-muted-foreground">
-            Your tap was not recorded. Sign in with the right email and
-            you&apos;ll come straight back to it.
+            {t(
+              "Your tap was not recorded. Sign in with the right email and you'll come straight back to it.",
+            )}
           </p>
         )}
         <SignOutLink
-          label="Sign in with a different email"
+          label={t("Sign in with a different email")}
           redirectUrl={signInAgain}
         />
       </main>
