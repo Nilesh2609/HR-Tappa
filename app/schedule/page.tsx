@@ -319,18 +319,91 @@ export default function SchedulePage() {
     place &&
     setDialog({ kind: "edit", placeId: place._id, placeName: place.name, plan });
 
+  // Week | Month and the date navigation: inline in the toolbar from 640px, in the Filter
+  // dialog on phones.
+  const viewControls = (
+    <>
+      <Segmented
+        label={t("View")}
+        options={[
+          { value: "week", label: t("Week") },
+          { value: "month", label: t("Month") },
+        ]}
+        value={view}
+        onChange={setView}
+      />
+      <DateNav
+        className="w-full sm:w-auto"
+        unit={view}
+        range={rangeText}
+        onStep={step}
+        atToday={atNow}
+        onToday={() =>
+          view === "week" ? setWeekStart(null) : setMonthStart(null)
+        }
+        jump={{
+          value: view === "week" ? shownWeek : shownMonth,
+          onChange: jumpTo,
+        }}
+      />
+    </>
+  );
+
   return (
     <AdminPage>
       <PageHeader
         title={t("Schedule")}
         actions={
-          <Button
-            variant="brand"
-            className="h-11 w-full px-5 text-base sm:w-auto"
-            onClick={openCreate}
-          >
-            <Plus aria-hidden className="size-4" /> {t("Plan schedule")}
-          </Button>
+          <>
+            <Button
+              variant="brand"
+              className="h-11 min-w-0 flex-1 px-5 text-base sm:w-auto sm:flex-none"
+              onClick={openCreate}
+            >
+              <Plus aria-hidden className="size-4" /> {t("Plan schedule")}
+            </Button>
+            {/* Phones: week/month, dates, place and person in the Filter dialog, whose icon
+                button sits next to the main action. */}
+            <FilterSheet
+              iconOnly
+              active={chosen ? 1 : 0}
+              onReset={() => setPersonChoice(EVERYONE)}
+            >
+              <FilterField label={t("View")}>
+                <div className="flex flex-col gap-2">{viewControls}</div>
+              </FilterField>
+            {places.length > 1 && (
+              <PlaceFilter
+                label={t("Place")}
+                places={places}
+                value={placeId ?? ""}
+                allowAll={false}
+                onChange={setPlaceChoice}
+              />
+            )}
+            <FilterField label={t("Person")} htmlFor="schedule-person-sheet">
+              <Select
+                items={personItems}
+                value={chosen?._id ?? EVERYONE}
+                onValueChange={(value) =>
+                  setPersonChoice(typeof value === "string" ? value : EVERYONE)
+                }
+              >
+                <SelectTrigger id="schedule-person-sheet" className="h-11 w-full text-base">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={EVERYONE}>{t("Everyone")}</SelectItem>
+                  {peopleByName.map((p) => (
+                    <SelectItem key={p._id} value={p._id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FilterField>
+            </FilterSheet>
+          </>
         }
         description={
           // Where you are in words + the dates: "THIS WEEK · 9 – 15 Nov 2026" (2026-11-15).
@@ -350,69 +423,10 @@ export default function SchedulePage() {
           PLACE / PERSON labels: screen readers still get them. */}
       <section
         aria-label={t("Calendar")}
-        className="flex flex-wrap items-center gap-x-2 gap-y-2"
+        className="hidden flex-wrap items-center gap-x-2 gap-y-2 sm:flex"
       >
         <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
-          <Segmented
-            label={t("View")}
-            options={[
-              { value: "week", label: t("Week") },
-              { value: "month", label: t("Month") },
-            ]}
-            value={view}
-            onChange={setView}
-          />
-        {/* Phones: place and person behind one Filter button (a dialog). */}
-        <FilterSheet
-          className="ml-auto"
-          active={chosen ? 1 : 0}
-          onReset={() => setPersonChoice(EVERYONE)}
-        >
-          {places.length > 1 && (
-            <PlaceFilter
-              label={t("Place")}
-              places={places}
-              value={placeId ?? ""}
-              allowAll={false}
-              onChange={setPlaceChoice}
-            />
-          )}
-          <FilterField label={t("Person")} htmlFor="schedule-person-sheet">
-            <Select
-              items={personItems}
-              value={chosen?._id ?? EVERYONE}
-              onValueChange={(value) =>
-                setPersonChoice(typeof value === "string" ? value : EVERYONE)
-              }
-            >
-              <SelectTrigger id="schedule-person-sheet" className="h-11 w-full text-base">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={EVERYONE}>{t("Everyone")}</SelectItem>
-                {peopleByName.map((p) => (
-                  <SelectItem key={p._id} value={p._id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FilterField>
-        </FilterSheet>
-          <DateNav
-            className="w-full sm:w-auto"
-            unit={view}
-            range={rangeText}
-            onStep={step}
-            atToday={atNow}
-            onToday={() =>
-              view === "week" ? setWeekStart(null) : setMonthStart(null)
-            }
-            jump={{
-              value: view === "week" ? shownWeek : shownMonth,
-              onChange: jumpTo,
-            }}
-          />
+          {viewControls}
         </div>
         <div className="hidden flex-wrap items-center gap-2 sm:flex xl:ml-auto">
           {places.length > 1 && (
