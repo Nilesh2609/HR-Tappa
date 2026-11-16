@@ -383,6 +383,10 @@ export const de: Record<string, string> = {
     "Leitung",
   "Worker":
     "Mitarbeitende",
+  "Menu":
+    "Menü",
+  "Close menu":
+    "Menü schließen",
   "You":
     "Persönlich",
   "Setup":

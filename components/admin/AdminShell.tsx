@@ -3,9 +3,16 @@
 import { useQuery } from "convex/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { createContext, useContext, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { SignOutButton } from "@clerk/nextjs";
-import { Clock, LogOut, Settings } from "lucide-react";
+import { LogOut, Menu, X } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { BrandBar } from "@/components/BrandBar";
 import { useT, type T } from "@/components/LanguageProvider";
@@ -13,7 +20,7 @@ import { cn } from "@/lib/utils";
 
 // Frame for every admin and manager page. Desktop-first (they mostly work at a computer):
 // from 1024px a fixed left sidebar with the menu and the content using the rest of the
-// width. Smaller screens keep the brand bar with boxed tabs on top.
+// width. Smaller screens have the brand bar with a menu button that opens the same menu.
 // The current page is a solid maroon block (fill + bold + aria-current), not just colour.
 // Admins (the owner) see everything; managers only plan the schedule for now.
 type NavLink = { href: string; label: string };
@@ -131,65 +138,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          {/* Phones and tablets: brand bar + boxed tabs. */}
-          <header className="lg:hidden">
-            <BrandBar href={home} wide>
-              {/* Not a 5th tab: 4 tabs is what fits a 360px phone. */}
-              <Link
-                href={myHours(t).href}
-                className="label-mono inline-flex h-11 min-w-11 items-center justify-center px-1 text-xs whitespace-nowrap hover:text-brand min-[480px]:px-2 min-[480px]:text-sm min-[480px]:underline min-[480px]:underline-offset-4"
-              >
-                <Clock aria-hidden className="size-5 min-[480px]:hidden" />
-                <span className="max-[479px]:sr-only">{myHours(t).label}</span>
-              </Link>
-              <Link
-                href="/settings"
-                aria-label={t("Settings")}
-                title={t("Settings")}
-                className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-              >
-                <Settings aria-hidden className="size-5" />
-              </Link>
-              <SignOutButton>
-                <button
-                  type="button"
-                  aria-label={t("Sign out")}
-                  title={t("Sign out")}
-                  className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
-                >
-                  <LogOut aria-hidden className="size-5" />
-                </button>
-              </SignOutButton>
-            </BrandBar>
-            <nav aria-label="Main" className="border-b border-foreground">
-              {/* Below 640px the tabs share the width evenly and long words wrap with a
-                  hyphen ("Stunden-zettel"), so German labels never get cut off at 360px. */}
-              <ul
-                className="grid w-full px-4 py-3 sm:flex sm:overflow-x-auto sm:px-6"
-                style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}
-              >
-                {/* Main pages only, so 4 tabs fit a 360px phone (tighter padding below 400px since "Hours" became "Timesheet"); Places & stickers is on the dashboard. */}
-                {links.map((l) => {
-                  const current = pathname === l.href;
-                  return (
-                    <li key={l.href} className="-ml-px flex min-w-0 shrink-0 first:ml-0">
-                      <Link
-                        href={l.href}
-                        aria-current={current ? "page" : undefined}
-                        className={cn(
-                          "relative inline-flex min-h-11 w-full items-center justify-center border border-foreground px-1 py-1 text-center text-sm leading-tight hyphens-auto [overflow-wrap:anywhere] hover:bg-muted focus-visible:z-10 sm:h-11 sm:w-auto sm:px-4 sm:py-0 sm:text-base sm:leading-normal sm:whitespace-nowrap",
-                          current &&
-                            "border-brand bg-brand font-bold text-brand-foreground hover:bg-brand",
-                        )}
-                      >
-                        {l.label}
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
-          </header>
+          {/* Phones and tablets: brand bar + one menu button (hamburger) that opens every
+              page, Setup and Sign out (Nilesh 2026-11-17; replaces the boxed tabs). */}
+          <PhoneMenu
+            home={home}
+            links={links}
+            setup={setup}
+            pathname={pathname}
+            name={me?.name}
+            role={me ? roleLabel[me.role] : undefined}
+          />
           {children}
         </div>
       </div>
@@ -238,5 +196,165 @@ export function AdminPage({ children }: { children: ReactNode }) {
     <main className="flex w-full flex-1 flex-col gap-8 px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
       {children}
     </main>
+  );
+}
+
+/**
+ * Below 1024px: the brand bar with one menu button. It opens a panel under the bar (over the
+ * page, so nothing jumps) with the same groups as the sidebar: the main pages, "You" (My shifts,
+ * Settings), "Setup" (Places & stickers), then the name, role and Sign out. Closes on a link,
+ * Escape, a tap outside, or the button again.
+ */
+function PhoneMenu({
+  home,
+  links,
+  setup,
+  pathname,
+  name,
+  role,
+}: {
+  home: string;
+  links: NavLink[];
+  setup: NavLink[];
+  pathname: string;
+  name?: string;
+  role?: string;
+}) {
+  const t = useT();
+  // Open only on the page it was opened on, so going to a new page closes it by itself.
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const setOpen = (next: boolean | ((o: boolean) => boolean)) =>
+    setOpenOn((typeof next === "function" ? next(open) : next) ? pathname : null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.querySelector<HTMLElement>("a, button")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenOn(null);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <header className="relative z-40 lg:hidden">
+      <BrandBar href={home} wide>
+        <button
+          ref={button}
+          type="button"
+          aria-expanded={open}
+          aria-controls="phone-menu"
+          aria-label={open ? t("Close menu") : t("Menu")}
+          title={open ? t("Close menu") : t("Menu")}
+          onClick={() => setOpen((o) => !o)}
+          className={cn(
+            "inline-flex size-11 shrink-0 items-center justify-center border border-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+            open ? "bg-foreground text-background" : "hover:bg-muted",
+          )}
+        >
+          {open ? (
+            <X aria-hidden className="size-6" />
+          ) : (
+            <Menu aria-hidden className="size-6" />
+          )}
+        </button>
+      </BrandBar>
+      {open && (
+        <>
+          {/* Tap outside closes; a light veil shows the page is behind the menu. */}
+          <div
+            aria-hidden
+            onClick={() => setOpen(false)}
+            className="absolute inset-x-0 top-full h-dvh bg-foreground/30"
+          />
+          <div
+            ref={panel}
+            id="phone-menu"
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem)] overflow-y-auto border-b border-foreground bg-card"
+          >
+            <nav aria-label="Main" className="flex flex-col gap-5 px-4 py-4 sm:px-6">
+              <MenuLinks links={links} pathname={pathname} onPick={() => setOpen(false)} />
+              <div className="flex flex-col gap-1">
+                <span className="label-mono px-3 text-xs text-muted-foreground">
+                  {t("You")}
+                </span>
+                <MenuLinks
+                  links={[myHours(t), settingsLink(t)]}
+                  pathname={pathname}
+                  onPick={() => setOpen(false)}
+                />
+              </div>
+              {setup.length > 0 && (
+                <div className="flex flex-col gap-1">
+                  <span className="label-mono px-3 text-xs text-muted-foreground">
+                    {t("Setup")}
+                  </span>
+                  <MenuLinks links={setup} pathname={pathname} onPick={() => setOpen(false)} />
+                </div>
+              )}
+            </nav>
+            <div className="flex items-center gap-2 border-t border-foreground px-4 py-3 sm:px-6">
+              <div className="flex min-w-0 flex-1 flex-col pl-3">
+                {name && <span className="truncate text-base font-bold">{name}</span>}
+                {role && (
+                  <span className="label-mono text-xs text-muted-foreground">{role}</span>
+                )}
+              </div>
+              <SignOutButton>
+                <button
+                  type="button"
+                  className="inline-flex h-11 shrink-0 items-center gap-2 border border-foreground px-4 text-base hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <LogOut aria-hidden className="size-5" />
+                  {t("Sign out")}
+                </button>
+              </SignOutButton>
+            </div>
+          </div>
+        </>
+      )}
+    </header>
+  );
+}
+
+/** Rows of the phone menu: 48px tall, the current page a maroon block (like the sidebar). */
+function MenuLinks({
+  links,
+  pathname,
+  onPick,
+}: {
+  links: NavLink[];
+  pathname: string;
+  onPick: () => void;
+}) {
+  return (
+    <ul className="flex flex-col">
+      {links.map((l) => {
+        const current = pathname === l.href;
+        return (
+          <li key={l.href}>
+            <Link
+              href={l.href}
+              onClick={onPick}
+              aria-current={current ? "page" : undefined}
+              className={cn(
+                "flex min-h-12 items-center px-3 text-lg focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                current
+                  ? "bg-brand font-bold text-brand-foreground"
+                  : "hover:bg-muted",
+              )}
+            >
+              {l.label}
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
