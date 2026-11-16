@@ -38,7 +38,7 @@ function Settings() {
       ? { href: "/admin", label: t("Dashboard") }
       : me.role === "manager"
         ? { href: "/schedule", label: t("Schedule") }
-        : { href: "/me", label: t("My hours") };
+        : { href: "/me", label: t("My schedule") };
   const roleName = {
     admin: t("Admin"),
     manager: t("Manager"),

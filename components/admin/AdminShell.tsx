@@ -31,7 +31,9 @@ const managerLinks = (t: T): NavLink[] => [
 ];
 // Admins and managers often work shifts too (tap in/out like everyone): their own hours and
 // calendar are on the worker page /me.
-const myHours = (t: T): NavLink => ({ href: "/me", label: t("My hours") });
+const myHours = (t: T): NavLink => ({ href: "/me", label: t("My schedule") });
+// Their own timesheet (worked shifts and hours by pay period), read-only.
+const myTimesheet = (t: T): NavLink => ({ href: "/timesheet", label: t("My timesheet") });
 const settingsLink = (t: T): NavLink => ({
   href: "/settings",
   label: t("Settings"),
@@ -87,7 +89,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 {t("You")}
               </span>
               <SideLinks
-                links={[myHours(t), settingsLink(t)]}
+                links={[myHours(t), myTimesheet(t), settingsLink(t)]}
                 pathname={pathname}
               />
             </div>
