@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ClerkLoaded, ClerkLoading, SignIn } from "@clerk/nextjs";
 import { BrandBar } from "@/components/BrandBar";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { getServerT } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -53,7 +54,9 @@ export default async function SignInPage({
     typeof redirect_url === "string" && redirect_url.includes("/tap");
   return (
     <>
-      <BrandBar />
+      <BrandBar>
+        <LanguageSwitch />
+      </BrandBar>
       <main className="flex flex-1 flex-col items-center justify-center gap-5 p-5">
         <div className="flex max-w-sm flex-col gap-2 text-center">
           <h1 className="text-4xl font-bold tracking-tight">{t("Sign in")}</h1>

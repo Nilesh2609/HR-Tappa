@@ -27,14 +27,24 @@ export function isLocale(value: unknown): value is Locale {
 }
 
 /**
- * The language to start with: the saved choice, else the first language the phone or browser
- * asks for that we have (the Accept-Language header), else English.
+ * Should someone who never chose a language get the one their phone or browser asks for?
+ * Off (2026-11-16): everyone starts in English, as before, and German is chosen on the sign-in
+ * page or in Settings. Switch on once every screen is translated, so German phones start in
+ * German by themselves.
+ */
+export const FOLLOW_BROWSER_LANGUAGE = false;
+
+/**
+ * The language to start with: the saved choice, else (when FOLLOW_BROWSER_LANGUAGE is on) the
+ * first language the browser asks for that we have (Accept-Language), else English.
  */
 export function pickLocale(
   saved: string | null | undefined,
   acceptLanguage?: string | null,
+  followBrowser: boolean = FOLLOW_BROWSER_LANGUAGE,
 ): Locale {
   if (isLocale(saved)) return saved;
+  if (!followBrowser) return "en";
   for (const part of (acceptLanguage ?? "").split(",")) {
     const primary = part.split(";")[0].trim().toLowerCase().split("-")[0];
     if (isLocale(primary)) return primary;

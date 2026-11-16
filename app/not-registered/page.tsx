@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Fragment } from "react";
 import { currentUser } from "@clerk/nextjs/server";
 import { BrandBar } from "@/components/BrandBar";
+import { LanguageSwitch } from "@/components/LanguageSwitch";
 import { SignOutLink } from "@/components/SignOutLink";
 import { richParts } from "@/lib/i18n";
 import { getServerT } from "@/lib/i18n/server";
@@ -40,7 +41,9 @@ export default async function NotRegisteredPage({
 
   return (
     <>
-      <BrandBar />
+      <BrandBar>
+        <LanguageSwitch />
+      </BrandBar>
       <main className="flex flex-1 flex-col items-center justify-center gap-6 p-6 text-center">
         <h1 className="text-3xl font-bold tracking-tight">
           {deactivated

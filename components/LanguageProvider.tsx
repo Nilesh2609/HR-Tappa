@@ -1,6 +1,7 @@
 "use client";
 
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import { useRouter } from "next/navigation";
 import {
   createContext,
   Fragment,
@@ -64,6 +65,7 @@ export function LanguageProvider({
   children: ReactNode;
 }) {
   const [locale, setLocaleState] = useState<Locale>(initial);
+  const router = useRouter();
   const { isAuthenticated } = useConvexAuth();
   const me = useQuery(api.employees.me, isAuthenticated ? {} : "skip");
   const save = useMutation(api.employees.setMyLanguage);
@@ -97,8 +99,9 @@ export function LanguageProvider({
       writeCookie(next);
       applied.current = next;
       if (me) void save({ language: next }).catch(() => {});
+      router.refresh(); // pages drawn on the server (sign-in, titles) pick up the new cookie
     },
-    [me, save],
+    [me, save, router],
   );
 
   const value = useMemo(() => ({ locale, setLocale }), [locale, setLocale]);
