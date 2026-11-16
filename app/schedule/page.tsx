@@ -35,6 +35,7 @@ import {
   PLAN_REPLAN,
   PLAN_ELSEWHERE,
   PLAN_MISSED,
+  PLAN_DONE,
   WORKED_UNPLANNED,
   planFlagText,
   replanLabel,
@@ -534,7 +535,9 @@ export default function SchedulePage() {
                                 ? `border-2 ${PLAN_REPLAN}`
                                 : outcome === "missed"
                                   ? `border-2 ${PLAN_MISSED}`
-                                  : PLAN_OK,
+                                  : outcome === "worked"
+                                    ? PLAN_DONE
+                                    : PLAN_OK,
                             )}
                           >
                             <span className="flex min-w-0 flex-col">
@@ -911,7 +914,9 @@ export default function SchedulePage() {
                                           ? `border-2 ${PLAN_REPLAN}`
                                           : outcome === "missed"
                                             ? `border-2 ${PLAN_MISSED}`
-                                            : PLAN_OK,
+                                            : outcome === "worked"
+                                              ? PLAN_DONE
+                                              : PLAN_OK,
                                       )}
                                     >
                                       {timeRange(p)}
@@ -1088,7 +1093,7 @@ function WeekStatus({
       </p>
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span><span aria-hidden className={cn(key, PLAN_OK)} /> {t("Planned")}</span>
-        <span><span aria-hidden className={cn(key, PLAN_OK, "text-center leading-3")}>✓</span> {t("Worked as planned")}</span>
+        <span><span aria-hidden className={cn(key, PLAN_DONE)} /> {t("Worked as planned")}</span>
         <span><span aria-hidden className={cn(key, "border-2", PLAN_MISSED)} /> {t("Missed")}</span>
         <span><span aria-hidden className={cn(key, WORKED_UNPLANNED)} /> {t("Worked, not planned")}</span>
         <span><span aria-hidden className={cn(key, "border-2", PLAN_REPLAN)} /> {t("Needs re-planning")}</span>

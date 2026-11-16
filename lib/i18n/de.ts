@@ -551,8 +551,6 @@ export const de: Record<string, string> = {
     "Die Zahl zeigt, wie viele Schichten die Person an diesem Tag hat. Klicken Sie auf einen Tag, um die Woche zu öffnen und Schichten zu planen oder zu ändern.",
   "The number is how many staff are on that day. Click a day to open its week and plan or change shifts.":
     "Die Zahl zeigt, wie viele Personen an diesem Tag im Dienst sind. Klicken Sie auf einen Tag, um die Woche zu öffnen und Schichten zu planen oder zu ändern.",
-  "Green = planned. Orange = needs re-planning: the person is sick, on vacation or otherwise not working right now, or the shift is marked “Not coming” (the word is on the shift).":
-    "Grün = geplant. Orange = muss neu geplant werden: Die Person ist krank, im Urlaub oder arbeitet derzeit nicht, oder die Schicht ist als „Kommt nicht“ markiert (das Wort steht auf der Schicht).",
   "Enter a whole number of rooms from 0 to 999":
     "Geben Sie eine ganze Zahl von Zimmern zwischen 0 und 999 ein",
   "Booked rooms, {day} (empty = not set)":
@@ -1595,8 +1593,6 @@ export const de: Record<string, string> = {
     "niemand eingestempelt",
   "not planned":
     "nicht geplant",
-  "Pick both days":
-    "Wählen Sie beide Tage",
   "Report downloaded":
     "Bericht heruntergeladen",
   "From which day to which day do you need the report?":
@@ -1649,4 +1645,14 @@ export const de: Record<string, string> = {
     "Geplante Schichten",
   "Days over 10h":
     "Tage über 10h",
+  "Light green = planned. Solid green = worked. Dashed red = missed (nobody clocked in). Black outline = worked, not planned. Orange = needs re-planning: the person is sick, on vacation or otherwise not working right now, or the shift is marked “Not coming” (the word is on the shift).":
+    "Hellgrün = geplant. Dunkelgrün = gearbeitet. Rot gestrichelt = verpasst (niemand hat eingestempelt). Schwarzer Rand = gearbeitet, nicht geplant. Orange = muss neu geplant werden: Die Person ist krank, im Urlaub oder arbeitet derzeit nicht, oder die Schicht ist als „Kommt nicht“ markiert (das Wort steht auf der Schicht).",
+  "Last 7 days":
+    "Letzte 7 Tage",
+  "Quick ranges":
+    "Schnellauswahl Zeitraum",
+  "Now choose the last day.":
+    "Wählen Sie jetzt den letzten Tag.",
+  "Choose the first day, then the last day.":
+    "Wählen Sie den ersten Tag, dann den letzten Tag.",
 };

@@ -290,7 +290,7 @@ describe("planned breaks on the Schedule", () => {
       to: "2026-11-15",
       locationId: s.gasthaus,
     });
-    expect(month[0].breakMin).toBe(30);
+    expect(month.plans[0].breakMin).toBe(30);
     const cal = await s.as(s.worker).query(api.rota.myCalendar, { from: "2026-11-09", to: "2026-11-15" });
     expect(cal.planned[0].breakMin).toBe(30);
   });

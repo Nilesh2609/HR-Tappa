@@ -15,9 +15,14 @@ import {
   weekDateKeys,
 } from "@/lib/time";
 import { planBreak, planRange } from "@/lib/plan";
+import { useNow } from "@/lib/useNow";
+import { planOutcome, unplannedWork, type PlanOutcome } from "@/lib/scheduleStatus";
 import { cn } from "@/lib/utils";
 import {
   PLAN_OK,
+  PLAN_DONE,
+  PLAN_MISSED,
+  WORKED_UNPLANNED,
   PLAN_REPLAN,
   planFlagText,
   replanLabel,
@@ -63,12 +68,26 @@ export function MonthView({
   const to = weekDateKeys(month.to)[6];
   const days: string[] = [];
   for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
-  const all = useQuery(api.rota.month, { from, to, locationId });
+  const data = useQuery(api.rota.month, { from, to, locationId });
+  const now = useNow();
 
-  if (all === undefined) return <LoadingBlocks />;
+  if (data === undefined) return <LoadingBlocks />;
   const plans = employeeId
-    ? all.filter((p) => p.employeeId === employeeId)
-    : all;
+    ? data.plans.filter((p) => p.employeeId === employeeId)
+    : data.plans;
+  // What became of each plan (worked / missed / still ahead), and worked shifts nobody planned.
+  const outcomeOf = (p: (typeof plans)[number]): PlanOutcome =>
+    now === null
+      ? "upcoming"
+      : planOutcome(
+          p,
+          data.worked.filter((w) => w.employeeId === p.employeeId),
+          data.plans.filter((q) => q.employeeId === p.employeeId),
+          now,
+        );
+  const unplanned = unplannedWork(data.worked, data.plans).filter(
+    (w) => !employeeId || w.employeeId === employeeId,
+  );
 
   return (
     <div className="flex flex-col gap-2">
@@ -104,6 +123,16 @@ export function MonthView({
               return label ? { label } : null;
             };
             const flagged = dayPlans.filter((p) => flagOf(p) !== null).length;
+            const dayUnplanned = unplanned.filter((w) => w.date === d);
+            // One style per plan: orange re-plan, dashed red missed, solid green worked, mint planned.
+            const styleOf = (p: (typeof dayPlans)[number], flag: PlanFlag | null) =>
+              flag
+                ? PLAN_REPLAN
+                : outcomeOf(p) === "missed"
+                  ? `border-2 ${PLAN_MISSED}`
+                  : outcomeOf(p) === "worked"
+                    ? PLAN_DONE
+                    : PLAN_OK;
             const isToday = d === today;
             return (
               <button
@@ -152,6 +181,19 @@ export function MonthView({
                     </span>
                   )}
                 </span>
+                {/* Phones: one small block per shift in its colour (names are on the week). */}
+                <span className="flex flex-wrap gap-0.5 md:hidden">
+                  {dayPlans.map((p) => (
+                    <span
+                      key={p._id}
+                      aria-hidden
+                      className={cn("block h-2 w-3 border", styleOf(p, flagOf(p)))}
+                    />
+                  ))}
+                  {dayUnplanned.map((w) => (
+                    <span key={w._id} aria-hidden className={cn("block h-2 w-3", WORKED_UNPLANNED)} />
+                  ))}
+                </span>
                 {/* Names + start times from tablets on. */}
                 <span className="hidden flex-col gap-0.5 md:flex">
                   {dayPlans.slice(0, SHOWN_PER_DAY).map((p) => {
@@ -161,7 +203,7 @@ export function MonthView({
                         key={p._id}
                         className={cn(
                           "flex min-w-0 flex-col border-l-4 px-1 text-xs leading-4",
-                          flag ? PLAN_REPLAN : PLAN_OK,
+                          styleOf(p, flag),
                         )}
                         title={`${p.name} ${planRange(p, t)}${planBreak(p, t)}${p.jobName ? ` · ${p.jobName}` : ""}${flag ? ` · ${planFlagText(flag, t)}` : ""}`}
                       >
@@ -182,9 +224,25 @@ export function MonthView({
                             {replanLabel(flag, t)}
                           </span>
                         )}
+                        {!flag && outcomeOf(p) === "missed" && (
+                          <span className="label-mono truncate font-bold">{t("Missed")}</span>
+                        )}
                       </span>
                     );
                   })}
+                  {dayUnplanned.map((w) => (
+                    <span
+                      key={w._id}
+                      className={cn("flex min-w-0 flex-col px-1 text-xs leading-4", WORKED_UNPLANNED)}
+                    >
+                      <span className="truncate">
+                        <span className="tabular-nums">{formatTime(w.clockIn)}</span> {w.name}
+                      </span>
+                      <span className="label-mono truncate font-bold">
+                        {t("Worked")} · {t("not planned")}
+                      </span>
+                    </span>
+                  ))}
                   {dayPlans.length > SHOWN_PER_DAY && (
                     <span className="label-mono text-xs text-muted-foreground">
                       {t("+{n} more", { n: dayPlans.length - SHOWN_PER_DAY })}
@@ -205,7 +263,7 @@ export function MonthView({
               "The number is how many staff are on that day. Click a day to open its week and plan or change shifts.",
             )}{" "}
         {t(
-          "Green = planned. Orange = needs re-planning: the person is sick, on vacation or otherwise not working right now, or the shift is marked “Not coming” (the word is on the shift).",
+          "Light green = planned. Solid green = worked. Dashed red = missed (nobody clocked in). Black outline = worked, not planned. Orange = needs re-planning: the person is sick, on vacation or otherwise not working right now, or the shift is marked “Not coming” (the word is on the shift).",
         )}
       </p>
     </div>

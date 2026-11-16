@@ -13,12 +13,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { DateField } from "@/components/fields/DateField";
+import { RangeCalendar } from "@/components/fields/RangeCalendar";
 import { useT } from "@/components/LanguageProvider";
 import { errorMessage } from "@/lib/errors";
 import { downloadReportXlsx } from "@/lib/report";
-import { daysBetween } from "@/lib/time";
+import { addDays, daysBetween, monthRange, payPeriodEndingIn, payPeriodMonthOf } from "@/lib/time";
 
 const MAX_DAYS = 93; // must match convex/report.ts
 
@@ -48,17 +47,24 @@ export function ReportDialog({
 function ReportForm({ today, onDone }: { today: string; onDone: () => void }) {
   const t = useT();
   const convex = useConvex();
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(today);
+  const [range, setRange] = useState({ from: today, to: today });
+  const { from, to } = range;
+  const presets = [
+    { label: t("Today"), range: { from: today, to: today } },
+    { label: t("Yesterday"), range: { from: addDays(today, -1), to: addDays(today, -1) } },
+    { label: t("Last 7 days"), range: { from: addDays(today, -6), to: today } },
+    { label: t("This month"), range: payPeriodEndingIn(payPeriodMonthOf(today)) },
+    {
+      label: t("Last month"),
+      range: payPeriodEndingIn(monthRange(addDays(payPeriodMonthOf(today), -1)).from),
+    },
+  ];
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!from || !to) return setError(t("Pick both days"));
-    if (daysBetween(from, to) < 0)
-      return setError(t("The start date must be before the end date."));
     if (daysBetween(from, to) >= MAX_DAYS)
       return setError(t("Pick a range of 3 months or less."));
     setBusy(true);
@@ -82,16 +88,21 @@ function ReportForm({ today, onDone }: { today: string; onDone: () => void }) {
           {t("From which day to which day do you need the report?")}
         </DialogDescription>
       </DialogHeader>
-      <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
-        <div className="grid min-w-0 content-start gap-2">
-          <Label htmlFor="report-from">{t("From")}</Label>
-          <DateField id="report-from" label={t("From")} value={from} max={to} onChange={setFrom} />
-        </div>
-        <div className="grid min-w-0 content-start gap-2">
-          <Label htmlFor="report-to">{t("To")}</Label>
-          <DateField id="report-to" label={t("To")} value={to} min={from} onChange={setTo} />
-        </div>
+      {/* Quick ranges, then one calendar for any other range. */}
+      <div role="group" aria-label={t("Quick ranges")} className="flex flex-wrap gap-2">
+        {presets.map((p) => (
+          <Button
+            key={p.label}
+            type="button"
+            variant="outline"
+            className="h-9 px-3 text-sm font-normal"
+            onClick={() => setRange(p.range)}
+          >
+            {p.label}
+          </Button>
+        ))}
       </div>
+      <RangeCalendar value={range} onChange={setRange} />
       <p className="text-sm text-muted-foreground">
         {t(
           "One Excel file: planned shifts, clock-ins and clock-outs, breaks, missed shifts, changes by admins and days over 10 hours, in time order.",

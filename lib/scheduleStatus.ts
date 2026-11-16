@@ -15,6 +15,7 @@ export const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 export type PlanLite = {
   _id: string;
   employeeId: string;
+  locationId?: string;
   start: number;
   end: number;
   absenceReason?: string;
@@ -33,8 +34,14 @@ export type WorkedLite = {
 export type PlanOutcome = "upcoming" | "worked" | "missed" | "not_coming";
 
 /** The worked shifts of this person that cover this plan (empty = nobody clocked in for it). */
-export function workedFor(plan: PlanLite, worked: WorkedLite[], plans: PlanLite[]): WorkedLite[] {
-  const mine = worked.filter((s) => s.employeeId === plan.employeeId);
+export function workedFor<W extends WorkedLite>(plan: PlanLite, worked: W[], plans: PlanLite[]): W[] {
+  // Only a shift at the plan's own place counts: someone who clocked in at the Hotel did not
+  // work their Gasthaus shift (a shift with no place, e.g. an old manual one, counts anywhere).
+  const mine = worked.filter(
+    (s) =>
+      s.employeeId === plan.employeeId &&
+      (s.locationId === undefined || plan.locationId === undefined || s.locationId === plan.locationId),
+  );
   const others = plans.filter((q) => q.employeeId === plan.employeeId && q._id !== plan._id);
   if (!tappedInFor(plan, mine, others)) return [];
   return mine.filter((s) => s.clockIn < plan.end && (s.clockOut === undefined || s.clockOut > plan.start));
@@ -47,7 +54,7 @@ export function planOutcome(plan: PlanLite, worked: WorkedLite[], plans: PlanLit
 }
 
 /** Worked shifts that no plan covers (someone came in without being planned). */
-export function unplannedWork(worked: WorkedLite[], plans: PlanLite[]): WorkedLite[] {
+export function unplannedWork<W extends WorkedLite>(worked: W[], plans: PlanLite[]): W[] {
   const covered = new Set<string>();
   for (const p of plans) for (const s of workedFor(p, worked, plans)) covered.add(s._id);
   return worked.filter((s) => !covered.has(s._id));

@@ -193,6 +193,7 @@ const TRANSLATED = [
   "components/rota/WorkedBits.tsx",
   "components/admin/ReportDialog.tsx",
   "lib/report.ts",
+  "components/fields/RangeCalendar.tsx",
 ];
 
 const STRING = String.raw`"((?:[^"\\]|\\.)*)"`;

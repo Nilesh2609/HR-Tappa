@@ -159,7 +159,7 @@ describe("Not coming today (absence)", () => {
     const week = await manager().query(api.rota.week, { weekStart: "2026-11-09", locationId: s.gasthaus });
     expect(week.plans[0].absenceReason).toBe("Sick");
     const month = await manager().query(api.rota.month, { from: "2026-11-01", to: "2026-11-30", locationId: s.gasthaus });
-    expect(month[0].absenceReason).toBe("Sick");
+    expect(month.plans[0].absenceReason).toBe("Sick");
     expect((await today(D))[0].absence).toEqual({ reason: "Sick", byName: "Katharina Admin" });
   });
 
@@ -282,7 +282,7 @@ describe("deactivated people on the Schedule (2026-11-15)", () => {
     const hotel = await manager().query(api.rota.week, { weekStart: "2026-11-09", locationId: s.hotel });
     expect(hotel.elsewhere.map((p) => p.employeeId)).toEqual([s.other]);
     const month = await manager().query(api.rota.month, { from: "2026-11-01", to: "2026-11-30", locationId: s.gasthaus });
-    expect(month.map((r) => r.employeeId)).toEqual([s.other]);
+    expect(month.plans.map((r) => r.employeeId)).toEqual([s.other]);
   });
 });
 
@@ -408,7 +408,7 @@ describe("open end and break shifts (2026-11-15)", () => {
     const week = await manager().query(api.rota.week, { weekStart: W, locationId: s.gasthaus });
     expect(week.plans[0].openEnd).toBe(true);
     const month = await manager().query(api.rota.month, { from: W, to: "2026-11-15", locationId: s.gasthaus });
-    expect(month[0].openEnd).toBe(true);
+    expect(month.plans[0].openEnd).toBe(true);
     const day = await admin().query(api.rota.today, { date: "2026-11-12" });
     expect(day[0].openEnd).toBe(true);
     const cal = await s.as(s.worker).query(api.rota.myCalendar, { from: W, to: "2026-11-15" });

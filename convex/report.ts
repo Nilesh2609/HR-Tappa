@@ -131,7 +131,12 @@ export const activity = query({
       }
       st.planned += 1;
       if (p.start < args.now) {
-        const mine = shifts.filter((s) => s.employeeId === p.employeeId);
+        // Same place only (a shift at the Hotel is not the Gasthaus plan).
+        const mine = shifts.filter(
+          (s) =>
+            s.employeeId === p.employeeId &&
+            (s.locationId === undefined || s.locationId === p.locationId),
+        );
         const others = plans.filter((q) => q.employeeId === p.employeeId && q._id !== p._id);
         if (!tappedInFor(p, mine, others)) {
           st.missed += 1;
