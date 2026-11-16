@@ -545,6 +545,10 @@ export function HoursCards({
           </button>
         </div>
       )}
+      {/* The table scrolls sideways (Nilesh 2026-11-17: "horizontal scroll is fine"); the first
+          column stays pinned, day lines and opened details stay in view (VIEW). */}
+      <div className="overflow-x-auto">
+      <div className={readOnly ? "min-w-[43rem]" : "min-w-[51rem]"}>
       <PhoneTableHead own={readOnly} />
       {days.map((day) => {
         // Counted like the totals: finished, not removed.
@@ -580,8 +584,9 @@ export function HoursCards({
                 aria-expanded={open}
                 aria-controls={listId}
                 onClick={() => setOpened((o) => ({ ...o, [day.date]: !open }))}
-                className="flex min-h-11 w-full items-center gap-2 bg-page-head py-1.5 pl-2 text-left hover:bg-table-head focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                className="block w-full bg-page-head text-left hover:bg-table-head focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
               >
+                <span className={`${VIEW} flex min-h-11 items-center gap-2 py-1.5 pl-2`}>
                 {/* The date stands out on the table-head band (Nilesh 2026-11-17), so each day
                     is easy to find while scrolling. */}
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -616,6 +621,7 @@ export function HoursCards({
                     className={`size-5 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
                   />
                 </span>
+                </span>
               </button>
             </h3>
             {open && (
@@ -641,6 +647,8 @@ export function HoursCards({
           </section>
         );
       })}
+      </div>
+      </div>
     </div>
   );
 }
@@ -654,9 +662,15 @@ const SHORT_LIST = 12;
  * Admins: NAME | DATE | DURATION | ⌄. Own timesheet: DATE | TIME | DURATION | ⌄.
  */
 const PHONE_COLS = {
-  all: "grid grid-cols-[minmax(0,1fr)_4.75rem_4.25rem_2.75rem] items-center gap-x-2",
-  own: "grid grid-cols-[4.75rem_minmax(0,1fr)_4.25rem_2.75rem] items-center gap-x-2",
+  all: "grid grid-cols-[9rem_5.25rem_6.5rem_7rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
+  own: "grid grid-cols-[6rem_7rem_6.5rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
 };
+
+// The first column stays put while the table scrolls sideways (needs its own background).
+const PIN = "sticky left-0 z-10 self-stretch flex items-center pl-2";
+// A block as wide as the screen, pinned to the left edge: day lines, opened details and the
+// second line of a planned row stay readable however far the table is scrolled.
+const VIEW = "sticky left-0 w-[calc(100vw-2rem)] max-w-full";
 
 /** The column header band above the phone table. */
 export function PhoneTableHead({ own }: { own: boolean }) {
@@ -664,20 +678,24 @@ export function PhoneTableHead({ own }: { own: boolean }) {
   return (
     <div
       aria-hidden
-      className={`thead-band min-h-9 border-b border-foreground pl-2 text-xs ${own ? PHONE_COLS.own : PHONE_COLS.all}`}
+      className={`thead-band min-h-9 border-b border-foreground text-xs ${own ? PHONE_COLS.own : PHONE_COLS.all}`}
     >
       {own ? (
         <>
-          <span>{t("Date")}</span>
+          <span className={`${PIN} bg-table-head`}>{t("Date")}</span>
           <span>{t("Time")}</span>
+          <span>{t("Place")}</span>
         </>
       ) : (
         <>
-          <span>{t("Name")}</span>
+          <span className={`${PIN} bg-table-head`}>{t("Name")}</span>
           <span>{t("Date")}</span>
+          <span>{t("Place")}</span>
+          <span>{t("Time")}</span>
         </>
       )}
       <span className="text-right">{t("Duration")}</span>
+      <span>{t("Notes")}</span>
       <span />
     </div>
   );
@@ -737,33 +755,38 @@ function ShiftItem({
       onClick={rowToggleClick(toggle)}
       className={`flex cursor-pointer flex-col hover:bg-muted/50 ${open ? "bg-muted/50" : ""} ${r.voided ? "text-muted-foreground" : ""}`}
     >
-      <div className={`min-h-11 pl-2 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
+      <div className={`min-h-11 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
         {readOnly ? (
           <>
-            <span className={`label-mono flex items-center gap-1.5 text-xs ${strike}`}>
+            <span className={`${PIN} label-mono gap-1.5 text-xs whitespace-nowrap ${open ? "bg-muted" : "bg-background"} ${strike}`}>
               {date}
               {needs && <NeedsMark />}
             </span>
-            <span className={`truncate text-sm tabular-nums ${strike}`}>{timeRange(r)}</span>
+            <span className={`text-sm tabular-nums ${strike}`}>{timeRange(r)}</span>
+            <span>{r.locationName && <PlaceTags names={[r.locationName]} />}</span>
           </>
         ) : (
           <>
-            <span className="flex min-w-0 items-center gap-1.5">
+            <span className={`${PIN} min-w-0 gap-1.5 ${open ? "bg-muted" : "bg-background"}`}>
               <span className={`truncate text-base font-medium ${strike}`}>{r.name}</span>
               {needs && <NeedsMark />}
             </span>
-            <span className={`label-mono text-xs ${strike}`}>{date}</span>
+            <span className={`label-mono text-xs whitespace-nowrap ${strike}`}>{date}</span>
+            <span>{r.locationName && <PlaceTags names={[r.locationName]} />}</span>
+            <span className={`text-sm tabular-nums ${strike}`}>{timeRange(r)}</span>
           </>
         )}
         <span className={`text-right text-sm font-semibold tabular-nums ${strike}`}>
           {r.clockOut === undefined ? "–" : formatDuration(r.pay.netMs)}
         </span>
+        <span className="flex flex-nowrap gap-1 overflow-hidden">
+          <ShiftTags row={r} now={now} />
+        </span>
         <DetailsToggle open={open} controls={detailsId} onToggle={toggle} name={r.name} />
       </div>
       {open && (
-        <div className="flex flex-col gap-2 px-2 pb-3">
+        <div className={`${VIEW} flex flex-col gap-2 px-2 pb-3`}>
           <div className="flex flex-wrap items-center gap-1.5">
-            {r.locationName && <PlaceTags names={[r.locationName]} />}
             <ShiftTags row={r} now={now} />
           </div>
           {planned && planned.length > 0 && (
@@ -830,28 +853,33 @@ function PlanItem({
   const state = planState(p, now);
   const date = shortDate({ clockIn: p.start, date: p.date }, false, t);
   return (
-    <li className="flex flex-col pb-2 text-muted-foreground">
-      <div className={`min-h-11 pl-2 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
+    <li className="flex flex-col text-muted-foreground">
+      <div className={`min-h-11 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
         {readOnly ? (
           <>
-            <span className="label-mono text-xs">{date}</span>
-            <span className="truncate text-sm tabular-nums">{planTimes(p, t)}</span>
+            <span className={`${PIN} label-mono bg-background text-xs whitespace-nowrap`}>{date}</span>
+            <span className="text-sm tabular-nums">{planTimes(p, t)}</span>
+            <span>{p.locationName && <PlaceTags names={[p.locationName]} />}</span>
           </>
         ) : (
           <>
-            <span className="truncate text-base font-medium text-foreground">{p.name}</span>
-            <span className="label-mono text-xs">{date}</span>
+            <span className={`${PIN} min-w-0 bg-background`}>
+              <span className="truncate text-base font-medium text-foreground">{p.name}</span>
+            </span>
+            <span className="label-mono text-xs whitespace-nowrap">{date}</span>
+            <span>{p.locationName && <PlaceTags names={[p.locationName]} />}</span>
+            <span className="text-sm tabular-nums">{planTimes(p, t)}</span>
           </>
         )}
         <span className="text-right text-sm">–</span>
+        <span className="flex">
+          <PlanStateTag plan={p} now={now} />
+        </span>
         <span />
       </div>
-      <div className="flex flex-wrap items-center gap-1.5 px-2">
-        <PlanStateTag plan={p} now={now} />
-        {!readOnly && <span className="text-sm tabular-nums">{planTimes(p, t)}</span>}
-        {p.locationName && <PlaceTags names={[p.locationName]} />}
-      </div>
-      {state === "not_coming" && <p className="px-2 pt-1 text-sm">{p.absenceReason}</p>}
+      {state === "not_coming" && (
+        <p className={`${VIEW} px-2 pt-1 text-sm`}>{p.absenceReason}</p>
+      )}
     </li>
   );
 }
