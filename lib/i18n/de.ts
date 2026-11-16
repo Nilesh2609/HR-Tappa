@@ -1061,6 +1061,12 @@ export const de: Record<string, string> = {
     "Trotzdem exportieren",
   "Fix first":
     "Zuerst beheben",
+  "{n} to check":
+    "{n} zu prüfen",
+  "Open all days":
+    "Alle Tage aufklappen",
+  "Close all days":
+    "Alle Tage zuklappen",
   "{n} shift":
     "{n} Schicht",
   "{n} shifts":

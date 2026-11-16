@@ -162,17 +162,22 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </SignOutButton>
             </BrandBar>
             <nav aria-label="Main" className="border-b border-foreground">
-              <ul className="flex w-full overflow-x-auto px-4 py-3 sm:px-6">
+              {/* Below 640px the tabs share the width evenly and long words wrap with a
+                  hyphen ("Stunden-zettel"), so German labels never get cut off at 360px. */}
+              <ul
+                className="grid w-full px-4 py-3 sm:flex sm:overflow-x-auto sm:px-6"
+                style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}
+              >
                 {/* Main pages only, so 4 tabs fit a 360px phone (tighter padding below 400px since "Hours" became "Timesheet"); Places & stickers is on the dashboard. */}
                 {links.map((l) => {
                   const current = pathname === l.href;
                   return (
-                    <li key={l.href} className="-ml-px shrink-0 first:ml-0">
+                    <li key={l.href} className="-ml-px flex min-w-0 shrink-0 first:ml-0">
                       <Link
                         href={l.href}
                         aria-current={current ? "page" : undefined}
                         className={cn(
-                          "relative inline-flex h-11 items-center border border-foreground px-1.5 text-base whitespace-nowrap hover:bg-muted focus-visible:z-10 min-[400px]:px-3 sm:px-4",
+                          "relative inline-flex min-h-11 w-full items-center justify-center border border-foreground px-1 py-1 text-center text-sm leading-tight hyphens-auto [overflow-wrap:anywhere] hover:bg-muted focus-visible:z-10 sm:h-11 sm:w-auto sm:px-4 sm:py-0 sm:text-base sm:leading-normal sm:whitespace-nowrap",
                           current &&
                             "border-brand bg-brand font-bold text-brand-foreground hover:bg-brand",
                         )}

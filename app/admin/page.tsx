@@ -859,8 +859,12 @@ function Stat({
 }) {
   const t = useT();
   return (
-    <div className="relative flex flex-col gap-0.5 border-foreground py-2 pr-3 not-first:border-l not-first:pl-4 hover:bg-muted">
-      <dt className="label-mono text-xs text-muted-foreground">{label}</dt>
+    <div className="relative flex min-w-0 flex-col justify-between gap-0.5 border-foreground py-2 pr-2 not-first:border-l not-first:pl-2 hover:bg-muted sm:pr-3 sm:not-first:pl-4">
+      {/* Long German words ("Aufmerksamkeit") wrap with a hyphen on phones instead of running
+          into the next cell. */}
+      <dt className="label-mono text-xs text-muted-foreground hyphens-auto [overflow-wrap:anywhere]">
+        {label}
+      </dt>
       <dd>
         <a
           href={href}

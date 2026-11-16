@@ -521,8 +521,30 @@ export function HoursCards({
     if (it.kind === "shift") day.rows.push(it.row);
   }
 
+  // Phones: each day is one line (date, shifts, hours, anything to check) that opens to its
+  // shifts, so a whole pay period fits a few screens. Today starts open; a short list (one
+  // person, or a quiet range) starts fully open.
+  const totalItems = items.length;
+  const openByDefault = (date: string) => totalItems <= SHORT_LIST || date === today;
+  const [opened, setOpened] = useState<Record<string, boolean>>({});
+  const isOpen = (date: string) => opened[date] ?? openByDefault(date);
+  const allOpen = days.every((d) => isOpen(d.date));
+  const setAll = (open: boolean) =>
+    setOpened(Object.fromEntries(days.map((d) => [d.date, open])));
+
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col">
+      {days.length > 1 && (
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setAll(!allOpen)}
+            className="label-mono inline-flex h-11 items-center px-1 text-xs underline underline-offset-4 hover:text-brand"
+          >
+            {allOpen ? t("Close all days") : t("Open all days")}
+          </button>
+        </div>
+      )}
       {days.map((day) => {
         // Counted like the totals: finished, not removed.
         // Paid time: breaks and the legal minimum taken off.
@@ -531,6 +553,19 @@ export function HoursCards({
             !r.voided && r.clockOut !== undefined ? sum + r.pay.netMs : sum,
           0,
         );
+        const shiftCount = day.rows.filter((r) => !r.voided).length;
+        // Things an admin must act on: an unchecked long day (once per person), a forgotten
+        // clock-out, a missed plan. Same rules as the tags on the shifts inside.
+        const longDays = new Set(
+          day.rows.filter((r) => shiftFacts(r, now).needsCheck).map((r) => r.employeeId),
+        );
+        const toCheck =
+          longDays.size +
+          day.rows.filter((r) => !r.voided && shiftFacts(r, now).stale).length +
+          day.items.filter((it) => it.kind === "plan" && planState(it.plan, now) === "missed")
+            .length;
+        const open = isOpen(day.date);
+        const listId = `timesheet-day-${day.date}`;
         return (
           <section
             key={day.date}
@@ -538,24 +573,50 @@ export function HoursCards({
             aria-current={day.date === today ? "date" : undefined}
             className="border-t border-foreground"
           >
-            <div className="flex min-h-11 items-center justify-between gap-2 px-1 pt-1">
-              <h3 className="label-mono text-sm">
-                {formatWeekday(day.first, t.locale)} {formatDateKey(day.date)}
-                {day.date === today && (
-                  <span className="text-brand"> · {t("Today")}</span>
-                )}
-              </h3>
-              {dayMs > 0 && (
-                <span className="label-mono text-xs whitespace-nowrap">
-                  {/* normal-case: durations read "8h 29m", never "8H 29M". */}
-                  <span className="text-sm font-bold normal-case">
-                    {formatDuration(dayMs)}
-                  </span>{" "}
-                  {t("worked")}
+            <h3>
+              <button
+                type="button"
+                aria-expanded={open}
+                aria-controls={listId}
+                onClick={() => setOpened((o) => ({ ...o, [day.date]: !open }))}
+                className="flex min-h-11 w-full items-center gap-2 py-1.5 pl-1 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="label-mono text-sm">
+                    {formatWeekday(day.first, t.locale)} {formatDateKey(day.date)}
+                    {day.date === today && (
+                      <span className="text-brand"> · {t("Today")}</span>
+                    )}
+                  </span>
+                  {(shiftCount > 0 || toCheck > 0) && (
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {shiftCount > 0 && (
+                        <span className="label-mono text-xs text-muted-foreground">
+                          {t.plural(shiftCount, "{n} shift", "{n} shifts")}
+                        </span>
+                      )}
+                      {toCheck > 0 && (
+                        <StateTag tone="action">{t("{n} to check", { n: toCheck })}</StateTag>
+                      )}
+                    </span>
+                  )}
                 </span>
-              )}
-            </div>
-            <ul className="divide-y divide-border">
+                {dayMs > 0 && (
+                  // normal-case: durations read "8h 29m", never "8H 29M".
+                  <span className="text-base font-bold whitespace-nowrap tabular-nums">
+                    {formatDuration(dayMs)}
+                  </span>
+                )}
+                <span className="inline-flex size-8 shrink-0 items-center justify-center text-muted-foreground">
+                  <ChevronDown
+                    aria-hidden
+                    className={`size-5 transition-transform motion-reduce:transition-none ${open ? "rotate-180" : ""}`}
+                  />
+                </span>
+              </button>
+            </h3>
+            {open && (
+            <ul id={listId} className="divide-y divide-border border-t border-border">
               {day.items.map((it) =>
                 it.kind === "shift" ? (
                   <ShiftItem
@@ -573,12 +634,16 @@ export function HoursCards({
                 ),
               )}
             </ul>
+            )}
           </section>
         );
       })}
     </div>
   );
 }
+
+/** Up to this many lines (shifts + plans), every day of the phone list starts open. */
+const SHORT_LIST = 12;
 
 /**
  * One shift in the phone list (the day header above gives its date): name, duration and the
@@ -632,8 +697,10 @@ function ShiftItem({
         </p>
       )}
       {open && <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />}
-      {!r.voided && !readOnly && (
-        // The table's row actions (RowAction), aligned with the text above.
+      {!r.voided && !readOnly && (open || (f.needsCheck && onReviewDay)) && (
+        // The table's row actions (RowAction), aligned with the text above. On phones Edit and
+        // Remove sit with the details (tap the shift), so a long list stays short; Review stays
+        // in view because it needs doing.
         <div className="-ml-3 flex">
           {f.needsCheck && onReviewDay && (
             <RowAction
@@ -647,6 +714,8 @@ function ShiftItem({
               {t("Review")}
             </RowAction>
           )}
+          {open && (
+          <>
           <RowAction
             onClick={() => onEdit(r)}
             aria-label={t("Edit {name}'s shift on {date}", {
@@ -666,6 +735,8 @@ function ShiftItem({
           >
             {t("Remove")}
           </RowAction>
+          </>
+          )}
         </div>
       )}
     </li>
