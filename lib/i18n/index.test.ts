@@ -189,6 +189,7 @@ const TRANSLATED = [
   "components/admin/VoidDialog.tsx",
   "components/admin/LongDayDialog.tsx",
   "lib/export.ts",
+  "components/BrandBar.tsx",
 ];
 
 const STRING = String.raw`"((?:[^"\\]|\\.)*)"`;

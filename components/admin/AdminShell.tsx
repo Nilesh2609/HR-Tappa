@@ -69,9 +69,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
               HR
             </span>
             <span className="flex flex-col leading-tight">
-              <span className="text-lg font-bold">HR-Tappa</span>
+              <span className="text-lg font-bold">Hotel Rennschuh</span>
               <span className="label-mono text-xs text-muted-foreground">
-                Hotel Rennschuh
+                {t("Shift management")}
               </span>
             </span>
           </Link>

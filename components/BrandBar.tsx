@@ -1,3 +1,6 @@
+"use client";
+
+import { useT } from "@/components/LanguageProvider";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -13,6 +16,7 @@ export function BrandBar({
   wide?: boolean;
   children?: ReactNode;
 }) {
+  const t = useT();
   return (
     <div className="border-b border-foreground">
       <div aria-hidden className="h-1.5 bg-brand" />
@@ -30,9 +34,9 @@ export function BrandBar({
             HR
           </span>
           <span className="flex flex-col leading-tight">
-            <span className="text-lg font-bold">HR-Tappa</span>
+            <span className="text-lg font-bold">Hotel Rennschuh</span>
             <span className="label-mono text-xs text-muted-foreground">
-              Hotel Rennschuh
+              {t("Shift management")}
             </span>
           </span>
         </Link>
