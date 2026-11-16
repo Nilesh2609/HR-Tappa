@@ -64,10 +64,23 @@ export function NextShift({
       </p>
     );
   }
+  // The whole block takes the place's colour (Nilesh 2026-11-17: "make the whole tab green" so
+  // a worker sees at a glance where they work next). The place name is spelled out large, so it
+  // never relies on colour alone; no place = the old ruled row on paper.
+  const tint = next.locationName ? placeColor(next.locationName) : null;
   return (
-    // A ruled row on the paper (no filled panel), like the rest of the /me receipt (audit #10).
-    <p className="flex flex-col gap-1 border-b border-foreground pb-3 text-base">
-      <span className="label-mono block text-xs text-muted-foreground">
+    <p
+      className={cn(
+        "flex flex-col gap-1 text-base",
+        tint ? cn("border-2 px-4 py-3", tint) : "border-b border-foreground pb-3",
+      )}
+    >
+      <span
+        className={cn(
+          "label-mono block text-xs",
+          tint ? "opacity-80" : "text-muted-foreground",
+        )}
+      >
         {t("Next shift")}
       </span>
       <span className="text-lg leading-tight font-bold tabular-nums">
@@ -75,9 +88,18 @@ export function NextShift({
         {range(next, t)}
       </span>
       {(next.locationName || next.jobName) && (
-        <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-          {next.locationName && <PlaceTags names={[next.locationName]} />}
-          {next.jobName}
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          {next.locationName && (
+            <span className="label-mono text-sm font-bold">
+              {next.locationName}
+            </span>
+          )}
+          {next.jobName && (
+            <span className={tint ? "" : "text-muted-foreground"}>
+              {next.locationName ? "· " : ""}
+              {next.jobName}
+            </span>
+          )}
         </span>
       )}
     </p>
