@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useMutation, useQuery } from "convex/react";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -52,14 +53,11 @@ function shortLink(token: string): string {
   return `${window.location.host}/tap?t=${token.slice(0, 4)}…${tail(token)}`;
 }
 
-function plural(n: number, one: string, many: string): string {
-  return `${n} ${n === 1 ? one : many}`;
-}
-
 // Admin page for the NFC stickers: one sticker per place (e.g. Gasthaus and Hotel), so each
 // tap records where it happened. Same pattern as Staff / Timesheet (2026-11-15): header band
 // with counts and the main action, one banded table of places, help below.
 export default function StickerPage() {
+  const t = useT();
   const places = useQuery(api.locations.list);
   const [adding, setAdding] = useState(false);
   const [toReplace, setToReplace] = useState<Place | null>(null);
@@ -68,12 +66,12 @@ export default function StickerPage() {
   return (
     <AdminPage>
       <PageHeader
-        title="Places & stickers"
+        title={t("Places & stickers")}
         description={
           places && (
             <span className="label-mono text-sm">
-              {plural(places.length, "place", "places")} ·{" "}
-              {plural(places.length, "sticker", "stickers")}
+              {t.plural(places.length, "{n} place", "{n} places")} ·{" "}
+              {t.plural(places.length, "{n} sticker", "{n} stickers")}
             </span>
           )
         }
@@ -84,7 +82,7 @@ export default function StickerPage() {
             className="h-11 w-full px-5 text-base sm:w-auto"
             onClick={() => setAdding(true)}
           >
-            <Plus aria-hidden className="size-4" /> Add a place
+            <Plus aria-hidden className="size-4" /> {t("Add a place")}
           </Button>
         }
       />
@@ -94,21 +92,22 @@ export default function StickerPage() {
       ) : first ? (
         <div className="flex max-w-prose flex-col items-start gap-3 py-4">
           <p className="text-lg">
-            No sticker is set up yet. Name the place where the sticker will
-            hang, and HR-Tappa makes a private link for it.
+            {t(
+              "No sticker is set up yet. Name the place where the sticker will hang, and HR-Tappa makes a private link for it.",
+            )}
           </p>
           <Button
             className="h-11 px-5 text-base"
             onClick={() => setAdding(true)}
           >
-            Set up the first place
+            {t("Set up the first place")}
           </Button>
         </div>
       ) : (
         <>
           <section aria-labelledby="places-heading" className="flex flex-col">
             <SectionHeading id="places-heading" count={places.length}>
-              Places
+              {t("Places")}
             </SectionHeading>
 
             {/* Phones, tablets and small laptops: one ruled list per place, same actions. */}
@@ -142,11 +141,11 @@ export default function StickerPage() {
               </colgroup>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Place</TableHead>
-                  <TableHead>Sticker link</TableHead>
-                  <TableHead>Rooms</TableHead>
+                  <TableHead>{t("Place")}</TableHead>
+                  <TableHead>{t("Sticker link")}</TableHead>
+                  <TableHead>{t("Rooms")}</TableHead>
                   <TableHead>
-                    <span className="sr-only">Actions</span>
+                    <span className="sr-only">{t("Actions")}</span>
                   </TableHead>
                 </TableRow>
               </TableHeader>
@@ -180,9 +179,9 @@ export default function StickerPage() {
               </TableBody>
             </Table>
             <p className="mt-3 max-w-prose text-sm text-muted-foreground">
-              Keep these links private: with one, staff could clock in without
-              being at the door. Replace a link only if it was shared or
-              photographed.
+              {t(
+                "Keep these links private: with one, staff could clock in without being at the door. Replace a link only if it was shared or photographed.",
+              )}
             </p>
           </section>
 
@@ -233,12 +232,16 @@ function PlaceTag({ name }: { name: string }) {
 }
 
 function LinkText({ place }: { place: Place }) {
+  const t = useT();
   const url = linkFor(place.tagToken);
   return (
     <span
       className="min-w-0 truncate font-mono text-sm"
       title={url}
-      aria-label={`Sticker link for ${place.name}, ending in ${tail(place.tagToken)}`}
+      aria-label={t("Sticker link for {name}, ending in {end}", {
+        name: place.name,
+        end: tail(place.tagToken),
+      })}
     >
       {shortLink(place.tagToken)}
     </span>
@@ -253,13 +256,14 @@ function Rooms({
   on: boolean;
   withLabel?: boolean;
 }) {
+  const t = useT();
   return (
     <span className="label-mono text-xs">
       {on ? (
-        "Rooms on"
+        t("Rooms on")
       ) : (
         <span className="text-muted-foreground">
-          {withLabel ? "No rooms" : <span aria-label="No rooms">–</span>}
+          {withLabel ? t("No rooms") : <span aria-label={t("No rooms")}>–</span>}
         </span>
       )}
     </span>
@@ -275,6 +279,7 @@ function PlaceActions({
   onReplace: () => void;
   className?: string;
 }) {
+  const t = useT();
   // NFC Tools adds "https://" itself, so the link is pasted there without it.
   async function copy(withoutHttps: boolean) {
     const url = linkFor(place.tagToken);
@@ -284,12 +289,12 @@ function PlaceActions({
       );
       toast.success(
         withoutHttps
-          ? `${place.name} link copied without https://`
-          : `${place.name} link copied`,
+          ? t("{name} link copied without https://", { name: place.name })
+          : t("{name} link copied", { name: place.name }),
       );
     } catch {
       // The table shows a shortened link, so the full one goes in the message to copy by hand.
-      toast.error("Couldn't copy. Select the link here and copy it by hand.", {
+      toast.error(t("Couldn't copy. Select the link here and copy it by hand."), {
         description: url,
         duration: 30_000,
       });
@@ -300,22 +305,26 @@ function PlaceActions({
     <div className={`flex flex-wrap items-center gap-x-1 xl:flex-nowrap ${className ?? ""}`}>
       <RowAction
         onClick={() => copy(false)}
-        aria-label={`Copy the full ${place.name} link`}
+        aria-label={t("Copy the full {name} link", { name: place.name })}
       >
-        Copy link
+        {t("Copy link")}
       </RowAction>
       <RowAction
         onClick={() => copy(true)}
-        aria-label={`Copy the ${place.name} link without https:// (for NFC Tools)`}
+        aria-label={t("Copy the {name} link without https:// (for NFC Tools)", {
+          name: place.name,
+        })}
       >
-        Copy for NFC Tools
+        {t("Copy for NFC Tools")}
       </RowAction>
       <RowAction
         tone="danger"
         onClick={onReplace}
-        aria-label={`Replace the ${place.name} link. The old sticker stops working.`}
+        aria-label={t("Replace the {name} link. The old sticker stops working.", {
+          name: place.name,
+        })}
       >
-        Replace link
+        {t("Replace link")}
       </RowAction>
     </div>
   );
@@ -330,6 +339,7 @@ function AddPlaceDialog({
   onOpenChange: (open: boolean) => void;
   first: boolean;
 }) {
+  const t = useT();
   const create = useMutation(api.locations.create);
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -351,10 +361,10 @@ function AddPlaceDialog({
     setError(null);
     try {
       await create({ name });
-      toast.success(`Sticker link for ${name.trim()} created`);
+      toast.success(t("Sticker link for {name} created", { name: name.trim() }));
       onOpenChange(false);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(t.message(errorMessage(err)));
     } finally {
       setSaving(false);
     }
@@ -366,22 +376,26 @@ function AddPlaceDialog({
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>
-              {first ? "Set up the first place" : "Add a place"}
+              {first ? t("Set up the first place") : t("Add a place")}
             </DialogTitle>
             <DialogDescription>
               {first
-                ? "Name the place where the sticker will hang. HR-Tappa makes a private link for it."
-                : "For another building or entrance with its own sticker. HR-Tappa makes a private link for it."}
+                ? t(
+                    "Name the place where the sticker will hang. HR-Tappa makes a private link for it.",
+                  )
+                : t(
+                    "For another building or entrance with its own sticker. HR-Tappa makes a private link for it.",
+                  )}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2">
-            <Label htmlFor="location-name">Name of the place</Label>
+            <Label htmlFor="location-name">{t("Name of the place")}</Label>
             <Input
               id="location-name"
               className="h-11 text-base"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Hotel"
+              placeholder={t("e.g. Hotel")}
               required
               autoComplete="off"
             />
@@ -398,7 +412,7 @@ function AddPlaceDialog({
               className="h-11 px-5 text-base"
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               type="submit"
@@ -406,10 +420,10 @@ function AddPlaceDialog({
               disabled={saving}
             >
               {saving
-                ? "Creating…"
+                ? t("Creating…")
                 : first
-                  ? "Create sticker link"
-                  : "Add place"}
+                  ? t("Create sticker link")
+                  : t("Add place")}
             </Button>
           </DialogFooter>
         </form>
@@ -425,6 +439,7 @@ function ReplaceDialog({
   place: Place | null;
   onClose: () => void;
 }) {
+  const t = useT();
   const rotate = useMutation(api.locations.rotateToken);
   const [rotating, setRotating] = useState(false);
 
@@ -434,11 +449,14 @@ function ReplaceDialog({
     try {
       await rotate({ id: place._id });
       toast.success(
-        `New link for ${place.name}. The old sticker no longer works: write the new link onto it now.`,
+        t(
+          "New link for {name}. The old sticker no longer works: write the new link onto it now.",
+          { name: place.name },
+        ),
       );
       onClose();
     } catch (err) {
-      toast.error(errorMessage(err));
+      toast.error(t.message(errorMessage(err)));
     } finally {
       setRotating(false);
     }
@@ -453,13 +471,14 @@ function ReplaceDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Replace the {place?.name} link?</DialogTitle>
+          <DialogTitle>
+            {t("Replace the {name} link?", { name: place?.name ?? "" })}
+          </DialogTitle>
           <DialogDescription>
-            The {place?.name} sticker stops working straight away. Nobody can
-            clock in there until you write the new link onto it. If the sticker
-            just isn&apos;t working, this won&apos;t fix it: try the
-            &ldquo;Sticker not working?&rdquo; steps first. Other places and
-            hours already recorded are not affected.
+            {t(
+              "The {name} sticker stops working straight away. Nobody can clock in there until you write the new link onto it. If the sticker just isn't working, this won't fix it: try the “Sticker not working?” steps first. Other places and hours already recorded are not affected.",
+              { name: place?.name ?? "" },
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -468,7 +487,7 @@ function ReplaceDialog({
             className="h-11 px-5 text-base"
             onClick={onClose}
           >
-            Cancel
+            {t("Cancel")}
           </Button>
           <Button
             variant="destructive"
@@ -476,7 +495,7 @@ function ReplaceDialog({
             onClick={makeNew}
             disabled={rotating}
           >
-            {rotating ? "Replacing…" : "Replace link"}
+            {rotating ? t("Replacing…") : t("Replace link")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -500,41 +519,48 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
 }
 
 function HowTo() {
+  const t = useT();
+  const b = { b: (c: ReactNode) => <strong>{c}</strong> };
   return (
     <section aria-labelledby="howto-heading" className="flex flex-col">
       <SectionHeading id="howto-heading">
-        How to write the sticker
+        {t("How to write the sticker")}
       </SectionHeading>
       <ol className="max-w-prose list-none">
         <Step n={1}>
-          Install a free NFC writing app, e.g. &ldquo;NFC Tools&rdquo; (iPhone
-          or Android).
+          {t("Install a free NFC writing app, e.g. “NFC Tools” (iPhone or Android).")}
         </Step>
         <Step n={2}>
-          Copy the link of that place above and send it to that phone. Each
-          sticker gets its own place&rsquo;s link.
+          {t(
+            "Copy the link of that place above and send it to that phone. Each sticker gets its own place’s link.",
+          )}
         </Step>
         <Step n={3}>
-          In the app: Write. <strong>Remove any old records</strong> from the
-          list first, so it holds only one link (a phone opens only the first
-          one).
+          {t.rich(
+            "In the app: Write. <b>Remove any old records</b> from the list first, so it holds only one link (a phone opens only the first one).",
+            b,
+          )}
         </Step>
         <Step n={4}>
-          Add a record → URL → paste the link <strong>without https://</strong>{" "}
-          (use &ldquo;Copy for NFC Tools&rdquo;; the app adds https:// by
-          itself).
+          {t.rich(
+            "Add a record → URL → paste the link <b>without https://</b> (use “Copy for NFC Tools”; the app adds https:// by itself).",
+            b,
+          )}
         </Step>
         <Step n={5}>
-          Tap Write and hold the phone on the sticker until it confirms.
+          {t("Tap Write and hold the phone on the sticker until it confirms.")}
         </Step>
         <Step n={6}>
-          Check with Read: <strong>one</strong> record, and its last characters
-          match the link above.
+          {t.rich(
+            "Check with Read: <b>one</b> record, and its last characters match the link above.",
+            b,
+          )}
         </Step>
         <Step n={7}>
-          Test while clocked <strong>out</strong>: tap the sticker. You should
-          see &ldquo;Clocked in&rdquo; with the right place. Tap again to clock
-          out.
+          {t.rich(
+            "Test while clocked <b>out</b>: tap the sticker. You should see “Clocked in” with the right place. Tap again to clock out.",
+            b,
+          )}
         </Step>
       </ol>
     </section>
@@ -547,35 +573,42 @@ function HowTo() {
  * because it makes the sticker stop working until it's rewritten.
  */
 function NotWorking({ places }: { places: Place[] }) {
+  const t = useT();
+  const b = { b: (c: ReactNode) => <strong>{c}</strong> };
   return (
     <section aria-labelledby="not-working-heading" className="flex flex-col">
       <SectionHeading id="not-working-heading">
-        Sticker not working? Check in this order
+        {t("Sticker not working? Check in this order")}
       </SectionHeading>
       <ol className="max-w-prose list-none">
         <Step n={1}>
-          Test while clocked <strong>out</strong>. A tap while clocked in clocks
-          you out, whichever sticker it is. Phone unlocked, NFC on, hold the top
-          of the phone on the sticker for 2 seconds.
+          {t.rich(
+            "Test while clocked <b>out</b>. A tap while clocked in clocks you out, whichever sticker it is. Phone unlocked, NFC on, hold the top of the phone on the sticker for 2 seconds.",
+            b,
+          )}
         </Step>
         <Step n={2}>
-          Read the sticker with NFC Tools (Read). It must hold{" "}
-          <strong>one</strong> record, and the link must end in:{" "}
+          {t.rich(
+            "Read the sticker with NFC Tools (Read). It must hold <b>one</b> record, and the link must end in:",
+            b,
+          )}{" "}
           {places.map((p, i) => (
             <span key={p._id}>
               {i > 0 && ", "}
               {p.name} <span className="font-mono">…{tail(p.tagToken)}</span>
             </span>
           ))}
-          . &ldquo;Empty tag&rdquo; means nothing is written yet.
+          . {t("“Empty tag” means nothing is written yet.")}
         </Step>
         <Step n={3}>
-          Wrong, empty or more than one record? Write it again (see &ldquo;How
-          to write the sticker&rdquo;).
+          {t(
+            "Wrong, empty or more than one record? Write it again (see “How to write the sticker”).",
+          )}
         </Step>
         <Step n={4}>
-          Only if the link was shared or photographed: replace the link, then
-          write the new one onto the sticker straight away.
+          {t(
+            "Only if the link was shared or photographed: replace the link, then write the new one onto the sticker straight away.",
+          )}
         </Step>
       </ol>
     </section>

@@ -1,10 +1,12 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { StateTag } from "@/components/StateTag";
+import { english, type Translate } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { RowAction } from "@/components/admin/RowAction";
 import { PlaceTags } from "@/components/admin/StaffStatus";
@@ -62,9 +64,13 @@ export function withDayTotals(rows: ListRow[], now: number): HoursRow[] {
 }
 
 /** "12:30–12:45 (15m)", an open one "14:05–now (12m)". */
-export function breakLine(b: { start: number; end?: number }, now: number): string {
+export function breakLine(
+  b: { start: number; end?: number },
+  now: number,
+  t: Translate = english,
+): string {
   const end = b.end ?? now;
-  return `${formatTime(b.start)}–${b.end === undefined ? "now" : formatTime(b.end)} (${formatDuration(end - b.start)})`;
+  return `${formatTime(b.start)}–${b.end === undefined ? t("now") : formatTime(b.end)} (${formatDuration(end - b.start)})`;
 }
 
 /**
@@ -74,45 +80,65 @@ export function breakLine(b: { start: number; end?: number }, now: number): stri
 export function breakSummary(
   r: Pick<HoursRow, "breaks" | "declaredBreakMin" | "pay">,
   now: number,
+  t: Translate = english,
 ): string {
-  const parts = (r.breaks ?? []).map((b) => breakLine(b, now));
+  const parts = (r.breaks ?? []).map((b) => breakLine(b, now, t));
   if (r.declaredBreakMin !== undefined)
     parts.push(
-      r.declaredBreakMin === 0 ? "declared none" : `declared ${r.declaredBreakMin}m`,
+      r.declaredBreakMin === 0
+        ? t("declared none")
+        : t("declared {min}m", { min: r.declaredBreakMin }),
     );
   if (r.pay.legalMs > 0)
-    parts.push(`legal minimum +${minutes(r.pay.legalMs)}m`);
+    parts.push(t("legal minimum +{min}m", { min: minutes(r.pay.legalMs) }));
   return parts.join(" · ");
 }
 
-const ACTION_WORD = { add: "Added", edit: "Edited", remove: "Removed" } as const;
+const actionWord = (a: "add" | "edit" | "remove", t: Translate) =>
+  a === "add" ? t("Added") : a === "edit" ? t("Edited") : t("Removed");
 
 /** One line per admin change, oldest first: "Added 05.11.2026 by Maya: “Phone battery dead” (08:00–16:00)". */
-export function historyLines(r: Pick<ListRow, "history" | "date">): string[] {
+export function historyLines(
+  r: Pick<ListRow, "history" | "date">,
+  t: Translate = english,
+): string[] {
   return (r.history ?? []).map((h) => {
     const times = `${formatTime(h.clockIn)}–${
       h.clockOut === undefined
-        ? "no clock-out"
-        : `${formatTime(h.clockOut)}${berlinDateKey(h.clockOut) !== berlinDateKey(h.clockIn) ? " next day" : ""}`
+        ? t("no clock-out")
+        : `${formatTime(h.clockOut)}${berlinDateKey(h.clockOut) !== berlinDateKey(h.clockIn) ? ` ${t("next day")}` : ""}`
     }`;
     const day =
       berlinDateKey(h.clockIn) !== r.date ? `${formatDateKey(berlinDateKey(h.clockIn))} ` : "";
     // Breaks after that change (entries from before breaks existed have none to show).
     const breaks = [
       ...(h.breaks ?? []).map(
-        (b) => `${formatTime(b.start)}–${b.end === undefined ? "open" : formatTime(b.end)}`,
+        (b) => `${formatTime(b.start)}–${b.end === undefined ? t("open") : formatTime(b.end)}`,
       ),
-      ...(h.declaredBreakMin !== undefined ? [`declared ${h.declaredBreakMin}m`] : []),
+      ...(h.declaredBreakMin !== undefined
+        ? [t("declared {min}m", { min: h.declaredBreakMin })]
+        : []),
     ];
-    const breakText = breaks.length > 0 ? `, breaks ${breaks.join(", ")}` : "";
-    return `${ACTION_WORD[h.action]} ${formatDateKey(berlinDateKey(h.at))} by ${h.byName}: “${h.reason}” (${day}${times}${breakText})`;
+    const breakText =
+      breaks.length > 0 ? `, ${t("breaks {list}", { list: breaks.join(", ") })}` : "";
+    return t("{action} {date} by {name}: “{reason}” ({details})", {
+      action: actionWord(h.action, t),
+      date: formatDateKey(berlinDateKey(h.at)),
+      name: h.byName,
+      reason: h.reason,
+      details: `${day}${times}${breakText}`,
+    });
   });
 }
 
 /** "Mon 09.11." (with the year only when the list crosses a year: "Mon 09.11.2026"). */
-export function shortDate(r: Pick<HoursRow, "clockIn" | "date">, withYear: boolean): string {
+export function shortDate(
+  r: Pick<HoursRow, "clockIn" | "date">,
+  withYear: boolean,
+  t: Translate = english,
+): string {
   const [y, m, d] = r.date.split("-");
-  return `${formatWeekday(r.clockIn)} ${d}.${m}.${withYear ? y : ""}`;
+  return `${formatWeekday(r.clockIn, t.locale)} ${d}.${m}.${withYear ? y : ""}`;
 }
 
 /**
@@ -121,17 +147,18 @@ export function shortDate(r: Pick<HoursRow, "clockIn" | "date">, withYear: boole
  * it's a forgotten clock-out, rule 9).
  */
 export function InOut({ row: r, now }: { row: HoursRow; now: number }) {
+  const t = useT();
   const stale = r.clockOut === undefined && now - r.clockIn > STALE_OPEN_MS;
   return (
     <span className="tabular-nums">
-      <span className="text-muted-foreground">In</span> {formatTime(r.clockIn)} ·{" "}
+      <span className="text-muted-foreground">{t("In")}</span> {formatTime(r.clockIn)} ·{" "}
       {r.clockOut === undefined ? (
-        <span>{stale ? "no clock-out time" : "still clocked in"}</span>
+        <span>{stale ? t("no clock-out time") : t("still clocked in")}</span>
       ) : (
         <>
-          <span className="text-muted-foreground">Out</span> {formatTime(r.clockOut)}
+          <span className="text-muted-foreground">{t("Out")}</span> {formatTime(r.clockOut)}
           {berlinDateKey(r.clockOut) !== r.date && (
-            <span className="text-muted-foreground"> +1 day</span>
+            <span className="text-muted-foreground"> {t("+1 day")}</span>
           )}
         </>
       )}
@@ -167,25 +194,26 @@ export function shiftFacts(r: HoursRow, now: number) {
  * / Edited. The reason, editor, old times and every change sit behind `ShiftDetails`.
  */
 export function ShiftTags({ row: r, now }: { row: HoursRow; now: number }) {
+  const t = useT();
   const f = shiftFacts(r, now);
   return (
     <>
-      {r.voided && <StateTag tone="info">Removed</StateTag>}
+      {r.voided && <StateTag tone="info">{t("Removed")}</StateTag>}
       {f.overLimit &&
         (r.dayCheck ? (
-          <StateTag tone="info">10h checked</StateTag>
+          <StateTag tone="info">{t("10h checked")}</StateTag>
         ) : (
-          <StateTag tone="action">Over 10h</StateTag>
+          <StateTag tone="action">{t("Over 10h")}</StateTag>
         ))}
       {f.open && !f.stale && !r.voided && (
-        <StateTag tone="live">Still clocked in</StateTag>
+        <StateTag tone="live">{t("Still clocked in")}</StateTag>
       )}
-      {f.onBreak && !r.voided && <StateTag tone="live">On break</StateTag>}
-      {!f.onBreak && f.hasBreak && !r.voided && <StateTag tone="info">Break</StateTag>}
-      {f.stale && !r.voided && <StateTag tone="action">Forgot to clock out</StateTag>}
-      {r.source === "manual" && <StateTag tone="info">Added by hand</StateTag>}
+      {f.onBreak && !r.voided && <StateTag tone="live">{t("On break")}</StateTag>}
+      {!f.onBreak && f.hasBreak && !r.voided && <StateTag tone="info">{t("Break")}</StateTag>}
+      {f.stale && !r.voided && <StateTag tone="action">{t("Forgot to clock out")}</StateTag>}
+      {r.source === "manual" && <StateTag tone="info">{t("Added by hand")}</StateTag>}
       {r.source === "nfc" && r.edited && !r.voided && (
-        <StateTag tone="info">Edited</StateTag>
+        <StateTag tone="info">{t("Edited")}</StateTag>
       )}
     </>
   );
@@ -206,13 +234,18 @@ export function DetailsToggle({
   onToggle: () => void;
   name: string;
 }) {
+  const t = useT();
   return (
     <button
       type="button"
       aria-expanded={open}
       aria-controls={controls}
-      aria-label={`${open ? "Hide" : "Show"} details of ${name}'s shift`}
-      title={open ? "Hide details" : "Show details"}
+      aria-label={
+        open
+          ? t("Hide details of {name}'s shift", { name })
+          : t("Show details of {name}'s shift", { name })
+      }
+      title={open ? t("Hide details") : t("Show details")}
       onClick={(e) => {
         e.stopPropagation(); // the row's own click would toggle it back
         onToggle();
@@ -256,23 +289,31 @@ export function ShiftDetails({
   id: string;
   onReviewDay?: (row: HoursRow) => void;
 }) {
+  const t = useT();
   const f = shiftFacts(r, now);
   const lines: { label: string; value: ReactNode }[] = [
-    { label: "Times", value: <InOut row={r} now={now} /> },
+    { label: t("Times"), value: <InOut row={r} now={now} /> },
   ];
-  const breaks = breakSummary(r, now);
+  const breaks = breakSummary(r, now, t);
   if (breaks)
     lines.push({
-      label: "Breaks",
+      label: t("Breaks"),
       value: (
         <span className="tabular-nums">
           {breaks}
           {r.pay.breakMs > 0 && (
             <span className="text-muted-foreground">
               {" "}
-              · {formatDuration(r.pay.breakMs)} off · paid{" "}
-              {formatDuration(r.pay.netMs)}
-              {r.clockOut === undefined ? " so far" : ""}
+              ·{" "}
+              {r.clockOut === undefined
+                ? t("{off} off · paid {paid} so far", {
+                    off: formatDuration(r.pay.breakMs),
+                    paid: formatDuration(r.pay.netMs),
+                  })
+                : t("{off} off · paid {paid}", {
+                    off: formatDuration(r.pay.breakMs),
+                    paid: formatDuration(r.pay.netMs),
+                  })}
             </span>
           )}
         </span>
@@ -280,26 +321,32 @@ export function ShiftDetails({
     });
   if (f.overLimit)
     lines.push({
-      label: "Day total",
+      label: t("Day total"),
       value: (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>
             <span className="font-semibold">{formatDuration(r.dayTotalMs)}</span>
-            {r.dayRunning ? " so far" : ""} ·{" "}
+            {r.dayRunning ? ` ${t("so far")}` : ""} ·{" "}
             {r.dayRunning
-              ? "still clocked in, check it after they clock out"
+              ? t("still clocked in, check it after they clock out")
               : r.dayCheck
-                ? `confirmed: “${r.dayCheck.reason}” · ${r.dayCheck.byName}`
-                : "over 10 hours, needs check"}
+                ? t("confirmed: “{reason}” · {name}", {
+                    reason: r.dayCheck.reason,
+                    name: r.dayCheck.byName,
+                  })
+                : t("over 10 hours, needs check")}
           </span>
           {f.needsCheck && onReviewDay && (
             <Button
               variant="outline"
               className="h-11 px-3 text-sm"
               onClick={() => onReviewDay(r)}
-              aria-label={`Review ${r.name}'s day on ${formatDateKey(r.date)}`}
+              aria-label={t("Review {name}'s day on {date}", {
+                name: r.name,
+                date: formatDateKey(r.date),
+              })}
             >
-              Review day
+              {t("Review day")}
             </Button>
           )}
         </div>
@@ -307,7 +354,11 @@ export function ShiftDetails({
     });
   if (r.editReason)
     lines.push({
-      label: r.voided ? "Removed" : r.source === "manual" && !f.wasChanged ? "Added" : "Reason",
+      label: r.voided
+        ? t("Removed")
+        : r.source === "manual" && !f.wasChanged
+          ? t("Added")
+          : t("Reason"),
       value: (
         <>
           “{r.editReason}”
@@ -317,23 +368,23 @@ export function ShiftDetails({
     });
   if (f.breaksChanged)
     lines.push({
-      label: "Breaks were",
+      label: t("Breaks were"),
       value: (
         <span className="tabular-nums">
           {[
             ...r.originalBreaks!.breaks.map((b) =>
-              `${formatTime(b.start)}–${b.end === undefined ? "open" : formatTime(b.end)}`,
+              `${formatTime(b.start)}–${b.end === undefined ? t("open") : formatTime(b.end)}`,
             ),
             ...(r.originalBreaks!.declaredBreakMin !== undefined
-              ? [`declared ${r.originalBreaks!.declaredBreakMin}m`]
+              ? [t("declared {min}m", { min: r.originalBreaks!.declaredBreakMin })]
               : []),
-          ].join(" · ") || "none"}
+          ].join(" · ") || t("none")}
         </span>
       ),
     });
   if (f.wasChanged)
     lines.push({
-      label: "Was",
+      label: t("Was"),
       value: (
         <span className="tabular-nums">
           {berlinDateKey(r.originalClockIn!) !== r.date &&
@@ -341,16 +392,16 @@ export function ShiftDetails({
           {formatTime(r.originalClockIn!)}–
           {r.originalClockOut !== undefined
             ? formatTime(r.originalClockOut)
-            : "no clock-out"}
+            : t("no clock-out")}
         </span>
       ),
     });
   if ((r.history?.length ?? 0) > 1)
     lines.push({
-      label: `All changes (${r.history!.length})`,
+      label: t("All changes ({n})", { n: r.history!.length }),
       value: (
         <ol className="grid gap-1">
-          {historyLines(r).map((line, i) => (
+          {historyLines(r, t).map((line, i) => (
             <li key={i}>{line}</li>
           ))}
         </ol>
@@ -396,6 +447,7 @@ export function HoursCards({
   onVoid: (row: HoursRow) => void;
   onReviewDay?: (row: HoursRow) => void;
 }) {
+  const t = useT();
   const days: { date: string; first: number; rows: HoursRow[] }[] = [];
   for (const r of rows) {
     const last = days[days.length - 1];
@@ -416,15 +468,15 @@ export function HoursCards({
         return (
           <section
             key={day.date}
-            aria-label={`${formatWeekday(day.first)} ${formatDateKey(day.date)}`}
+            aria-label={`${formatWeekday(day.first, t.locale)} ${formatDateKey(day.date)}`}
             aria-current={day.date === today ? "date" : undefined}
             className="border-t border-foreground"
           >
             <div className="flex min-h-11 items-center justify-between gap-2 px-1 pt-1">
               <h3 className="label-mono text-sm">
-                {formatWeekday(day.first)} {formatDateKey(day.date)}
+                {formatWeekday(day.first, t.locale)} {formatDateKey(day.date)}
                 {day.date === today && (
-                  <span className="text-brand"> · Today</span>
+                  <span className="text-brand"> · {t("Today")}</span>
                 )}
               </h3>
               {dayMs > 0 && (
@@ -433,7 +485,7 @@ export function HoursCards({
                   <span className="text-sm font-bold normal-case">
                     {formatDuration(dayMs)}
                   </span>{" "}
-                  worked
+                  {t("worked")}
                 </span>
               )}
             </div>
@@ -474,6 +526,7 @@ function ShiftItem({
   onVoid: (row: HoursRow) => void;
   onReviewDay?: (row: HoursRow) => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const f = shiftFacts(r, now);
   const detailsId = `shift-details-phone-${r._id}`;
@@ -505,23 +558,32 @@ function ShiftItem({
             <RowAction
               className="text-brand"
               onClick={() => onReviewDay(r)}
-              aria-label={`Review ${r.name}'s day on ${formatDateKey(r.date)}`}
+              aria-label={t("Review {name}'s day on {date}", {
+                name: r.name,
+                date: formatDateKey(r.date),
+              })}
             >
-              Review
+              {t("Review")}
             </RowAction>
           )}
           <RowAction
             onClick={() => onEdit(r)}
-            aria-label={`Edit ${r.name}'s shift on ${formatDateKey(r.date)}`}
+            aria-label={t("Edit {name}'s shift on {date}", {
+              name: r.name,
+              date: formatDateKey(r.date),
+            })}
           >
-            Edit
+            {t("Edit")}
           </RowAction>
           <RowAction
             tone="danger"
             onClick={() => onVoid(r)}
-            aria-label={`Remove ${r.name}'s shift on ${formatDateKey(r.date)}`}
+            aria-label={t("Remove {name}'s shift on {date}", {
+              name: r.name,
+              date: formatDateKey(r.date),
+            })}
           >
-            Remove
+            {t("Remove")}
           </RowAction>
         </div>
       )}

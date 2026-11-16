@@ -799,4 +799,762 @@ export const de: Record<string, string> = {
     "Das können nur Admins. Fragen Sie den Inhaber.",
   "Only managers and admins can do this.":
     "Das können nur Leitung und Admins.",
+  "Marked {status}":
+    "Markiert als {status}",
+  "Planned yesterday <b>{range}</b>":
+    "Gestern geplant <b>{range}</b>",
+  "Planned <b>{range}</b>":
+    "Geplant <b>{range}</b>",
+  "no tap during the whole shift":
+    "kein Stempeln während der ganzen Schicht",
+  "started {since} ago":
+    "vor {since} gestartet",
+  "Marked {status}, so probably not coming. Mark it, or add the worked shift if they came.":
+    "Als {status} markiert, kommt also wahrscheinlich nicht. Markieren Sie es oder tragen Sie die gearbeitete Schicht nach, falls die Person doch kam.",
+  "Add a worked shift for {name}":
+    "Gearbeitete Schicht für {name} nachtragen",
+  "Add worked shift":
+    "Gearbeitete Schicht nachtragen",
+  "Mark {name} as not coming today":
+    "{name} als „kommt heute nicht“ markieren",
+  "Not coming today":
+    "Kommt heute nicht",
+  "In now":
+    "Jetzt im Dienst",
+  "Nobody is clocked in right now.":
+    "Gerade ist niemand eingestempelt.",
+  "Since":
+    "Seit",
+  "Time in":
+    "Zeit im Dienst",
+  "Actions":
+    "Aktionen",
+  "{n} in":
+    "{n} im Dienst",
+  "Nobody here right now.":
+    "Gerade niemand hier.",
+  "Usually {place}":
+    "Meist {place}",
+  "from {time}":
+    "ab {time}",
+  "Since {time}":
+    "Seit {time}",
+  "{name} left without clocking out? Add the clock-out time":
+    "{name} ist gegangen, ohne auszustempeln? Ausstempelzeit nachtragen",
+  "Clocked out?":
+    "Ausgestempelt?",
+  "Live":
+    "Live",
+  "Needs attention":
+    "Braucht Aufmerksamkeit",
+  "Planned today":
+    "Heute geplant",
+  "Urgent":
+    "Dringend",
+  "Nothing needs attention right now.":
+    "Im Moment braucht nichts Aufmerksamkeit.",
+  "Still clocked in after being deactivated":
+    "Noch eingestempelt nach der Deaktivierung",
+  "Clocked in {day} {date} at <b>{time}</b>, never clocked out":
+    "Eingestempelt am {day} {date} um <b>{time}</b>, nie ausgestempelt",
+  "Clocked in {day} {date} at <b>{time}</b>, {ago} ago":
+    "Eingestempelt am {day} {date} um <b>{time}</b>, vor {ago}",
+  "Add {name}'s clock-out time":
+    "Ausstempelzeit von {name} nachtragen",
+  "Add clock-out time":
+    "Ausstempelzeit nachtragen",
+  "Needs check":
+    "Muss geprüft werden",
+  "<b>{duration}</b> on {date} ({n} shifts) · check the times and write why":
+    "<b>{duration}</b> am {date} ({n} Schichten) · Zeiten prüfen und den Grund notieren",
+  "<b>{duration}</b> on {date} · check the times and write why":
+    "<b>{duration}</b> am {date} · Zeiten prüfen und den Grund notieren",
+  "Review {name}'s long day on {date}":
+    "Langen Tag von {name} am {date} prüfen",
+  "Review day":
+    "Tag prüfen",
+  "<b>{total}</b> {day} · over the limit since {time}":
+    "<b>{total}</b> {day} · über der Grenze seit {time}",
+  "<b>{total}</b> {day} · reaches 10h at {time}":
+    "<b>{total}</b> {day} · erreicht 10h um {time}",
+  "Ask {name} to finish now. After they clock out, the day comes back here to review.":
+    "Bitten Sie {name}, jetzt Schluss zu machen. Nach dem Ausstempeln erscheint der Tag hier zur Prüfung.",
+  "Ask {name} to finish by {time}.":
+    "Bitten Sie {name}, bis {time} fertig zu sein.",
+  "Today's schedule":
+    "Dienstplan heute",
+  "Open schedule":
+    "Dienstplan öffnen",
+  "Nothing planned for today.":
+    "Für heute ist nichts geplant.",
+  "Time":
+    "Zeit",
+  "State":
+    "Status",
+  "Nothing planned here.":
+    "Hier ist nichts geplant.",
+  "Not clocked out":
+    "Nicht ausgestempelt",
+  "Not in":
+    "Nicht da",
+  "Came after all · was marked Not coming ({reason})":
+    "Doch gekommen · war als „kommt nicht“ markiert ({reason})",
+  "Not coming · {reason} · {name}":
+    "Kommt nicht · {reason} · {name}",
+  "Clear “Not coming” for {name}":
+    "„Kommt nicht“ für {name} entfernen",
+  "Undo: {name} is coming after all":
+    "Rückgängig: {name} kommt doch",
+  "“Not coming” cleared for {name}":
+    "„Kommt nicht“ für {name} entfernt",
+  "{name} is expected again":
+    "{name} wird wieder erwartet",
+  "Clear":
+    "Entfernen",
+  "Undo":
+    "Rückgängig",
+  "Yesterday":
+    "Gestern",
+  "Sticker not working?":
+    "Sticker funktioniert nicht?",
+  "Help and each place's link.":
+    "Hilfe und der Link jedes Ortes.",
+  "{label}: go to the list":
+    "{label}: zur Liste",
+  "Heads-up":
+    "Hinweis",
+  "No-show":
+    "Nicht erschienen",
+  "Swapped shift":
+    "Schicht getauscht",
+  "{name}: not coming today":
+    "{name}: kommt heute nicht",
+  "{name} is not coming today?":
+    "{name} kommt heute nicht?",
+  "The alert goes away and today's schedule shows “Not coming” with your reason. No hours are added or removed. You can undo it in Today's schedule.":
+    "Die Meldung verschwindet und der Dienstplan von heute zeigt „Kommt nicht“ mit Ihrem Grund. Es werden keine Stunden hinzugefügt oder entfernt. Sie können es im Dienstplan von heute rückgängig machen.",
+  "Mark as not coming":
+    "Als „kommt nicht“ markieren",
+  "{n} needs attention":
+    "{n} braucht Aufmerksamkeit",
+  "{n} need attention":
+    "{n} brauchen Aufmerksamkeit",
+  "Admins":
+    "Admins",
+  "Managers":
+    "Leitung",
+  "Workers":
+    "Mitarbeitende",
+  "Any status":
+    "Jeder Status",
+  "Deactivated":
+    "Deaktiviert",
+  "{name} is active again":
+    "{name} ist wieder aktiv",
+  "{name} is deactivated":
+    "{name} ist deaktiviert",
+  "{n} deactivated":
+    "{n} deaktiviert",
+  "Add person":
+    "Person hinzufügen",
+  "No staff yet. Add the first person.":
+    "Noch kein Personal. Fügen Sie die erste Person hinzu.",
+  "Search and filters":
+    "Suche und Filter",
+  "Search":
+    "Suchen",
+  "Search name or email":
+    "Name oder E-Mail suchen",
+  "Works at":
+    "Arbeitet in",
+  "{shown} of {total} shown":
+    "{shown} von {total} angezeigt",
+  "No one matches “{search}” ({place}).":
+    "Niemand passt zu „{search}“ ({place}).",
+  "No one matches “{search}”.":
+    "Niemand passt zu „{search}“.",
+  "No one at {place} with this status.":
+    "Niemand im {place} mit diesem Status.",
+  "No one with this status.":
+    "Niemand mit diesem Status.",
+  "Show everyone":
+    "Alle anzeigen",
+  "Deactivate {name}?":
+    "{name} deaktivieren?",
+  "They won't be able to sign in or clock in. Their past hours stay, and you can reactivate them any time.":
+    "Die Person kann sich nicht mehr anmelden oder einstempeln. Ihre bisherigen Stunden bleiben erhalten, und Sie können sie jederzeit wieder aktivieren.",
+  "Deactivate":
+    "Deaktivieren",
+  "Not signed in yet":
+    "Noch nicht angemeldet",
+  "(you)":
+    "(Sie)",
+  "Edit {name}":
+    "{name} bearbeiten",
+  "Edit":
+    "Bearbeiten",
+  "Deactivate {name}":
+    "{name} deaktivieren",
+  "Reactivate {name}":
+    "{name} wieder aktivieren",
+  "Reactivate":
+    "Wieder aktivieren",
+  "{n} admin":
+    "{n} Admin",
+  "{n} admins":
+    "{n} Admins",
+  "{n} manager":
+    "{n} Leitung",
+  "{n} managers":
+    "{n} Leitungen",
+  "{n} worker":
+    "{n} Mitarbeitende",
+  "{n} workers":
+    "{n} Mitarbeitende",
+  "{name} is deactivated. {n} planned shift removed from the schedule.":
+    "{name} ist deaktiviert. {n} geplante Schicht wurde aus dem Dienstplan entfernt.",
+  "{name} is deactivated. {n} planned shifts removed from the schedule.":
+    "{name} ist deaktiviert. {n} geplante Schichten wurden aus dem Dienstplan entfernt.",
+  "{n} person":
+    "{n} Person",
+  "{n} people":
+    "{n} Personen",
+  "Their {n} planned shift from now on will be removed from the schedule. Reactivating doesn't bring them back.":
+    "Die {n} geplante Schicht ab jetzt wird aus dem Dienstplan entfernt. Beim Reaktivieren kommt sie nicht zurück.",
+  "Their {n} planned shifts from now on will be removed from the schedule. Reactivating doesn't bring them back.":
+    "Die {n} geplanten Schichten ab jetzt werden aus dem Dienstplan entfernt. Beim Reaktivieren kommen sie nicht zurück.",
+  "{name} (deactivated)":
+    "{name} (deaktiviert)",
+  "Couldn't create the Excel file. Please try again.":
+    "Die Excel-Datei konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
+  "Preparing…":
+    "Wird vorbereitet …",
+  "Export to Excel":
+    "Als Excel exportieren",
+  "Period and filters":
+    "Zeitraum und Filter",
+  "Period":
+    "Zeitraum",
+  "Custom":
+    "Eigener",
+  "Show removed shifts":
+    "Entfernte Schichten anzeigen",
+  "Removed":
+    "Entfernt",
+  "The start date must be before the end date.":
+    "Das Startdatum muss vor dem Enddatum liegen.",
+  "Pick a range of 3 months or less.":
+    "Wählen Sie einen Zeitraum von höchstens 3 Monaten.",
+  "Too many shifts to show at once. Pick a shorter period, one person or one place.":
+    "Zu viele Schichten auf einmal. Wählen Sie einen kürzeren Zeitraum, eine Person oder einen Ort.",
+  "<b>{n}</b> without clock-out · not counted in the hours":
+    "<b>{n}</b> ohne Ausstempeln · nicht in den Stunden gezählt",
+  "Totals":
+    "Summen",
+  "<b>{n}</b> without clock-out · not counted":
+    "<b>{n}</b> ohne Ausstempeln · nicht gezählt",
+  "No finished shifts in this range.":
+    "Keine beendeten Schichten in diesem Zeitraum.",
+  "No worked shifts in this range.":
+    "Keine gearbeiteten Schichten in diesem Zeitraum.",
+  "Duration":
+    "Dauer",
+  "Notes":
+    "Hinweise",
+  "Details":
+    "Details",
+  "Total":
+    "Gesamt",
+  "Review {name}'s day on {date}":
+    "Tag von {name} am {date} prüfen",
+  "Review":
+    "Prüfen",
+  "Edit {name}'s shift on {date}":
+    "Schicht von {name} am {date} bearbeiten",
+  "Remove {name}'s shift on {date}":
+    "Schicht von {name} am {date} entfernen",
+  "Check before you export":
+    "Vor dem Export prüfen",
+  "The file would be missing hours or have days nobody has checked. Fix them first, or export anyway.":
+    "In der Datei würden Stunden fehlen oder es gäbe Tage, die niemand geprüft hat. Beheben Sie das zuerst oder exportieren Sie trotzdem.",
+  "{date} from {time}":
+    "{date} ab {time}",
+  "Add the clock-out time for {name} on {date}":
+    "Ausstempelzeit für {name} am {date} nachtragen",
+  "Still clocked in":
+    "Noch eingestempelt",
+  "and {n} more in the table.":
+    "und {n} weitere in der Tabelle.",
+  "Export anyway":
+    "Trotzdem exportieren",
+  "Fix first":
+    "Zuerst beheben",
+  "{n} shift":
+    "{n} Schicht",
+  "{n} shifts":
+    "{n} Schichten",
+  "{n} shift has no clock-out time, so its hours are missing from the file (still clocked in, or forgot to clock out).":
+    "{n} Schicht hat keine Ausstempelzeit, daher fehlen ihre Stunden in der Datei (noch eingestempelt oder Ausstempeln vergessen).",
+  "{n} shifts have no clock-out time, so their hours are missing from the file (still clocked in, or forgot to clock out).":
+    "{n} Schichten haben keine Ausstempelzeit, daher fehlen ihre Stunden in der Datei (noch eingestempelt oder Ausstempeln vergessen).",
+  "{n} day over 10 hours hasn't been checked yet.":
+    "{n} Tag über 10 Stunden wurde noch nicht geprüft.",
+  "{n} days over 10 hours haven't been checked yet.":
+    "{n} Tage über 10 Stunden wurden noch nicht geprüft.",
+  "Add a place":
+    "Ort hinzufügen",
+  "No sticker is set up yet. Name the place where the sticker will hang, and HR-Tappa makes a private link for it.":
+    "Noch kein Sticker eingerichtet. Geben Sie den Ort an, an dem der Sticker hängen wird, und HR-Tappa erstellt dafür einen privaten Link.",
+  "Set up the first place":
+    "Ersten Ort einrichten",
+  "Places":
+    "Orte",
+  "Sticker link":
+    "Sticker-Link",
+  "Keep these links private: with one, staff could clock in without being at the door. Replace a link only if it was shared or photographed.":
+    "Halten Sie diese Links privat: Mit einem Link könnte Personal einstempeln, ohne an der Tür zu sein. Ersetzen Sie einen Link nur, wenn er weitergegeben oder fotografiert wurde.",
+  "Sticker link for {name}, ending in {end}":
+    "Sticker-Link für {name}, endet auf {end}",
+  "Rooms on":
+    "Zimmer an",
+  "No rooms":
+    "Keine Zimmer",
+  "{name} link copied without https://":
+    "Link für {name} ohne https:// kopiert",
+  "{name} link copied":
+    "Link für {name} kopiert",
+  "Couldn't copy. Select the link here and copy it by hand.":
+    "Kopieren nicht möglich. Markieren Sie den Link hier und kopieren Sie ihn von Hand.",
+  "Copy the full {name} link":
+    "Vollständigen Link für {name} kopieren",
+  "Copy link":
+    "Link kopieren",
+  "Copy the {name} link without https:// (for NFC Tools)":
+    "Link für {name} ohne https:// kopieren (für NFC Tools)",
+  "Copy for NFC Tools":
+    "Für NFC Tools kopieren",
+  "Replace the {name} link. The old sticker stops working.":
+    "Link für {name} ersetzen. Der alte Sticker funktioniert dann nicht mehr.",
+  "Replace link":
+    "Link ersetzen",
+  "Sticker link for {name} created":
+    "Sticker-Link für {name} erstellt",
+  "Name the place where the sticker will hang. HR-Tappa makes a private link for it.":
+    "Geben Sie den Ort an, an dem der Sticker hängen wird. HR-Tappa erstellt dafür einen privaten Link.",
+  "For another building or entrance with its own sticker. HR-Tappa makes a private link for it.":
+    "Für ein weiteres Gebäude oder einen weiteren Eingang mit eigenem Sticker. HR-Tappa erstellt dafür einen privaten Link.",
+  "Name of the place":
+    "Name des Ortes",
+  "e.g. Hotel":
+    "z. B. Hotel",
+  "Creating…":
+    "Wird erstellt …",
+  "Create sticker link":
+    "Sticker-Link erstellen",
+  "Add place":
+    "Ort hinzufügen",
+  "New link for {name}. The old sticker no longer works: write the new link onto it now.":
+    "Neuer Link für {name}. Der alte Sticker funktioniert nicht mehr: Schreiben Sie jetzt den neuen Link darauf.",
+  "Replace the {name} link?":
+    "Link für {name} ersetzen?",
+  "The {name} sticker stops working straight away. Nobody can clock in there until you write the new link onto it. If the sticker just isn't working, this won't fix it: try the “Sticker not working?” steps first. Other places and hours already recorded are not affected.":
+    "Der Sticker für {name} funktioniert sofort nicht mehr. Dort kann niemand einstempeln, bis Sie den neuen Link daraufschreiben. Wenn der Sticker nur nicht funktioniert, hilft das nicht: Probieren Sie zuerst die Schritte unter „Sticker funktioniert nicht?“. Andere Orte und bereits erfasste Stunden sind nicht betroffen.",
+  "Replacing…":
+    "Wird ersetzt …",
+  "How to write the sticker":
+    "So beschreiben Sie den Sticker",
+  "Install a free NFC writing app, e.g. “NFC Tools” (iPhone or Android).":
+    "Installieren Sie eine kostenlose NFC-Schreib-App, z. B. „NFC Tools“ (iPhone oder Android).",
+  "Copy the link of that place above and send it to that phone. Each sticker gets its own place’s link.":
+    "Kopieren Sie oben den Link des Ortes und senden Sie ihn an dieses Handy. Jeder Sticker bekommt den Link seines eigenen Ortes.",
+  "In the app: Write. <b>Remove any old records</b> from the list first, so it holds only one link (a phone opens only the first one).":
+    "In der App: Schreiben. <b>Entfernen Sie zuerst alle alten Einträge</b> aus der Liste, damit sie nur einen Link enthält (ein Handy öffnet nur den ersten).",
+  "Add a record → URL → paste the link <b>without https://</b> (use “Copy for NFC Tools”; the app adds https:// by itself).":
+    "Eintrag hinzufügen → URL → Link <b>ohne https://</b> einfügen (nutzen Sie „Für NFC Tools kopieren“; die App ergänzt https:// selbst).",
+  "Tap Write and hold the phone on the sticker until it confirms.":
+    "Tippen Sie auf Schreiben und halten Sie das Handy an den Sticker, bis es bestätigt.",
+  "Check with Read: <b>one</b> record, and its last characters match the link above.":
+    "Mit Lesen prüfen: <b>ein</b> Eintrag, und seine letzten Zeichen passen zum Link oben.",
+  "Test while clocked <b>out</b>: tap the sticker. You should see “Clocked in” with the right place. Tap again to clock out.":
+    "Testen Sie, solange Sie <b>ausgestempelt</b> sind: Tippen Sie auf den Sticker. Sie sollten „Eingestempelt“ mit dem richtigen Ort sehen. Tippen Sie erneut, um auszustempeln.",
+  "Sticker not working? Check in this order":
+    "Sticker funktioniert nicht? In dieser Reihenfolge prüfen",
+  "Test while clocked <b>out</b>. A tap while clocked in clocks you out, whichever sticker it is. Phone unlocked, NFC on, hold the top of the phone on the sticker for 2 seconds.":
+    "Testen Sie, solange Sie <b>ausgestempelt</b> sind. Ein Tippen im eingestempelten Zustand stempelt Sie aus, egal an welchem Sticker. Handy entsperrt, NFC an, die Oberseite des Handys 2 Sekunden an den Sticker halten.",
+  "Read the sticker with NFC Tools (Read). It must hold <b>one</b> record, and the link must end in:":
+    "Lesen Sie den Sticker mit NFC Tools (Lesen). Er muss <b>einen</b> Eintrag enthalten, und der Link muss enden auf:",
+  "“Empty tag” means nothing is written yet.":
+    "„Empty tag“ bedeutet, dass noch nichts geschrieben ist.",
+  "Wrong, empty or more than one record? Write it again (see “How to write the sticker”).":
+    "Falscher, leerer oder mehr als ein Eintrag? Schreiben Sie ihn neu (siehe „So beschreiben Sie den Sticker“).",
+  "Only if the link was shared or photographed: replace the link, then write the new one onto the sticker straight away.":
+    "Nur wenn der Link weitergegeben oder fotografiert wurde: Ersetzen Sie den Link und schreiben Sie den neuen sofort auf den Sticker.",
+  "{n} place":
+    "{n} Ort",
+  "{n} places":
+    "{n} Orte",
+  "{n} sticker":
+    "{n} Sticker",
+  "{n} stickers":
+    "{n} Sticker",
+  "declared none":
+    "keine angegeben",
+  "declared {min}m":
+    "angegeben {min}m",
+  "legal minimum +{min}m":
+    "gesetzliches Minimum +{min}m",
+  "Added":
+    "Hinzugefügt",
+  "next day":
+    "nächster Tag",
+  "breaks {list}":
+    "Pausen {list}",
+  "{action} {date} by {name}: “{reason}” ({details})":
+    "{action} {date} von {name}: „{reason}“ ({details})",
+  "no clock-out time":
+    "keine Ausstempelzeit",
+  "still clocked in":
+    "noch eingestempelt",
+  "10h checked":
+    "10h geprüft",
+  "Hide details of {name}'s shift":
+    "Details der Schicht von {name} ausblenden",
+  "Show details of {name}'s shift":
+    "Details der Schicht von {name} anzeigen",
+  "Hide details":
+    "Details ausblenden",
+  "Show details":
+    "Details anzeigen",
+  "{off} off · paid {paid} so far":
+    "{off} abgezogen · bezahlt {paid} bisher",
+  "{off} off · paid {paid}":
+    "{off} abgezogen · bezahlt {paid}",
+  "Day total":
+    "Tagessumme",
+  "so far":
+    "bisher",
+  "still clocked in, check it after they clock out":
+    "noch eingestempelt, prüfen Sie es nach dem Ausstempeln",
+  "confirmed: “{reason}” · {name}":
+    "bestätigt: „{reason}“ · {name}",
+  "over 10 hours, needs check":
+    "über 10 Stunden, muss geprüft werden",
+  "Reason":
+    "Grund",
+  "Breaks were":
+    "Pausen waren",
+  "Was":
+    "War",
+  "All changes ({n})":
+    "Alle Änderungen ({n})",
+  "Worker: own hours only":
+    "Mitarbeitende: nur eigene Stunden",
+  "Manager: plans the schedule":
+    "Leitung: plant den Dienstplan",
+  "Admin: everything":
+    "Admin: alles",
+  "Clocks in and out, sees their own hours and planned shifts.":
+    "Stempelt ein und aus, sieht die eigenen Stunden und geplanten Schichten.",
+  "Also plans the schedule for every place.":
+    "Plant zusätzlich den Dienstplan für jeden Ort.",
+  "Sees and changes everything: staff, hours, stickers, schedule.":
+    "Sieht und ändert alles: Personal, Stunden, Sticker, Dienstplan.",
+  "No job yet":
+    "Noch kein Job",
+  "Choose where they work":
+    "Wählen Sie, wo die Person arbeitet",
+  "Saved {name}":
+    "{name} gespeichert",
+  "Added {name}":
+    "{name} hinzugefügt",
+  "They sign in with this email address to clock in.":
+    "Die Person meldet sich mit dieser E-Mail-Adresse an, um einzustempeln.",
+  "To change your own email, ask another admin. A new email signs you out of the app.":
+    "Um Ihre eigene E-Mail zu ändern, bitten Sie einen anderen Admin. Mit einer neuen E-Mail werden Sie aus der App abgemeldet.",
+  "They'll need to sign in again with the new email.":
+    "Die Person muss sich mit der neuen E-Mail erneut anmelden.",
+  "What they can open in the app":
+    "Was die Person in der App öffnen kann",
+  "You can't change this for yourself.":
+    "Das können Sie für sich selbst nicht ändern.",
+  "Tap every place they work at. They can still tap in anywhere.":
+    "Tippen Sie jeden Ort an, an dem die Person arbeitet. Sie kann trotzdem überall einstempeln.",
+  "Usual job":
+    "Üblicher Job",
+  "What they do at work (not what they can open in the app). Each planned shift can still be for another job, at any place.":
+    "Was die Person bei der Arbeit macht (nicht, was sie in der App öffnen kann). Jede geplante Schicht kann trotzdem für einen anderen Job an einem beliebigen Ort sein.",
+  "Note (optional)":
+    "Notiz (optional)",
+  "e.g. No late shifts on Fridays. Can also work in the Hotel kitchen.":
+    "z. B. Freitags keine Spätschichten. Kann auch in der Hotelküche arbeiten.",
+  "Only admins and managers see this, never the person themselves. Keep it to work facts.":
+    "Nur Admins und Leitung sehen das, nie die Person selbst. Beschränken Sie sich auf Fakten zur Arbeit.",
+  "Forgot to clock in":
+    "Einstempeln vergessen",
+  "Phone battery dead":
+    "Handy-Akku leer",
+  "Wrong time":
+    "Falsche Uhrzeit",
+  "Duration: {d}":
+    "Dauer: {d}",
+  "ends the next day ({date})":
+    "endet am nächsten Tag ({date})",
+  "paid {net} ({brk} break, incl. legal minimum)":
+    "bezahlt {net} ({brk} Pause, inkl. gesetzliches Minimum)",
+  "paid {net} ({brk} break)":
+    "bezahlt {net} ({brk} Pause)",
+  "Clock-out must be after clock-in":
+    "Das Ausstempeln muss nach dem Einstempeln liegen",
+  "Choose who this shift is for":
+    "Wählen Sie, für wen diese Schicht ist",
+  "Choose where they worked":
+    "Wählen Sie, wo die Person gearbeitet hat",
+  "Enter the clock-in time":
+    "Geben Sie die Einstempelzeit ein",
+  "Enter the clock-out time, or tick “Still clocked in”":
+    "Geben Sie die Ausstempelzeit ein oder setzen Sie das Häkchen bei „Noch eingestempelt“",
+  "Pick which of the two times you mean (the clocks go back that night)":
+    "Wählen Sie, welche der beiden Zeiten Sie meinen (in dieser Nacht werden die Uhren zurückgestellt)",
+  "Fill in both times of every break, or remove the empty one":
+    "Füllen Sie beide Zeiten jeder Pause aus oder entfernen Sie die leere",
+  "Declared break: whole minutes, e.g. 30":
+    "Angegebene Pause: ganze Minuten, z. B. 30",
+  "Saved {name}'s shift":
+    "Schicht von {name} gespeichert",
+  "Added a shift for {name}":
+    "Schicht für {name} hinzugefügt",
+  "Add a worked shift":
+    "Gearbeitete Schicht nachtragen",
+  "Edit {name}'s shift":
+    "Schicht von {name} bearbeiten",
+  "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started.":
+    "Für jemanden, der gearbeitet, aber nicht gestempelt hat. Der geplante Beginn ist eingetragen: Ändern Sie ihn auf den tatsächlichen Beginn.",
+  "For when someone worked but couldn't tap. It shows as “Added by hand”.":
+    "Für den Fall, dass jemand gearbeitet hat, aber nicht stempeln konnte. Es erscheint als „Von Hand hinzugefügt“.",
+  "Clocked in {date} at {time} with no clock-out time yet. Enter the time they left. The original times are kept in the history.":
+    "Eingestempelt am {date} um {time}, noch ohne Ausstempelzeit. Geben Sie die Zeit ein, zu der die Person gegangen ist. Die ursprünglichen Zeiten bleiben im Verlauf erhalten.",
+  "Recorded: {date} {from} – {to} next day. The original times are kept in the history.":
+    "Erfasst: {date} {from} – {to} am nächsten Tag. Die ursprünglichen Zeiten bleiben im Verlauf erhalten.",
+  "Recorded: {date} {from} – {to}. The original times are kept in the history.":
+    "Erfasst: {date} {from} – {to}. Die ursprünglichen Zeiten bleiben im Verlauf erhalten.",
+  "Worked at":
+    "Gearbeitet in",
+  "Choose a place":
+    "Ort wählen",
+  "Date (the day it started)":
+    "Datum (der Tag des Beginns)",
+  "Shift date":
+    "Datum der Schicht",
+  "Clock-in":
+    "Einstempeln",
+  "Clock-out":
+    "Ausstempeln",
+  "Still clocked in (no clock-out time yet)":
+    "Noch eingestempelt (noch keine Ausstempelzeit)",
+  "Breaks (not paid)":
+    "Pausen (unbezahlt)",
+  "No breaks recorded. Over 6 hours, the legal minimum (30 min, 45 min over 9 hours) is taken off anyway.":
+    "Keine Pausen erfasst. Ab 6 Stunden wird das gesetzliche Minimum (30 Min., 45 Min. ab 9 Stunden) trotzdem abgezogen.",
+  "Break {n} start":
+    "Beginn Pause {n}",
+  "Remove break {n}":
+    "Pause {n} entfernen",
+  "Remove this break":
+    "Diese Pause entfernen",
+  "Add break":
+    "Pause hinzufügen",
+  "Declared (min)":
+    "Angegeben (Min.)",
+  "What they said at clock-out (“Break taken?”). Empty = not said.":
+    "Was die Person beim Ausstempeln angegeben hat („Pause genommen?“). Leer = nichts angegeben.",
+  "Save changes":
+    "Änderungen speichern",
+  "{label}: which {time}?":
+    "{label}: welche {time}?",
+  "{label}: {time} happens twice that night (the clocks go back). Which one?":
+    "{label}: {time} kommt in dieser Nacht zweimal vor (die Uhren werden zurückgestellt). Welche?",
+  "First {time} (summer time, before the change)":
+    "Erste {time} (Sommerzeit, vor der Umstellung)",
+  "Second {time} (winter time, after the change)":
+    "Zweite {time} (Winterzeit, nach der Umstellung)",
+  "Reason (required)":
+    "Grund (erforderlich)",
+  "Suggested reasons":
+    "Vorgeschlagene Gründe",
+  "Or type your own":
+    "Oder eigenen Grund eingeben",
+  "Duplicate tap":
+    "Doppeltes Stempeln",
+  "Tapped by mistake":
+    "Versehentlich gestempelt",
+  "Not a real shift":
+    "Keine echte Schicht",
+  "Removed {name}'s shift":
+    "Schicht von {name} entfernt",
+  "Remove this shift?":
+    "Diese Schicht entfernen?",
+  "{name}, {date} {from} – {to}. It stays in the records, crossed out, and no longer counts. See it again with “Show removed shifts”.":
+    "{name}, {date} {from} – {to}. Sie bleibt durchgestrichen in den Unterlagen und zählt nicht mehr. Sie sehen sie wieder mit „Entfernte Schichten anzeigen“.",
+  "Removing…":
+    "Wird entfernt …",
+  "Busy evening":
+    "Viel los am Abend",
+  "Private party":
+    "Private Feier",
+  "Staff shortage":
+    "Personalmangel",
+  "Event":
+    "Veranstaltung",
+  "Confirmed {name}'s long day":
+    "Langen Tag von {name} bestätigt",
+  "{name}: {duration} on {day}":
+    "{name}: {duration} am {day}",
+  "Still clocked in, so this day isn't finished yet. Check it after they clock out.":
+    "Noch eingestempelt, der Tag ist also noch nicht zu Ende. Prüfen Sie ihn nach dem Ausstempeln.",
+  "Over the 10-hour daily limit. Check the times below. If they are right, write why it happened and confirm. Nothing is cut or changed.":
+    "Über der 10-Stunden-Tagesgrenze. Prüfen Sie die Zeiten unten. Wenn sie stimmen, schreiben Sie, warum es dazu kam, und bestätigen Sie. Es wird nichts gekürzt oder geändert.",
+  "no clock-out time yet":
+    "noch keine Ausstempelzeit",
+  "Breaks (incl. legal minimum)":
+    "Pausen (inkl. gesetzliches Minimum)",
+  "Finished so far":
+    "Bisher beendet",
+  "Working time":
+    "Arbeitszeit",
+  "A time is wrong (e.g. forgot to clock out)? Don't confirm: <a>fix the times on the Timesheet</a> first.":
+    "Eine Zeit stimmt nicht (z. B. Ausstempeln vergessen)? Nicht bestätigen: <a>Korrigieren Sie zuerst die Zeiten im Stundenzettel</a>.",
+  "Times are right, confirm":
+    "Zeiten stimmen, bestätigen",
+  "REMOVED, not counted":
+    "ENTFERNT, nicht gezählt",
+  "NO CLOCK-OUT TIME, not counted":
+    "KEINE AUSSTEMPELZEIT, nicht gezählt",
+  "confirmed: {reason} ({name})":
+    "bestätigt: {reason} ({name})",
+  "not checked yet":
+    "noch nicht geprüft",
+  "OVER 10H (day {day} so far) {state}":
+    "ÜBER 10H (Tag {day} bisher) {state}",
+  "OVER 10H (day {day}) {state}":
+    "ÜBER 10H (Tag {day}) {state}",
+  "Breaks: {note}":
+    "Pausen: {note}",
+  "Reason: {reason}":
+    "Grund: {reason}",
+  "by {name}":
+    "von {name}",
+  "was {was}":
+    "war {was}",
+  "All changes: {list}":
+    "Alle Änderungen: {list}",
+  "timesheet":
+    "stundenzettel",
+  "to":
+    "bis",
+  "Shifts":
+    "Schichten",
+  "HR-Tappa hours · {range} · {who} · times in Berlin time":
+    "HR-Tappa Stunden · {range} · {who} · Zeiten in Berliner Zeit",
+  "Clocked hours":
+    "Gestempelte Stunden",
+  "Break (min)":
+    "Pause (Min.)",
+  "Paid hours":
+    "Bezahlte Stunden",
+  "Paid":
+    "Bezahlt",
+  "How":
+    "Art",
+  "Tapped":
+    "Gestempelt",
+  "Totals · {range} · {who}":
+    "Summen · {range} · {who}",
+  "Paid hours of finished worked shifts: breaks (tapped, declared and the legal minimum) are taken off. Removed shifts and shifts without a clock-out time are not counted.":
+    "Bezahlte Stunden beendeter gearbeiteter Schichten: Pausen (gestempelt, angegeben und das gesetzliche Minimum) sind abgezogen. Entfernte Schichten und Schichten ohne Ausstempelzeit werden nicht gezählt.",
+  "Not counted":
+    "Nicht gezählt",
+  "{n} shift without clock-out time":
+    "{n} Schicht ohne Ausstempelzeit",
+  "{n} shifts without clock-out time":
+    "{n} Schichten ohne Ausstempelzeit",
+  "The start date must be before the end date":
+    "Das Startdatum muss vor dem Enddatum liegen",
+  "Pick a range of 3 months or less":
+    "Wählen Sie einen Zeitraum von höchstens 3 Monaten",
+  "They are still clocked in on this day. Check the day after they clock out.":
+    "Die Person ist an diesem Tag noch eingestempelt. Prüfen Sie den Tag nach dem Ausstempeln.",
+  "This day isn't over 10 hours, so there's nothing to confirm.":
+    "Dieser Tag hat nicht mehr als 10 Stunden, es gibt also nichts zu bestätigen.",
+  "The times of this day changed while you were looking. Close and look again.":
+    "Die Zeiten dieses Tages haben sich geändert, während Sie hingesehen haben. Schließen Sie und sehen Sie noch einmal nach.",
+  "{label}: {time} happens twice that night (the clocks go back). Pick which one.":
+    "{label}: {time} kommt in dieser Nacht zweimal vor (die Uhren werden zurückgestellt). Wählen Sie eine.",
+  "{label}: that time doesn't exist (the clocks change that night) or isn't valid":
+    "{label}: Diese Uhrzeit gibt es nicht (Zeitumstellung in dieser Nacht) oder sie ist ungültig",
+  "Write a reason (at least 3 characters)":
+    "Schreiben Sie einen Grund (mindestens 3 Zeichen)",
+  "Keep the reason under 200 characters":
+    "Halten Sie den Grund unter 200 Zeichen",
+  "Clock-in can't be in the future":
+    "Das Einstempeln darf nicht in der Zukunft liegen",
+  "Clock-out can't be in the future":
+    "Das Ausstempeln darf nicht in der Zukunft liegen",
+  "A shift without a clock-out time can't have started more than 12 hours ago. Add the clock-out time.":
+    "Eine Schicht ohne Ausstempelzeit darf nicht vor mehr als 12 Stunden begonnen haben. Tragen Sie die Ausstempelzeit nach.",
+  "This person is still clocked in on another shift. Add that clock-out time first.":
+    "Diese Person ist noch in einer anderen Schicht eingestempelt. Tragen Sie zuerst deren Ausstempelzeit nach.",
+  "{label}: {time} isn't inside the shift ({from}–{to}).":
+    "{label}: {time} liegt nicht innerhalb der Schicht ({from}–{to}).",
+  "That's too many breaks for one shift":
+    "Das sind zu viele Pausen für eine Schicht",
+  "{label}: add when the break ended.":
+    "{label}: Tragen Sie ein, wann die Pause endete.",
+  "{label}: only the last break can still be running.":
+    "{label}: Nur die letzte Pause kann noch laufen.",
+  "{label}: a break must be at least 1 minute.":
+    "{label}: Eine Pause muss mindestens 1 Minute dauern.",
+  "Breaks overlap ({a} and {b}). Change one of them.":
+    "Pausen überschneiden sich ({a} und {b}). Ändern Sie eine davon.",
+  "The break at {time} is outside the new times. Change the breaks too.":
+    "Die Pause um {time} liegt außerhalb der neuen Zeiten. Ändern Sie auch die Pausen.",
+  "Declared break: whole minutes from 0 to 240":
+    "Angegebene Pause: ganze Minuten von 0 bis 240",
+  "Declared break: only for a shift with a clock-out time":
+    "Angegebene Pause: nur für eine Schicht mit Ausstempelzeit",
+  "Declared break: must be shorter than the shift":
+    "Angegebene Pause: muss kürzer sein als die Schicht",
+  "This shift isn't there any more. Close and look again.":
+    "Diese Schicht gibt es nicht mehr. Schließen Sie und sehen Sie noch einmal nach.",
+  "This shift was removed and can't be changed":
+    "Diese Schicht wurde entfernt und kann nicht geändert werden",
+  "This shift changed while you were editing (for example, they tapped out). Close and look again.":
+    "Diese Schicht hat sich geändert, während Sie sie bearbeitet haben (zum Beispiel hat die Person ausgestempelt). Schließen Sie und sehen Sie noch einmal nach.",
+  "Their breaks changed while you were editing (for example, they tapped a break). Close and look again.":
+    "Die Pausen haben sich geändert, während Sie bearbeitet haben (zum Beispiel hat die Person eine Pause gestempelt). Schließen Sie und sehen Sie noch einmal nach.",
+  "This person isn't in the staff list any more":
+    "Diese Person steht nicht mehr auf der Personalliste",
+  "Not signed in":
+    "Nicht angemeldet",
+  "Name is required":
+    "Ein Name ist erforderlich",
+  "Name is too long (max 80 characters)":
+    "Der Name ist zu lang (höchstens 80 Zeichen)",
+  "Enter a valid email address":
+    "Geben Sie eine gültige E-Mail-Adresse ein",
+  "{name} already uses this email":
+    "{name} verwendet diese E-Mail bereits",
+  "You can't take away your own admin access":
+    "Sie können sich Ihren eigenen Admin-Zugang nicht entziehen",
+  "You can't deactivate yourself":
+    "Sie können sich nicht selbst deaktivieren",
+  "Give the place a name, e.g. Hotel":
+    "Geben Sie dem Ort einen Namen, z. B. Hotel",
+  "Keep the name under 40 characters":
+    "Halten Sie den Namen unter 40 Zeichen",
+  "There is already a place called {name}":
+    "Es gibt bereits einen Ort namens {name}",
+  "At most {n} places":
+    "Höchstens {n} Orte",
+  "Place not found":
+    "Ort nicht gefunden",
 };

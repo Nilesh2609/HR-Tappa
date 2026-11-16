@@ -9,6 +9,7 @@ import {
   formatWeekday,
 } from "@/lib/time";
 import { DAILY_LIMIT_MS } from "@/lib/worktime";
+import { english, type Translate } from "@/lib/i18n";
 
 export type ExportRow = {
   employeeId: string; // groups totals by person (two staff can share a name)
@@ -47,6 +48,7 @@ export type ExportInput = {
   employeeName: string | null; // null = all employees
   placeName?: string | null; // null/undefined = all places
   rows: ExportRow[];
+  t?: Translate; // the admin's language (default English)
 };
 
 const HOUR = 3_600_000;
@@ -65,24 +67,30 @@ function decimalHours(ms: number): number {
   return ms / HOUR;
 }
 
-function notes(r: ExportRow): string {
+function notes(r: ExportRow, t: Translate): string {
   const parts: string[] = [];
-  if (r.voided) parts.push("REMOVED, not counted");
+  if (r.voided) parts.push(t("REMOVED, not counted"));
   if (r.clockOut === undefined && !r.voided)
-    parts.push("NO CLOCK-OUT TIME, not counted");
-  if (!r.voided && (r.dayTotalMs ?? 0) > DAILY_LIMIT_MS)
+    parts.push(t("NO CLOCK-OUT TIME, not counted"));
+  if (!r.voided && (r.dayTotalMs ?? 0) > DAILY_LIMIT_MS) {
+    const day = formatDuration(r.dayTotalMs!);
+    const state = r.dayRunning
+      ? t("still clocked in")
+      : r.dayCheck
+        ? t("confirmed: {reason} ({name})", {
+            reason: r.dayCheck.reason,
+            name: r.dayCheck.byName,
+          })
+        : t("not checked yet");
     parts.push(
-      `OVER 10H (day ${formatDuration(r.dayTotalMs!)}${r.dayRunning ? " so far" : ""}) ${
-        r.dayRunning
-          ? "still clocked in"
-          : r.dayCheck
-            ? `confirmed: ${r.dayCheck.reason} (${r.dayCheck.byName})`
-            : "not checked yet"
-      }`,
+      r.dayRunning
+        ? t("OVER 10H (day {day} so far) {state}", { day, state })
+        : t("OVER 10H (day {day}) {state}", { day, state }),
     );
-  if (r.breakNote) parts.push(`Breaks: ${r.breakNote}`);
-  if (r.editReason) parts.push(`Reason: ${r.editReason}`);
-  if (r.editedByName) parts.push(`by ${r.editedByName}`);
+  }
+  if (r.breakNote) parts.push(t("Breaks: {note}", { note: r.breakNote }));
+  if (r.editReason) parts.push(t("Reason: {reason}", { reason: r.editReason }));
+  if (r.editedByName) parts.push(t("by {name}", { name: r.editedByName }));
   if (
     r.originalClockIn !== undefined &&
     (r.originalClockIn !== r.clockIn || r.originalClockOut !== r.clockOut)
@@ -92,12 +100,12 @@ function notes(r: ExportRow): string {
         ? `${formatDateKey(berlinDateKey(r.originalClockIn))} `
         : "";
     const was = `${day}${formatTime(r.originalClockIn)}–${
-      r.originalClockOut !== undefined ? formatTime(r.originalClockOut) : "no clock-out"
+      r.originalClockOut !== undefined ? formatTime(r.originalClockOut) : t("no clock-out")
     }`;
-    parts.push(`was ${was}`);
+    parts.push(t("was {was}", { was }));
   }
   if ((r.historyLines?.length ?? 0) > 1)
-    parts.push(`All changes: ${r.historyLines!.join("; ")}`);
+    parts.push(t("All changes: {list}", { list: r.historyLines!.join("; ") }));
   return parts.join(" · ");
 }
 
@@ -137,31 +145,33 @@ function slug(text: string): string {
 }
 
 export function exportFileName(input: ExportInput): string {
+  const t = input.t ?? english;
   const who = input.employeeName ? `_${slug(input.employeeName)}` : "";
   const where = input.placeName ? `_${slug(input.placeName)}` : "";
-  return `timesheet_${input.from}_to_${input.to}${where}${who}.xlsx`;
+  return `${t("timesheet")}_${input.from}_${t("to")}_${input.to}${where}${who}.xlsx`;
 }
 
 /** Creates the workbook: a "Shifts" sheet (one row per shift) and a "Totals" sheet. */
 export async function buildHoursWorkbook(
   input: ExportInput,
 ): Promise<ArrayBuffer> {
+  const t = input.t ?? english;
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
   wb.creator = "HR-Tappa";
   wb.created = new Date();
 
   const range = `${formatDateKey(input.from)} – ${formatDateKey(input.to)}`;
-  const who = [input.placeName, input.employeeName ?? "Everyone"]
+  const who = [input.placeName, input.employeeName ?? t("Everyone")]
     .filter(Boolean)
     .join(" · ");
 
   // ---- Shifts ----
-  const shifts = wb.addWorksheet("Shifts", {
+  const shifts = wb.addWorksheet(t("Shifts"), {
     views: [{ state: "frozen", ySplit: 3 }],
   });
   shifts.addRow([
-    `HR-Tappa hours · ${range} · ${who} · times in Berlin time`,
+    t("HR-Tappa hours · {range} · {who} · times in Berlin time", { range, who }),
   ]).font = {
     bold: true,
   };
@@ -181,18 +191,18 @@ export async function buildHoursWorkbook(
     { key: "notes", width: 60 },
   ];
   const header = shifts.addRow([
-    "Date",
-    "Day",
-    "Person",
-    "Place",
-    "In",
-    "Out",
-    "Clocked hours",
-    "Break (min)",
-    "Paid hours",
-    "Paid",
-    "How",
-    "Notes",
+    t("Date"),
+    t("Day"),
+    t("Person"),
+    t("Place"),
+    t("In"),
+    t("Out"),
+    t("Clocked hours"),
+    t("Break (min)"),
+    t("Paid hours"),
+    t("Paid"),
+    t("How"),
+    t("Notes"),
   ]);
   header.font = { bold: true };
 
@@ -202,7 +212,7 @@ export async function buildHoursWorkbook(
     const counted = closed && !r.voided;
     const row = shifts.addRow({
       date: excelDate(r.date),
-      day: formatWeekday(r.clockIn),
+      day: formatWeekday(r.clockIn, t.locale),
       name: r.name,
       place: r.locationName ?? "",
       in: formatTime(r.clockIn),
@@ -213,8 +223,8 @@ export async function buildHoursWorkbook(
       // Paid hours: breaks (tapped, declared, legal minimum) taken off, stored exactly.
       hours: counted ? decimalHours(paidOf(r)) : null,
       duration: counted ? formatDuration(paidOf(r)) : "",
-      source: r.source === "manual" ? "Added by hand" : "Tapped",
-      notes: notes(r),
+      source: r.source === "manual" ? t("Added by hand") : t("Tapped"),
+      notes: notes(r, t),
     });
     row.getCell("date").numFmt = "dd.mm.yyyy";
     row.getCell("hours").numFmt = "0.00";
@@ -232,23 +242,25 @@ export async function buildHoursWorkbook(
   >();
   for (const r of input.rows) {
     if (r.voided) continue;
-    const t = totals.get(r.employeeId) ?? {
+    const tot = totals.get(r.employeeId) ?? {
       name: r.name,
       ms: 0,
       shifts: 0,
       open: 0,
     };
-    if (r.clockOut === undefined) t.open += 1;
+    if (r.clockOut === undefined) tot.open += 1;
     else {
-      t.ms += paidOf(r);
-      t.shifts += 1;
+      tot.ms += paidOf(r);
+      tot.shifts += 1;
     }
-    totals.set(r.employeeId, t);
+    totals.set(r.employeeId, tot);
   }
-  const sheet = wb.addWorksheet("Totals");
-  sheet.addRow([`Totals · ${range} · ${who}`]).font = { bold: true };
+  const sheet = wb.addWorksheet(t("Totals"));
+  sheet.addRow([t("Totals · {range} · {who}", { range, who })]).font = { bold: true };
   sheet.addRow([
-    "Paid hours of finished worked shifts: breaks (tapped, declared and the legal minimum) are taken off. Removed shifts and shifts without a clock-out time are not counted.",
+    t(
+      "Paid hours of finished worked shifts: breaks (tapped, declared and the legal minimum) are taken off. Removed shifts and shifts without a clock-out time are not counted.",
+    ),
   ]);
   sheet.addRow([]);
   sheet.columns = [
@@ -258,30 +270,32 @@ export async function buildHoursWorkbook(
     { key: "duration", width: 11 },
     { key: "missing", width: 34 },
   ];
-  sheet.addRow(["Person", "Shifts", "Paid hours", "Paid", "Not counted"]).font = {
+  sheet.addRow([t("Person"), t("Shifts"), t("Paid hours"), t("Paid"), t("Not counted")]).font = {
     bold: true,
   };
   let allMs = 0;
   let allShifts = 0;
-  for (const t of [...totals.values()].sort((a, b) =>
+  for (const tot of [...totals.values()].sort((a, b) =>
     a.name.localeCompare(b.name),
   )) {
     sheet
       .addRow([
-        t.name,
-        t.shifts,
-        decimalHours(t.ms),
-        formatDuration(t.ms),
-        t.open > 0
-          ? `${t.open} ${t.open === 1 ? "shift" : "shifts"} without clock-out time`
+        tot.name,
+        tot.shifts,
+        decimalHours(tot.ms),
+        formatDuration(tot.ms),
+        tot.open > 0
+          ? tot.open === 1
+            ? t("{n} shift without clock-out time", { n: tot.open })
+            : t("{n} shifts without clock-out time", { n: tot.open })
           : "",
       ])
       .getCell(3).numFmt = "0.00";
-    allMs += t.ms;
-    allShifts += t.shifts;
+    allMs += tot.ms;
+    allShifts += tot.shifts;
   }
   const total = sheet.addRow([
-    "Everyone",
+    t("Everyone"),
     allShifts,
     decimalHours(allMs),
     formatDuration(allMs),

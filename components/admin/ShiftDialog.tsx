@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useMutation } from "convex/react";
 import { useState, type FormEvent } from "react";
 import { Plus, X } from "lucide-react";
@@ -81,13 +82,6 @@ export type ShiftDialogMode =
     }
   | { kind: "edit"; shift: EditableShift };
 
-const REASONS = [
-  "Forgot to clock out",
-  "Forgot to clock in",
-  "Phone battery dead",
-  "Wrong time",
-];
-
 /** Add a manual shift, or edit one. Always asks for a reason (audit trail, rule 7). */
 export function ShiftDialog({
   mode,
@@ -113,6 +107,13 @@ function ShiftForm({
   mode: ShiftDialogMode;
   onDone: () => void;
 }) {
+  const t = useT();
+  const REASONS = [
+    t("Forgot to clock out"),
+    t("Forgot to clock in"),
+    t("Phone battery dead"),
+    t("Wrong time"),
+  ];
   const edit = useMutation(api.shifts.edit);
   const addManual = useMutation(api.shifts.addManual);
 
@@ -229,12 +230,24 @@ function ShiftForm({
   const preview =
     inMs !== null && outMs !== null
       ? outMs > inMs
-        ? `Duration: ${formatDuration(outMs - inMs)}${outNextDay ? ` · ends the next day (${formatDateKey(outDate)})` : ""}${
+        ? `${t("Duration: {d}", { d: formatDuration(outMs - inMs) })}${
+            outNextDay
+              ? ` · ${t("ends the next day ({date})", { date: formatDateKey(outDate) })}`
+              : ""
+          }${
             paid && paid.breakMs > 0
-              ? ` · paid ${formatDuration(paid.netMs)} (${formatDuration(paid.breakMs)} break${paid.legalMs > 0 ? ", incl. legal minimum" : ""})`
+              ? ` · ${(paid.legalMs > 0
+                  ? t("paid {net} ({brk} break, incl. legal minimum)", {
+                      net: formatDuration(paid.netMs),
+                      brk: formatDuration(paid.breakMs),
+                    })
+                  : t("paid {net} ({brk} break)", {
+                      net: formatDuration(paid.netMs),
+                      brk: formatDuration(paid.breakMs),
+                    }))}`
               : ""
           }`
-        : "Clock-out must be after clock-in"
+        : t("Clock-out must be after clock-in")
       : null;
 
   const employeeItems = Object.fromEntries(
@@ -256,18 +269,22 @@ function ShiftForm({
     e.preventDefault();
     setError(null);
     if (mode.kind === "add" && !employeeId)
-      return setError("Choose who this shift is for");
+      return setError(t("Choose who this shift is for"));
     if (mode.kind === "add" && places.length > 0 && !placeId)
-      return setError("Choose where they worked");
-    if (!inTime) return setError("Enter the clock-in time");
+      return setError(t("Choose where they worked"));
+    if (!inTime) return setError(t("Enter the clock-in time"));
     if (!stillWorking && !outTime)
-      return setError("Enter the clock-out time, or tick “Still clocked in”");
+      return setError(t("Enter the clock-out time, or tick “Still clocked in”"));
     if ((inRepeated && inFirst === undefined) || (outRepeated && outFirst === undefined))
-      return setError("Pick which of the two times you mean (the clocks go back that night)");
+      return setError(
+        t("Pick which of the two times you mean (the clocks go back that night)"),
+      );
     if (editsBreaks && breaks.some((b) => !b.start || (!b.end && !stillWorking)))
-      return setError("Fill in both times of every break, or remove the empty one");
+      return setError(
+        t("Fill in both times of every break, or remove the empty one"),
+      );
     if (declared !== "" && !/^\d{1,3}$/.test(declared))
-      return setError("Declared break: whole minutes, e.g. 30");
+      return setError(t("Declared break: whole minutes, e.g. 30"));
     setSaving(true);
     const breakArgs = editsBreaks
       ? {
@@ -311,7 +328,7 @@ function ShiftForm({
             ? { declaredBreakMin: declared === "" ? null : Number(declared) }
             : {}),
         });
-        toast.success(`Saved ${mode.shift.name}'s shift`);
+        toast.success(t("Saved {name}'s shift", { name: mode.shift.name }));
       } else {
         await addManual({
           employeeId: employeeId as Id<"employees">,
@@ -322,11 +339,13 @@ function ShiftForm({
           ...breakArgs,
           ...(declared !== "" ? { declaredBreakMin: Number(declared) } : {}),
         });
-        toast.success(`Added a shift for ${employeeItems[employeeId]}`);
+        toast.success(
+          t("Added a shift for {name}", { name: employeeItems[employeeId] }),
+        );
       }
       onDone();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(t.message(errorMessage(err)));
     } finally {
       setSaving(false);
     }
@@ -338,25 +357,51 @@ function ShiftForm({
       <DialogHeader>
         <DialogTitle>
           {mode.kind === "add"
-            ? "Add a worked shift"
+            ? t("Add a worked shift")
             : noClockOut
-              ? `Add ${mode.shift.name}'s clock-out time`
-              : `Edit ${mode.shift.name}'s shift`}
+              ? t("Add {name}'s clock-out time", { name: mode.shift.name })
+              : t("Edit {name}'s shift", { name: mode.shift.name })}
         </DialogTitle>
         <DialogDescription>
           {mode.kind === "add"
             ? planned
-              ? "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started."
-              : "For when someone worked but couldn't tap. It shows as “Added by hand”."
+              ? t(
+                  "For someone who came in but didn't tap. The planned start is filled in: change it to when they really started.",
+                )
+              : t(
+                  "For when someone worked but couldn't tap. It shows as “Added by hand”.",
+                )
             : noClockOut
-              ? `Clocked in ${formatDateKey(startKey)} at ${formatTime(mode.shift.clockIn)} with no clock-out time yet. Enter the time they left. The original times are kept in the history.`
-              : `Recorded: ${formatDateKey(startKey)} ${formatTime(mode.shift.clockIn)} – ${formatTime(mode.shift.clockOut!)}${berlinDateKey(mode.shift.clockOut!) !== startKey ? " next day" : ""}. The original times are kept in the history.`}
+              ? t(
+                  "Clocked in {date} at {time} with no clock-out time yet. Enter the time they left. The original times are kept in the history.",
+                  {
+                    date: formatDateKey(startKey),
+                    time: formatTime(mode.shift.clockIn),
+                  },
+                )
+              : berlinDateKey(mode.shift.clockOut!) !== startKey
+                ? t(
+                    "Recorded: {date} {from} – {to} next day. The original times are kept in the history.",
+                    {
+                      date: formatDateKey(startKey),
+                      from: formatTime(mode.shift.clockIn),
+                      to: formatTime(mode.shift.clockOut!),
+                    },
+                  )
+                : t(
+                    "Recorded: {date} {from} – {to}. The original times are kept in the history.",
+                    {
+                      date: formatDateKey(startKey),
+                      from: formatTime(mode.shift.clockIn),
+                      to: formatTime(mode.shift.clockOut!),
+                    },
+                  )}
         </DialogDescription>
       </DialogHeader>
 
       {mode.kind === "add" && (
         <div className="grid gap-2">
-          <Label htmlFor="shift-employee">Person</Label>
+          <Label htmlFor="shift-employee">{t("Person")}</Label>
           <Select
             items={employeeItems}
             value={employeeId || null}
@@ -365,7 +410,7 @@ function ShiftForm({
             }
           >
             <SelectTrigger id="shift-employee" className={`${field} w-full`}>
-              <SelectValue placeholder="Choose a person" />
+              <SelectValue placeholder={t("Choose a person")} />
             </SelectTrigger>
             <SelectContent>
               {mode.employees.map((e) => (
@@ -380,7 +425,7 @@ function ShiftForm({
 
       {mode.kind === "add" && places.length > 0 && (
         <div className="grid gap-2">
-          <Label htmlFor="shift-place">Worked at</Label>
+          <Label htmlFor="shift-place">{t("Worked at")}</Label>
           <Select
             items={placeItems}
             value={placeId || null}
@@ -390,7 +435,7 @@ function ShiftForm({
             }}
           >
             <SelectTrigger id="shift-place" className={`${field} w-full`}>
-              <SelectValue placeholder="Choose a place" />
+              <SelectValue placeholder={t("Choose a place")} />
             </SelectTrigger>
             <SelectContent>
               {places.map((p) => (
@@ -404,10 +449,10 @@ function ShiftForm({
       )}
 
       <div className="grid min-w-0 gap-2">
-        <Label htmlFor="in-date">Date (the day it started)</Label>
+        <Label htmlFor="in-date">{t("Date (the day it started)")}</Label>
         <DateField
           id="in-date"
-          label="Shift date"
+          label={t("Shift date")}
           value={inDate}
           onChange={setInDate}
         />
@@ -415,7 +460,7 @@ function ShiftForm({
 
       <div className="grid grid-cols-2 gap-3">
         <div className="grid min-w-0 content-start gap-1">
-          <Label htmlFor="in-time">Clock-in</Label>
+          <Label htmlFor="in-time">{t("Clock-in")}</Label>
           <TimeField
             id="in-time"
             value={inTime}
@@ -425,10 +470,10 @@ function ShiftForm({
         </div>
         <div className="grid min-w-0 content-start gap-1">
           <Label htmlFor="out-time" className="flex items-center gap-2">
-            Clock-out
+            {t("Clock-out")}
             {outNextDay && (
               <span className="font-sans text-xs leading-none font-semibold normal-case tracking-normal text-foreground">
-                +1 day
+                {t("+1 day")}
               </span>
             )}
           </Label>
@@ -437,14 +482,14 @@ function ShiftForm({
             value={outTime}
             near={inTime}
             disabled={stillWorking}
-            hint={(t) => (inTime ? endTimeHint(inTime, t) : null)}
+            hint={(time) => (inTime ? endTimeHint(inTime, time, t) : null)}
             onChange={setOutTime}
           />
         </div>
         {inRepeated && (
           <RepeatedTimePick
             name="in-which"
-            label="Clock-in"
+            label={t("Clock-in")}
             time={inTime}
             value={inFirst}
             onChange={setInFirst}
@@ -453,7 +498,7 @@ function ShiftForm({
         {outRepeated && (
           <RepeatedTimePick
             name="out-which"
-            label="Clock-out"
+            label={t("Clock-out")}
             time={outTime}
             value={outFirst}
             onChange={setOutFirst}
@@ -468,18 +513,19 @@ function ShiftForm({
           checked={stillWorking}
           onChange={(e) => setStillWorking(e.target.checked)}
         />
-        Still clocked in (no clock-out time yet)
+        {t("Still clocked in (no clock-out time yet)")}
       </label>
 
       {editsBreaks && (
         <fieldset className="grid gap-2 border-t border-border pt-3">
           <legend className="label-mono float-left mb-1 text-sm">
-            Breaks (not paid)
+            {t("Breaks (not paid)")}
           </legend>
           {breaks.length === 0 && (
             <p className="clear-left text-sm text-muted-foreground">
-              No breaks recorded. Over 6 hours, the legal minimum (30 min, 45
-              min over 9 hours) is taken off anyway.
+              {t(
+                "No breaks recorded. Over 6 hours, the legal minimum (30 min, 45 min over 9 hours) is taken off anyway.",
+              )}
             </p>
           )}
           {breaks.map((b, i) => (
@@ -488,7 +534,9 @@ function ShiftForm({
               className="clear-left grid grid-cols-[1fr_1fr_auto] items-end gap-3"
             >
               <div className="grid min-w-0 gap-1">
-                <Label htmlFor={`break-${i}-start`}>Break {i + 1} start</Label>
+                <Label htmlFor={`break-${i}-start`}>
+                  {t("Break {n} start", { n: i + 1 })}
+                </Label>
                 <TimeField
                   id={`break-${i}-start`}
                   value={b.start}
@@ -501,7 +549,7 @@ function ShiftForm({
                 />
               </div>
               <div className="grid min-w-0 gap-1">
-                <Label htmlFor={`break-${i}-end`}>End</Label>
+                <Label htmlFor={`break-${i}-end`}>{t("End")}</Label>
                 <TimeField
                   id={`break-${i}-end`}
                   value={b.end}
@@ -517,8 +565,8 @@ function ShiftForm({
                 type="button"
                 variant="ghost"
                 className="size-11 p-0"
-                aria-label={`Remove break ${i + 1}`}
-                title="Remove this break"
+                aria-label={t("Remove break {n}", { n: i + 1 })}
+                title={t("Remove this break")}
                 onClick={() => setBreaks((list) => list.filter((_, j) => j !== i))}
               >
                 <X aria-hidden className="size-5" />
@@ -532,10 +580,10 @@ function ShiftForm({
               className="h-11 px-3 text-sm"
               onClick={() => setBreaks((list) => [...list, { start: "", end: "" }])}
             >
-              <Plus aria-hidden className="size-4" /> Add break
+              <Plus aria-hidden className="size-4" /> {t("Add break")}
             </Button>
             <div className="grid gap-1">
-              <Label htmlFor="declared-break">Declared (min)</Label>
+              <Label htmlFor="declared-break">{t("Declared (min)")}</Label>
               <Input
                 id="declared-break"
                 inputMode="numeric"
@@ -547,7 +595,7 @@ function ShiftForm({
               />
             </div>
             <p id="declared-help" className="min-w-0 flex-1 basis-40 text-sm text-muted-foreground">
-              What they said at clock-out (&ldquo;Break taken?&rdquo;). Empty = not said.
+              {t("What they said at clock-out (“Break taken?”). Empty = not said.")}
             </p>
           </div>
         </fieldset>
@@ -574,14 +622,14 @@ function ShiftForm({
           className="h-11 px-5 text-base"
           onClick={onDone}
         >
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
           {saving
-            ? "Saving…"
+            ? t("Saving…")
             : mode.kind === "edit"
-              ? "Save changes"
-              : "Add worked shift"}
+              ? t("Save changes")
+              : t("Add worked shift")}
         </Button>
       </DialogFooter>
     </form>
@@ -605,14 +653,22 @@ function RepeatedTimePick({
   value: boolean | undefined;
   onChange: (first: boolean) => void;
 }) {
+  const t = useT();
   return (
-    <div role="radiogroup" aria-label={`${label}: which ${time}?`} className="col-span-2 grid gap-1">
+    <div
+      role="radiogroup"
+      aria-label={t("{label}: which {time}?", { label, time })}
+      className="col-span-2 grid gap-1"
+    >
       <p className="text-sm">
-        {label}: {time} happens twice that night (the clocks go back). Which one?
+        {t("{label}: {time} happens twice that night (the clocks go back). Which one?", {
+          label,
+          time,
+        })}
       </p>
       {[
-        { first: true, label: `First ${time} (summer time, before the change)` },
-        { first: false, label: `Second ${time} (winter time, after the change)` },
+        { first: true, label: t("First {time} (summer time, before the change)", { time }) },
+        { first: false, label: t("Second {time} (winter time, after the change)", { time }) },
       ].map((o) => (
         <label key={String(o.first)} className="flex min-h-11 items-center gap-2 text-base">
           <input
@@ -639,13 +695,14 @@ export function ReasonField({
   onChange: (value: string) => void;
   suggestions: string[];
 }) {
+  const t = useT();
   return (
     <div className="grid gap-2">
-      <Label htmlFor="edit-reason">Reason (required)</Label>
+      <Label htmlFor="edit-reason">{t("Reason (required)")}</Label>
       <div
         className="flex flex-wrap gap-2"
         role="group"
-        aria-label="Suggested reasons"
+        aria-label={t("Suggested reasons")}
       >
         {suggestions.map((s) => (
           <Button
@@ -668,7 +725,7 @@ export function ReasonField({
         minLength={3}
         maxLength={200}
         required
-        placeholder="Or type your own"
+        placeholder={t("Or type your own")}
       />
     </div>
   );

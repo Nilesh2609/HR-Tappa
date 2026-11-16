@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useMutation, useQuery } from "convex/react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -40,7 +41,6 @@ export type LongDay = {
   }[];
 };
 
-const REASONS = ["Busy evening", "Private party", "Staff shortage", "Event"];
 /** Same "forgot to clock out" rule as everywhere else (rule 9). */
 const STALE_OPEN_MS = 12 * 60 * 60 * 1000;
 
@@ -80,12 +80,19 @@ export function LongDayDialog({
 }
 
 function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
+  const t = useT();
+  const REASONS = [
+    t("Busy evening"),
+    t("Private party"),
+    t("Staff shortage"),
+    t("Event"),
+  ];
   const confirm = useMutation(api.shifts.confirmLongDay);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const now = useNow();
-  const dayLabel = `${formatWeekday(berlinToUtc(day.date, "12:00") ?? 0)} ${formatDateKey(day.date)}`;
+  const dayLabel = `${formatWeekday(berlinToUtc(day.date, "12:00") ?? 0, t.locale)} ${formatDateKey(day.date)}`;
   // A day still running can't be confirmed yet (the server refuses too): its total will grow.
   const running =
     now !== null &&
@@ -104,10 +111,10 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
         reason,
         seenTotalMs: day.totalMs, // refused if the day changed meanwhile
       });
-      toast.success(`Confirmed ${day.name}'s long day`);
+      toast.success(t("Confirmed {name}'s long day", { name: day.name }));
       onDone();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(t.message(errorMessage(err)));
       setSaving(false);
     }
   }
@@ -116,12 +123,20 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
         <DialogTitle>
-          {day.name}: {formatDuration(day.totalMs)} on {dayLabel}
+          {t("{name}: {duration} on {day}", {
+            name: day.name,
+            duration: formatDuration(day.totalMs),
+            day: dayLabel,
+          })}
         </DialogTitle>
         <DialogDescription>
           {running
-            ? "Still clocked in, so this day isn't finished yet. Check it after they clock out."
-            : "Over the 10-hour daily limit. Check the times below. If they are right, write why it happened and confirm. Nothing is cut or changed."}
+            ? t(
+                "Still clocked in, so this day isn't finished yet. Check it after they clock out.",
+              )
+            : t(
+                "Over the 10-hour daily limit. Check the times below. If they are right, write why it happened and confirm. Nothing is cut or changed.",
+              )}
         </DialogDescription>
       </DialogHeader>
 
@@ -135,7 +150,7 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
               {formatTime(s.clockIn)} –{" "}
               {s.clockOut !== undefined
                 ? formatTime(s.clockOut)
-                : "no clock-out time yet"}
+                : t("no clock-out time yet")}
               {s.locationName && (
                 <span className="label-mono text-xs text-muted-foreground">
                   {" "}
@@ -153,13 +168,13 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
         {(day.breakMs ?? 0) > 0 && (
           // Breaks aren't working time (ArbZG §4), so they don't count towards the 10 hours.
           <li className="flex items-baseline justify-between gap-3 py-2">
-            <span className="text-base">Breaks (incl. legal minimum)</span>
+            <span className="text-base">{t("Breaks (incl. legal minimum)")}</span>
             <span className="tabular-nums">− {formatDuration(day.breakMs!)}</span>
           </li>
         )}
         <li className="flex items-baseline justify-between gap-3 py-2">
           <span className="font-bold">
-            {running ? "Finished so far" : "Working time"}
+            {running ? t("Finished so far") : t("Working time")}
           </span>
           <span className="font-bold tabular-nums">
             {formatDuration(day.totalMs)}
@@ -171,16 +186,21 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
         <ReasonField value={reason} onChange={setReason} suggestions={REASONS} />
       )}
       <p className="text-sm text-muted-foreground">
-        A time is wrong (e.g. forgot to clock out)? Don&apos;t confirm:{" "}
-        <Link
-          // Opens the Timesheet on exactly this person and day, so the shift is right there to edit.
-          href={`/admin/timesheet?from=${day.date}&to=${day.date}&employee=${day.employeeId}`}
-          onClick={onDone}
-          className="underline underline-offset-4 hover:text-brand"
-        >
-          fix the times on the Timesheet
-        </Link>{" "}
-        first.
+        {t.rich(
+          "A time is wrong (e.g. forgot to clock out)? Don't confirm: <a>fix the times on the Timesheet</a> first.",
+          {
+            a: (c) => (
+              <Link
+                // Opens the Timesheet on exactly this person and day, so the shift is right there to edit.
+                href={`/admin/timesheet?from=${day.date}&to=${day.date}&employee=${day.employeeId}`}
+                onClick={onDone}
+                className="underline underline-offset-4 hover:text-brand"
+              >
+                {c}
+              </Link>
+            ),
+          },
+        )}
       </p>
 
       {error && (
@@ -196,7 +216,7 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
           className="h-11 px-5 text-base"
           onClick={onDone}
         >
-          Cancel
+          {t("Cancel")}
         </Button>
         {!running && (
           <Button
@@ -204,7 +224,7 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
             className="h-11 px-5 text-base"
             disabled={saving}
           >
-            {saving ? "Saving…" : "Times are right, confirm"}
+            {saving ? t("Saving…") : t("Times are right, confirm")}
           </Button>
         )}
       </DialogFooter>

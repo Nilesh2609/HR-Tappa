@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { de } from "./de";
 import {
-  FOLLOW_BROWSER_LANGUAGE,
+  DEFAULT_LOCALE,
   english,
   fill,
   pickLocale,
@@ -20,23 +20,14 @@ import { dailyLimitNote, dayWords } from "../worktime";
 
 describe("pickLocale", () => {
   it("a saved choice wins", () => {
-    expect(pickLocale("de", "en-GB,en;q=0.9", true)).toBe("de");
-    expect(pickLocale("en", "de-DE,de;q=0.9", true)).toBe("en");
+    expect(pickLocale("de")).toBe("de");
+    expect(pickLocale("en")).toBe("en");
   });
-  it("following the browser: the first language it asks for that we have", () => {
-    expect(pickLocale(undefined, "de-DE,de;q=0.9,en;q=0.8", true)).toBe("de");
-    expect(pickLocale(undefined, "fr-FR,fr;q=0.9,de;q=0.8", true)).toBe("de");
-    expect(pickLocale(undefined, "en-GB", true)).toBe("en");
-  });
-  it("English when nothing fits", () => {
-    expect(pickLocale(undefined, "fr-FR,es;q=0.8", true)).toBe("en");
-    expect(pickLocale(undefined, null, true)).toBe("en");
-    expect(pickLocale("xx", "", true)).toBe("en");
-  });
-  it("by default a German browser still starts in English (German is chosen, not guessed)", () => {
-    expect(FOLLOW_BROWSER_LANGUAGE).toBe(false);
-    expect(pickLocale(undefined, "de-DE,de;q=0.9")).toBe("en");
-    expect(pickLocale("de", "en-GB")).toBe("de");
+  it("German is the default for everyone who never chose (the phone's language is not used)", () => {
+    expect(DEFAULT_LOCALE).toBe("de");
+    expect(pickLocale(undefined)).toBe("de");
+    expect(pickLocale(null)).toBe("de");
+    expect(pickLocale("xx")).toBe("de");
   });
 });
 
@@ -183,6 +174,21 @@ const TRANSLATED = [
   "lib/quickPicks.ts",
   "lib/timeInput.ts",
   "lib/time.ts",
+  "app/schedule/layout.tsx",
+  "app/admin/layout.tsx",
+  "app/admin/page.tsx",
+  "app/admin/employees/layout.tsx",
+  "app/admin/employees/page.tsx",
+  "app/admin/timesheet/layout.tsx",
+  "app/admin/timesheet/page.tsx",
+  "app/admin/sticker/layout.tsx",
+  "app/admin/sticker/page.tsx",
+  "components/admin/HoursCards.tsx",
+  "components/admin/EmployeeDialog.tsx",
+  "components/admin/ShiftDialog.tsx",
+  "components/admin/VoidDialog.tsx",
+  "components/admin/LongDayDialog.tsx",
+  "lib/export.ts",
 ];
 
 const STRING = String.raw`"((?:[^"\\]|\\.)*)"`;

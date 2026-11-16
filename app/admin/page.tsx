@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/components/LanguageProvider";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
@@ -27,7 +28,7 @@ import {
   ShiftDialog,
   type ShiftDialogMode,
 } from "@/components/admin/ShiftDialog";
-import { PlaceTags, STATUS_LABELS } from "@/components/admin/StaffStatus";
+import { PlaceTags, statusLabel } from "@/components/admin/StaffStatus";
 import {
   Table,
   TableBody,
@@ -75,6 +76,7 @@ function sinceText(ms: number): string {
 // Same language as Schedule / Timesheet / Staff (2026-11-15): header band with a mono "where"
 // line, mono section heads with counts, tables with the header band and place colour tags.
 export default function AdminDashboard() {
+  const t = useT();
   const open = useQuery(api.shifts.openNow);
   const places = useQuery(api.locations.list);
   // For the header's "Add worked shift" (same dialog as the Timesheet).
@@ -103,7 +105,7 @@ export default function AdminDashboard() {
       await setAbsence({ id });
       toast.success(message);
     } catch (err) {
-      toast.error(errorMessage(err));
+      toast.error(t.message(errorMessage(err)));
     }
   }
 
@@ -179,46 +181,52 @@ export default function AdminDashboard() {
     <AttentionItem
       key={`notin-${r._id}`}
       urgent={urgent}
-      state="Not clocked in"
+      state={t("Not clocked in")}
       place={r.locationName}
       extra={
-        r.status !== "working" ? `Marked ${STATUS_LABELS[r.status]}` : undefined
+        r.status !== "working"
+          ? t("Marked {status}", { status: statusLabel(r.status, t) })
+          : undefined
       }
       name={r.name}
       detail={
         <>
-          Planned{r.date !== todayKey && " yesterday"}{" "}
-          <span className="font-bold whitespace-nowrap tabular-nums">
-            {planRange(r)}
-          </span>
+          {r.date !== todayKey
+            ? t.rich("Planned yesterday <b>{range}</b>", BOLD, {
+                range: planRange(r, t),
+              })
+            : t.rich("Planned <b>{range}</b>", BOLD, { range: planRange(r, t) })}
           {r.jobName && ` · ${r.jobName}`} ·{" "}
           {now > r.end
-            ? "no tap during the whole shift"
-            : `started ${sinceText(now - r.start)} ago`}
+            ? t("no tap during the whole shift")
+            : t("started {since} ago", { since: sinceText(now - r.start) })}
         </>
       }
       todo={
         urgent
           ? undefined
-          : `Marked ${STATUS_LABELS[r.status]}, so probably not coming. Mark it, or add the worked shift if they came.`
+          : t(
+              "Marked {status}, so probably not coming. Mark it, or add the worked shift if they came.",
+              { status: statusLabel(r.status, t) },
+            )
       }
       actions={
         <>
           <Button
             variant={urgent ? "brand" : "outline"}
             className={ROW_BUTTON}
-            aria-label={`Add a worked shift for ${r.name}`}
+            aria-label={t("Add a worked shift for {name}", { name: r.name })}
             onClick={() => addShiftFor(r)}
           >
-            Add worked shift
+            {t("Add worked shift")}
           </Button>
           <Button
             variant="outline"
             className={ROW_BUTTON}
-            aria-label={`Mark ${r.name} as not coming today`}
+            aria-label={t("Mark {name} as not coming today", { name: r.name })}
             onClick={() => setNotComing(r)}
           >
-            Not coming today
+            {t("Not coming today")}
           </Button>
         </>
       }
@@ -246,10 +254,10 @@ export default function AdminDashboard() {
 
   const inNowBlock = (
     <section aria-labelledby="in-now-heading" className="scroll-mt-4">
-      <SectionHead id="in-now-heading" title="In now" count={inNow.length} />
+      <SectionHead id="in-now-heading" title={t("In now")} count={inNow.length} />
       {inNow.length === 0 ? (
         <p className="py-4 text-base text-muted-foreground">
-          Nobody is clocked in right now.
+          {t("Nobody is clocked in right now.")}
         </p>
       ) : (
         // One table with a header band; each place is a group row with its colour tag
@@ -264,11 +272,11 @@ export default function AdminDashboard() {
           </colgroup>
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead className="hidden sm:table-cell">Since</TableHead>
-              <TableHead className="hidden sm:table-cell">Time in</TableHead>
+              <TableHead>{t("Name")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("Since")}</TableHead>
+              <TableHead className="hidden sm:table-cell">{t("Time in")}</TableHead>
               <TableHead>
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">{t("Actions")}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -278,7 +286,7 @@ export default function AdminDashboard() {
                 <GroupRow
                   cols={4}
                   place={g.title}
-                  count={`${g.people.length} in`}
+                  count={t("{n} in", { n: g.people.length })}
                 />
                 {g.people.length === 0 ? (
                   <TableRow className="hover:bg-transparent">
@@ -286,7 +294,7 @@ export default function AdminDashboard() {
                       colSpan={4}
                       className="text-sm text-muted-foreground"
                     >
-                      Nobody here right now.
+                      {t("Nobody here right now.")}
                     </TableCell>
                   </TableRow>
                 ) : (
@@ -300,21 +308,21 @@ export default function AdminDashboard() {
                           {/* Helping out at another place than usual. */}
                           {s.homeLocationName && !s.worksHere && (
                             <span className="label-mono truncate text-xs text-muted-foreground">
-                              Usually {s.homeLocationName}
+                              {t("Usually {place}", { place: s.homeLocationName })}
                             </span>
                           )}
                           {/* Tapped "Start break": the word, and since when. */}
                           {s.onBreakSince !== undefined && (
                             <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                              <StateTag tone="info">On break</StateTag>
+                              <StateTag tone="info">{t("On break")}</StateTag>
                               <span className="label-mono text-xs text-muted-foreground tabular-nums">
-                                from {formatTime(s.onBreakSince)} ·{" "}
+                                {t("from {time}", { time: formatTime(s.onBreakSince) })} ·{" "}
                                 {formatDuration(now - s.onBreakSince)}
                               </span>
                             </span>
                           )}
                           <span className="label-mono text-xs text-muted-foreground tabular-nums sm:hidden">
-                            Since {formatTime(s.clockIn)} ·{" "}
+                            {t("Since {time}", { time: formatTime(s.clockIn) })} ·{" "}
                             <span className="font-bold text-foreground">
                               {formatDuration(shiftWorked(s))}
                             </span>
@@ -333,10 +341,12 @@ export default function AdminDashboard() {
                         <Button
                           variant="ghost"
                           className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
-                          aria-label={`${s.name} left without clocking out? Add the clock-out time`}
+                          aria-label={t("{name} left without clocking out? Add the clock-out time", {
+                            name: s.name,
+                          })}
                           onClick={() => clockOutFor(s)}
                         >
-                          Clocked out?
+                          {t("Clocked out?")}
                         </Button>
                       </TableCell>
                     </TableRow>
@@ -358,25 +368,25 @@ export default function AdminDashboard() {
       employees: employees.filter((e) => e.active),
       places: placeList,
     });
-  const urgentLabel = `${attentionCount} need${attentionCount === 1 ? "s" : ""} attention`;
+  const urgentLabel = t.plural(attentionCount, "{n} needs attention", "{n} need attention");
 
   return (
     <AdminPage>
       <PageHeader
-        title="Dashboard"
+        title={t("Dashboard")}
         // Like Schedule / Timesheet: where you are, in mono, no explanation. The word LIVE
         // sits next to the light, so it never relies on colour or blinking.
         description={
           <span className="label-mono inline-flex flex-wrap items-center gap-x-2 text-sm">
-            <span>Today</span>
+            <span>{t("Today")}</span>
             <span aria-hidden>·</span>
             <span className="font-sans text-sm font-medium normal-case tracking-normal text-foreground">
-              {formatWeekday(now)} {formatDateRange(todayKey, todayKey)}
+              {formatWeekday(now, t.locale)} {formatDateRange(todayKey, todayKey, t.locale)}
             </span>
             <span aria-hidden>·</span>
             <span className="inline-flex items-center gap-1.5 text-foreground">
               <span aria-hidden className="live-blink size-2.5 bg-brand" />
-              Live
+              {t("Live")}
             </span>
           </span>
         }
@@ -389,21 +399,21 @@ export default function AdminDashboard() {
             disabled={employees === undefined}
             onClick={openAdd}
           >
-            <Plus aria-hidden className="size-4" /> Add worked shift
+            <Plus aria-hidden className="size-4" /> {t("Add worked shift")}
           </Button>
         }
       />
 
       <dl className="grid grid-cols-3 border-b border-foreground">
-        <Stat label="In now" value={inNow.length} href="#in-now-heading" />
+        <Stat label={t("In now")} value={inNow.length} href="#in-now-heading" />
         <Stat
-          label="Needs attention"
+          label={t("Needs attention")}
           value={attentionCount}
           urgent={attentionCount > 0}
           href="#attention-heading"
         />
         <Stat
-          label="Planned today"
+          label={t("Planned today")}
           value={planned === undefined ? "–" : plannedPeople}
           href="#rota-heading"
         />
@@ -416,19 +426,19 @@ export default function AdminDashboard() {
           <section aria-labelledby="attention-heading" className="scroll-mt-4">
             <SectionHead
               id="attention-heading"
-              title="Needs attention"
+              title={t("Needs attention")}
               count={attentionCount}
               right={
                 attentionCount > 0 ? (
                   <span title={urgentLabel}>
-                    <StateTag tone="action">Urgent</StateTag>
+                    <StateTag tone="action">{t("Urgent")}</StateTag>
                   </span>
                 ) : undefined
               }
             />
             {attentionCount + infoCount === 0 ? (
               <p className="py-4 text-base text-muted-foreground">
-                Nothing needs attention right now.
+                {t("Nothing needs attention right now.")}
               </p>
             ) : (
               <ul className="flex flex-col">
@@ -441,31 +451,41 @@ export default function AdminDashboard() {
                       urgent
                       state={
                         forgot
-                          ? "Forgot to clock out"
-                          : "Still clocked in after being deactivated"
+                          ? t("Forgot to clock out")
+                          : t("Still clocked in after being deactivated")
                       }
                       place={s.locationName}
                       name={s.name}
                       detail={
-                        <>
-                          Clocked in {formatWeekday(s.clockIn)}{" "}
-                          {formatDate(s.clockIn)} at{" "}
-                          <span className="font-bold tabular-nums">
-                            {formatTime(s.clockIn)}
-                          </span>
-                          {forgot
-                            ? ", never clocked out"
-                            : `, ${formatDuration(now - s.clockIn)} ago`}
-                        </>
+                        forgot
+                          ? t.rich(
+                              "Clocked in {day} {date} at <b>{time}</b>, never clocked out",
+                              BOLD,
+                              {
+                                day: formatWeekday(s.clockIn, t.locale),
+                                date: formatDate(s.clockIn),
+                                time: formatTime(s.clockIn),
+                              },
+                            )
+                          : t.rich(
+                              "Clocked in {day} {date} at <b>{time}</b>, {ago} ago",
+                              BOLD,
+                              {
+                                day: formatWeekday(s.clockIn, t.locale),
+                                date: formatDate(s.clockIn),
+                                time: formatTime(s.clockIn),
+                                ago: formatDuration(now - s.clockIn),
+                              },
+                            )
                       }
                       actions={
                         <Button
                           variant="brand"
                           className={ROW_BUTTON}
-                          aria-label={`Add ${s.name}'s clock-out time`}
+                          aria-label={t("Add {name}'s clock-out time", { name: s.name })}
                           onClick={() => clockOutFor(s)}
                         >
-                          Add clock-out time
+                          {t("Add clock-out time")}
                         </Button>
                       }
                     />
@@ -475,28 +495,40 @@ export default function AdminDashboard() {
                   <AttentionItem
                     key={`day-${d.employeeId}-${d.date}`}
                     urgent
-                    state="Over 10 hours"
-                    extra="Needs check"
+                    state={t("Over 10 hours")}
+                    extra={t("Needs check")}
                     name={d.name}
                     detail={
-                      <>
-                        <span className="font-bold whitespace-nowrap tabular-nums">
-                          {formatDuration(d.totalMs)}
-                        </span>{" "}
-                        on {formatDateKey(d.date)}
-                        {d.shifts.length > 1 &&
-                          ` (${d.shifts.length} shifts)`}{" "}
-                        · check the times and write why
-                      </>
+                      d.shifts.length > 1
+                        ? t.rich(
+                            "<b>{duration}</b> on {date} ({n} shifts) · check the times and write why",
+                            BOLD,
+                            {
+                              duration: formatDuration(d.totalMs),
+                              date: formatDateKey(d.date),
+                              n: d.shifts.length,
+                            },
+                          )
+                        : t.rich(
+                            "<b>{duration}</b> on {date} · check the times and write why",
+                            BOLD,
+                            {
+                              duration: formatDuration(d.totalMs),
+                              date: formatDateKey(d.date),
+                            },
+                          )
                     }
                     actions={
                       <Button
                         variant="brand"
                         className={ROW_BUTTON}
-                        aria-label={`Review ${d.name}'s long day on ${formatDateKey(d.date)}`}
+                        aria-label={t("Review {name}'s long day on {date}", {
+                          name: d.name,
+                          date: formatDateKey(d.date),
+                        })}
                         onClick={() => setCheckDay(d)}
                       >
-                        Review day
+                        {t("Review day")}
                       </Button>
                     }
                   />
@@ -513,25 +545,38 @@ export default function AdminDashboard() {
                     <AttentionItem
                       key={`limit-${s.shiftId}`}
                       urgent={false}
-                      state={over ? "Over 10 hours" : "Almost 10 hours"}
+                      state={over ? t("Over 10 hours") : t("Almost 10 hours")}
                       place={s.locationName}
                       name={s.name}
-                      detail={
-                        <>
-                          <span className="font-bold whitespace-nowrap tabular-nums">
-                            {formatDuration(total)}
-                          </span>{" "}
-                          {/* Rule 3: a night shift's day is the day it started, not "today". */}
-                          {dayWords(s.clockIn, now)} ·{" "}
-                          {over
-                            ? `over the limit since ${timeWords(at, now)}`
-                            : `reaches 10h at ${timeWords(at, now)}`}
-                        </>
-                      }
+                      detail={(() => {
+                        const values = {
+                          total: formatDuration(total),
+                          // Rule 3: a night shift's day is the day it started, not "today".
+                          day: dayWords(s.clockIn, now, t),
+                          time: timeWords(at, now, t),
+                        };
+                        return over
+                          ? t.rich(
+                              "<b>{total}</b> {day} · over the limit since {time}",
+                              BOLD,
+                              values,
+                            )
+                          : t.rich(
+                              "<b>{total}</b> {day} · reaches 10h at {time}",
+                              BOLD,
+                              values,
+                            );
+                      })()}
                       todo={
                         over
-                          ? `Ask ${s.name} to finish now. After they clock out, the day comes back here to review.`
-                          : `Ask ${s.name} to finish by ${timeWords(at, now)}.`
+                          ? t(
+                              "Ask {name} to finish now. After they clock out, the day comes back here to review.",
+                              { name: s.name },
+                            )
+                          : t("Ask {name} to finish by {time}.", {
+                              name: s.name,
+                              time: timeWords(at, now, t),
+                            })
                       }
                     />
                   );
@@ -546,20 +591,20 @@ export default function AdminDashboard() {
           <section aria-labelledby="rota-heading" className="scroll-mt-4">
             <SectionHead
               id="rota-heading"
-              title="Today's schedule"
+              title={t("Today's schedule")}
               count={planned === undefined ? undefined : plannedPeople}
               right={
                 <Link
                   href="/schedule"
                   className="label-mono inline-flex h-11 items-center text-xs underline underline-offset-4 hover:text-brand"
                 >
-                  Open schedule
+                  {t("Open schedule")}
                 </Link>
               }
             />
             {planned === undefined ? null : plannedHere.length === 0 ? (
               <p className="py-4 text-base text-muted-foreground">
-                Nothing planned for today.
+                {t("Nothing planned for today.")}
               </p>
             ) : (
               <Table className="sm:table-fixed">
@@ -571,10 +616,10 @@ export default function AdminDashboard() {
                 </colgroup>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Time</TableHead>
+                    <TableHead>{t("Name")}</TableHead>
+                    <TableHead>{t("Time")}</TableHead>
                     <TableHead className="hidden sm:table-cell">
-                      State
+                      {t("State")}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -589,7 +634,7 @@ export default function AdminDashboard() {
                         <GroupRow
                           cols={3}
                           place={p.name}
-                          count={`${people} planned`}
+                          count={t("{n} planned", { n: people })}
                         />
                         {rows.length === 0 && (
                           <TableRow className="hover:bg-transparent">
@@ -597,7 +642,7 @@ export default function AdminDashboard() {
                               colSpan={3}
                               className="text-sm text-muted-foreground"
                             >
-                              Nothing planned here.
+                              {t("Nothing planned here.")}
                             </TableCell>
                           </TableRow>
                         )}
@@ -620,19 +665,19 @@ export default function AdminDashboard() {
                             );
                           const tags = (
                             <>
-                              {isIn && <StateTag tone="live">In now</StateTag>}
+                              {isIn && <StateTag tone="live">{t("In now")}</StateTag>}
                               {notOut && (
                                 <StateTag tone="action">
-                                  Not clocked out
+                                  {t("Not clocked out")}
                                 </StateTag>
                               )}
                               {isLate(r) && (
-                                <StateTag tone="action">Not in</StateTag>
+                                <StateTag tone="action">{t("Not in")}</StateTag>
                               )}
                               {/* Marked Not coming but tapped in anyway: they came, so
                                   don't say both; Clear below takes it away. */}
                               {r.absence && !r.tappedIn && (
-                                <StateTag tone="info">Not coming</StateTag>
+                                <StateTag tone="info">{t("Not coming")}</StateTag>
                               )}
                             </>
                           );
@@ -652,27 +697,33 @@ export default function AdminDashboard() {
                                     <span className="flex flex-wrap items-center gap-x-1">
                                       <span className="text-sm text-muted-foreground">
                                         {r.tappedIn
-                                          ? `Came after all · was marked Not coming (${r.absence.reason})`
-                                          : `Not coming · ${r.absence.reason} · ${r.absence.byName}`}
+                                          ? t(
+                                              "Came after all · was marked Not coming ({reason})",
+                                              { reason: r.absence.reason },
+                                            )
+                                          : t("Not coming · {reason} · {name}", {
+                                              reason: r.absence.reason,
+                                              name: r.absence.byName,
+                                            })}
                                       </span>
                                       <Button
                                         variant="ghost"
                                         className="h-11 px-2 text-sm text-foreground underline underline-offset-4"
                                         aria-label={
                                           r.tappedIn
-                                            ? `Clear "Not coming" for ${r.name}`
-                                            : `Undo: ${r.name} is coming after all`
+                                            ? t("Clear “Not coming” for {name}", { name: r.name })
+                                            : t("Undo: {name} is coming after all", { name: r.name })
                                         }
                                         onClick={() =>
                                           void undoAbsence(
                                             r._id,
                                             r.tappedIn
-                                              ? `"Not coming" cleared for ${r.name}`
-                                              : `${r.name} is expected again`,
+                                              ? t("“Not coming” cleared for {name}", { name: r.name })
+                                              : t("{name} is expected again", { name: r.name }),
                                           )
                                         }
                                       >
-                                        {r.tappedIn ? "Clear" : "Undo"}
+                                        {r.tappedIn ? t("Clear") : t("Undo")}
                                       </Button>
                                     </span>
                                   )}
@@ -682,10 +733,10 @@ export default function AdminDashboard() {
                                 </span>
                               </TableCell>
                               <TableCell className="align-top text-sm tabular-nums">
-                                {planRange(r)}
+                                {planRange(r, t)}
                                 {r.date !== todayKey && (
                                   <span className="label-mono block text-xs text-muted-foreground">
-                                    Yesterday
+                                    {t("Yesterday")}
                                   </span>
                                 )}
                               </TableCell>
@@ -711,16 +762,16 @@ export default function AdminDashboard() {
             className="flex flex-wrap items-center justify-between gap-x-4 border-y border-border py-1"
           >
             <h2 id="sticker-heading" className="text-sm">
-              <span className="font-bold">Sticker not working?</span>{" "}
+              <span className="font-bold">{t("Sticker not working?")}</span>{" "}
               <span className="text-muted-foreground">
-                Help and each place&apos;s link.
+                {t("Help and each place's link.")}
               </span>
             </h2>
             <Link
               href="/admin/sticker"
               className="label-mono inline-flex h-11 items-center text-xs underline underline-offset-4 hover:text-brand"
             >
-              Places &amp; stickers
+              {t("Places & stickers")}
             </Link>
           </section>
         </aside>
@@ -734,6 +785,12 @@ export default function AdminDashboard() {
 
 /** Row buttons in Needs attention: one control tall, compact text. */
 const ROW_BUTTON = "h-11 px-4 text-sm";
+// <b>…</b> in a dashboard sentence.
+const BOLD = {
+  b: (c: ReactNode) => (
+    <span className="font-bold whitespace-nowrap tabular-nums">{c}</span>
+  ),
+};
 
 /**
  * Section heading like the Schedule job groups and Staff groups: mono caps bold · count on a
@@ -803,6 +860,7 @@ function Stat({
   urgent?: boolean;
   href: string;
 }) {
+  const t = useT();
   return (
     <div className="relative flex flex-col gap-0.5 border-foreground py-2 pr-3 not-first:border-l not-first:pl-4 hover:bg-muted">
       <dt className="label-mono text-xs text-muted-foreground">{label}</dt>
@@ -812,7 +870,7 @@ function Stat({
           className={`text-3xl font-bold tabular-nums after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:ring-4 after:focus-visible:ring-ring/50 ${urgent ? "text-brand" : ""}`}
         >
           {value}
-          <span className="sr-only"> {label}: go to the list</span>
+          <span className="sr-only"> {t("{label}: go to the list", { label })}</span>
         </a>
       </dd>
     </div>
@@ -845,13 +903,14 @@ function AttentionItem({
   todo?: string;
   actions?: ReactNode;
 }) {
+  const t = useT();
   return (
     <li className="grid gap-x-4 gap-y-2 border-b border-border py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
       <div className="flex min-w-0 flex-col gap-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {!urgent && (
             <span className="label-mono text-xs text-muted-foreground">
-              Heads-up
+              {t("Heads-up")}
             </span>
           )}
           <StateTag tone={urgent ? "action" : "info"}>{state}</StateTag>
@@ -875,7 +934,6 @@ function AttentionItem({
 
 type NotComingPlan = { _id: Id<"plannedShifts">; name: string };
 
-const ABSENCE_REASONS = ["Sick", "Day off", "No-show", "Swapped shift"];
 
 /**
  * "Not coming today": records why on the planned shift (never on worked hours), so the
@@ -904,6 +962,8 @@ function NotComingForm({
   plan: NotComingPlan;
   onDone: () => void;
 }) {
+  const t = useT();
+  const ABSENCE_REASONS = [t("Sick"), t("Day off"), t("No-show"), t("Swapped shift")];
   const setAbsence = useMutation(api.rota.setAbsence);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -915,15 +975,15 @@ function NotComingForm({
     setError(null);
     try {
       await setAbsence({ id: plan._id, reason });
-      toast.success(`${plan.name}: not coming today`, {
+      toast.success(t("{name}: not coming today", { name: plan.name }), {
         action: {
-          label: "Undo",
+          label: t("Undo"),
           onClick: () => void setAbsence({ id: plan._id }),
         },
       });
       onDone();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(t.message(errorMessage(err)));
       setSaving(false);
     }
   }
@@ -931,11 +991,11 @@ function NotComingForm({
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
       <DialogHeader>
-        <DialogTitle>{plan.name} is not coming today?</DialogTitle>
+        <DialogTitle>{t("{name} is not coming today?", { name: plan.name })}</DialogTitle>
         <DialogDescription>
-          The alert goes away and today&apos;s schedule shows &ldquo;Not
-          coming&rdquo; with your reason. No hours are added or removed. You can
-          undo it in Today&apos;s schedule.
+          {t(
+            "The alert goes away and today's schedule shows “Not coming” with your reason. No hours are added or removed. You can undo it in Today's schedule.",
+          )}
         </DialogDescription>
       </DialogHeader>
       <ReasonField
@@ -955,10 +1015,10 @@ function NotComingForm({
           className="h-11 px-5 text-base"
           onClick={onDone}
         >
-          Cancel
+          {t("Cancel")}
         </Button>
         <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
-          {saving ? "Saving…" : "Mark as not coming"}
+          {saving ? t("Saving…") : t("Mark as not coming")}
         </Button>
       </DialogFooter>
     </form>
