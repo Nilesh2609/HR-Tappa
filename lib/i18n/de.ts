@@ -369,8 +369,6 @@ export const de: Record<string, string> = {
     "{min} Min. Pause",
   "not clocked out":
     "nicht ausgestempelt",
-  "{duration} break, not paid":
-    "{duration} Pause, unbezahlt",
   "Previous week":
     "Vorherige Woche",
   "Previous month":
@@ -1115,10 +1113,6 @@ export const de: Record<string, string> = {
     "Halten Sie diese Links privat: Mit einem Link könnte Personal einstempeln, ohne an der Tür zu sein. Ersetzen Sie einen Link nur, wenn er weitergegeben oder fotografiert wurde.",
   "Sticker link for {name}, ending in {end}":
     "Sticker-Link für {name}, endet auf {end}",
-  "Rooms on":
-    "Zimmer an",
-  "No rooms":
-    "Keine Zimmer",
   "{name} link copied without https://":
     "Link für {name} ohne https:// kopiert",
   "{name} link copied":
@@ -1193,10 +1187,6 @@ export const de: Record<string, string> = {
     "{n} Ort",
   "{n} places":
     "{n} Orte",
-  "{n} sticker":
-    "{n} Sticker",
-  "{n} stickers":
-    "{n} Sticker",
   "declared none":
     "keine angegeben",
   "declared {min}m":
@@ -1561,4 +1551,102 @@ export const de: Record<string, string> = {
     "Schichtmanagement",
   "Hotel Rennschuh · Shift management":
     "Hotel Rennschuh · Schichtmanagement",
+  "Upcoming shifts":
+    "Kommende Schichten",
+  "Shift":
+    "Schicht",
+  "not worked":
+    "nicht gearbeitet",
+  "Planned, not worked":
+    "Geplant, nicht gearbeitet",
+  "Good to know":
+    "Gut zu wissen",
+  "To clock in or out, hold your phone on the sticker at the entrance.":
+    "Zum Ein- oder Ausstempeln halten Sie Ihr Handy an den Sticker am Eingang.",
+  "Forgot to tap? Tell your manager. They can add the time.":
+    "Stempeln vergessen? Sagen Sie es Ihrer Leitung. Sie kann die Zeit nachtragen.",
+  "About":
+    "Über die App",
+  "Missed":
+    "Verpasst",
+  "This week at a glance":
+    "Diese Woche auf einen Blick",
+  "missed":
+    "verpasst",
+  "not coming":
+    "kommt nicht",
+  "worked, not planned":
+    "gearbeitet, nicht geplant",
+  "days over 10h":
+    "Tage über 10h",
+  "Worked as planned":
+    "Wie geplant gearbeitet",
+  "Worked, not planned":
+    "Gearbeitet, nicht geplant",
+  "Needs re-planning":
+    "Muss neu geplant werden",
+  "Download report":
+    "Bericht herunterladen",
+  "Planned {times}":
+    "Geplant {times}",
+  "No clock-out":
+    "Nicht ausgestempelt",
+  "nobody clocked in":
+    "niemand eingestempelt",
+  "not planned":
+    "nicht geplant",
+  "Pick both days":
+    "Wählen Sie beide Tage",
+  "Report downloaded":
+    "Bericht heruntergeladen",
+  "From which day to which day do you need the report?":
+    "Von welchem Tag bis zu welchem Tag brauchen Sie den Bericht?",
+  "One Excel file: planned shifts, clock-ins and clock-outs, breaks, missed shifts, changes by admins and days over 10 hours, in time order.":
+    "Eine Excel-Datei: geplante Schichten, Ein- und Ausstempeln, Pausen, verpasste Schichten, Änderungen durch Admins und Tage über 10 Stunden, in zeitlicher Reihenfolge.",
+  "Download":
+    "Herunterladen",
+  "Planned shift to open end (about {end})":
+    "Geplante Schicht bis offenes Ende (etwa {end})",
+  "Planned shift until {end}":
+    "Geplante Schicht bis {end}",
+  "Clock-in added by hand":
+    "Einstempeln von Hand nachgetragen",
+  "Clock-out added by hand":
+    "Ausstempeln von Hand nachgetragen",
+  "Break ended":
+    "Pause beendet",
+  "Shift added by {by}: “{reason}”":
+    "Schicht von {by} hinzugefügt: „{reason}“",
+  "Shift changed by {by}: “{reason}”":
+    "Schicht von {by} geändert: „{reason}“",
+  "Shift removed by {by}: “{reason}”":
+    "Schicht von {by} entfernt: „{reason}“",
+  "Planned shift missed: nobody clocked in":
+    "Geplante Schicht verpasst: niemand hat eingestempelt",
+  "Marked not coming by {by}: “{reason}”":
+    "Von {by} als „kommt nicht“ markiert: „{reason}“",
+  "Day over 10 hours ({duration}), checked by {by}: “{reason}”":
+    "Tag über 10 Stunden ({duration}), geprüft von {by}: „{reason}“",
+  "Day over 10 hours ({duration}), not checked yet":
+    "Tag über 10 Stunden ({duration}), noch nicht geprüft",
+  "report":
+    "bericht",
+  "Timeline":
+    "Verlauf",
+  "Report · {range} · times in Berlin time":
+    "Bericht · {range} · Zeiten in Berliner Zeit",
+  "What happened":
+    "Was passiert ist",
+  "Flag":
+    "Markierung",
+  "CHECK":
+    "PRÜFEN",
+  "Overview":
+    "Übersicht",
+  "Overview · {range}":
+    "Übersicht · {range}",
+  "Planned shifts":
+    "Geplante Schichten",
+  "Days over 10h":
+    "Tage über 10h",
 };

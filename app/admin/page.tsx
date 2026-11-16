@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { api } from "@/convex/_generated/api";
-import { Plus } from "lucide-react";
+import { Download } from "lucide-react";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -55,6 +55,7 @@ import {
   timeWords,
 } from "@/lib/worktime";
 import { LongDayDialog, type LongDay } from "@/components/admin/LongDayDialog";
+import { ReportDialog } from "@/components/admin/ReportDialog";
 import { dayBreakdown, reachesAt } from "@/lib/breaks";
 
 type OpenShift = FunctionReturnType<typeof api.shifts.openNow>[number];
@@ -79,8 +80,6 @@ export default function AdminDashboard() {
   const t = useT();
   const open = useQuery(api.shifts.openNow);
   const places = useQuery(api.locations.list);
-  // For the header's "Add worked shift" (same dialog as the Timesheet).
-  const employees = useQuery(api.employees.list);
   const now = useNow();
   // The page's own Berlin date: at midnight it changes, so the schedule moves on to the new
   // day by itself (the query can't notice time passing).
@@ -97,6 +96,7 @@ export default function AdminDashboard() {
   );
   const [checkDay, setCheckDay] = useState<LongDay | null>(null);
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
   const [notComing, setNotComing] = useState<NotComingPlan | null>(null);
   const setAbsence = useMutation(api.rota.setAbsence);
 
@@ -360,14 +360,6 @@ export default function AdminDashboard() {
     </section>
   );
 
-  const openAdd = () =>
-    employees &&
-    setDialog({
-      kind: "add",
-      today: todayKey,
-      employees: employees.filter((e) => e.active),
-      places: placeList,
-    });
   const urgentLabel = t.plural(attentionCount, "{n} needs attention", "{n} need attention");
 
   return (
@@ -391,15 +383,14 @@ export default function AdminDashboard() {
           </span>
         }
         actions={
-          // Main action (maroon, same exception as "Plan schedule" / "Add worked shift" on the
-          // Timesheet): the dashboard is where missed taps show up.
+          // Main action (maroon, same exception as "Plan schedule"): a report of everything
+          // that happened between two days.
           <Button
             variant="brand"
             className="h-11 w-full px-5 text-base sm:w-auto"
-            disabled={employees === undefined}
-            onClick={openAdd}
+            onClick={() => setReportOpen(true)}
           >
-            <Plus aria-hidden className="size-4" /> {t("Add worked shift")}
+            <Download aria-hidden className="size-4" /> {t("Download report")}
           </Button>
         }
       />
@@ -777,6 +768,7 @@ export default function AdminDashboard() {
         </aside>
       </div>
       <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
+      <ReportDialog open={reportOpen} today={todayKey} onClose={() => setReportOpen(false)} />
       <LongDayDialog day={checkDay} onClose={() => setCheckDay(null)} />
       <NotComingDialog plan={notComing} onClose={() => setNotComing(null)} />
     </AdminPage>

@@ -74,7 +74,7 @@ describe("translateMessage (finished sentences, e.g. from the server)", () => {
     );
   });
   it("texts with values in them, matched against the {placeholder} entries", () => {
-    expect(translateMessage("de", "12m break, not paid")).toBe("12m Pause, unbezahlt");
+    expect(translateMessage("de", "Saved Anna")).toBe("Anna gespeichert");
     expect(
       translateMessage("de", "Planned at Gasthaus"),
     ).toBe("Geplant im Gasthaus");
@@ -190,6 +190,9 @@ const TRANSLATED = [
   "components/admin/LongDayDialog.tsx",
   "lib/export.ts",
   "components/BrandBar.tsx",
+  "components/rota/WorkedBits.tsx",
+  "components/admin/ReportDialog.tsx",
+  "lib/report.ts",
 ];
 
 const STRING = String.raw`"((?:[^"\\]|\\.)*)"`;

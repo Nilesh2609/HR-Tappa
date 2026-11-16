@@ -31,6 +31,8 @@ import {
   statusLabel,
   type StaffStatus,
 } from "@/components/admin/StaffStatus";
+import { Segmented } from "@/components/Segmented";
+import { PlaceTags, StatusTag, placeColor } from "@/components/admin/StaffStatus";
 import { cn } from "@/lib/utils";
 
 type Role = "admin" | "manager" | "worker";
@@ -201,12 +203,22 @@ function EmployeeForm({
         <DialogTitle>
           {editing ? t("Edit {name}", { name: employee.name }) : t("Add person")}
         </DialogTitle>
-        <DialogDescription>
-          {t("They sign in with this email address to clock in.")}
+        {/* Like the Plan dialog: where they work and their status at a glance, as tags. */}
+        <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
+          {chosen.length > 0 && (
+            <PlaceTags
+              names={places.filter((p) => chosen.includes(p._id)).map((p) => p.name)}
+            />
+          )}
+          <StatusTag status={status} />
+          <span className="text-sm text-muted-foreground">
+            {t("They sign in with this email address to clock in.")}
+          </span>
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-2">
+      <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
+      <div className="grid min-w-0 content-start gap-2">
         <Label htmlFor="employee-name">{t("Name")}</Label>
         <Input
           id="employee-name"
@@ -218,7 +230,7 @@ function EmployeeForm({
         />
       </div>
 
-      <div className="grid gap-2">
+      <div className="grid min-w-0 content-start gap-2">
         <Label htmlFor="employee-email">{t("Email")}</Label>
         <Input
           id="employee-email"
@@ -248,27 +260,28 @@ function EmployeeForm({
           </p>
         )}
       </div>
+      </div>
 
       <div className="grid gap-2">
-        <Label htmlFor="employee-role">{t("What they can open in the app")}</Label>
-        <Select
-          items={ROLE_LABELS}
-          value={role}
-          onValueChange={(value) => {
-            if (value === "admin" || value === "manager" || value === "worker")
-              setRole(value);
-          }}
-          disabled={editing && employee.isMe}
-        >
-          <SelectTrigger id="employee-role" className="h-11 w-full text-base">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="worker">{ROLE_LABELS.worker}</SelectItem>
-            <SelectItem value="manager">{ROLE_LABELS.manager}</SelectItem>
-            <SelectItem value="admin">{ROLE_LABELS.admin}</SelectItem>
-          </SelectContent>
-        </Select>
+        <span id="employee-role-label" className="label-mono text-xs">
+          {t("What they can open in the app")}
+        </span>
+        {editing && employee.isMe ? (
+          <p className="text-base font-semibold">{ROLE_LABELS[role]}</p>
+        ) : (
+          <div>
+            <Segmented
+              label={t("What they can open in the app")}
+              options={[
+                { value: "worker" as Role, label: t("Worker") },
+                { value: "manager" as Role, label: t("Manager") },
+                { value: "admin" as Role, label: t("Admin") },
+              ]}
+              value={role}
+              onChange={setRole}
+            />
+          </div>
+        )}
         <p className="text-sm text-muted-foreground">
           {editing && employee.isMe
             ? t("You can't change this for yourself.")
@@ -279,7 +292,13 @@ function EmployeeForm({
       {places.length > 0 && (
         <fieldset className="grid gap-2">
           <legend className="label-mono mb-2 text-xs">{t("Works at")}</legend>
-          <div className="flex flex-wrap gap-2">
+          {/* Even toggle buttons in the place's colour, like the Plan dialog's place picker. */}
+          <div
+            className="grid gap-3"
+            style={{
+              gridTemplateColumns: `repeat(${Math.min(places.length, 3)}, minmax(0, 1fr))`,
+            }}
+          >
             {places.map((p) => {
               const on = chosen.includes(p._id);
               return (
@@ -289,13 +308,15 @@ function EmployeeForm({
                   aria-pressed={on}
                   onClick={() => togglePlace(p._id)}
                   className={cn(
-                    "inline-flex h-11 items-center gap-2 border border-foreground px-3 text-base hover:bg-muted focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
-                    on &&
-                      "bg-foreground font-bold text-background hover:bg-foreground",
+                    "inline-flex h-11 min-w-0 items-center gap-2 border px-3 text-base font-medium focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none",
+                    placeColor(p.name),
+                    on && "outline-2 outline-offset-[-2px] outline-foreground",
                   )}
                 >
-                  <span aria-hidden>{on ? "✓" : "+"}</span>
-                  {p.name}
+                  <span aria-hidden className="w-4 shrink-0 text-center">
+                    {on ? "✓" : ""}
+                  </span>
+                  <span className="truncate">{p.name}</span>
                 </button>
               );
             })}
@@ -306,7 +327,8 @@ function EmployeeForm({
         </fieldset>
       )}
 
-      <div className="grid gap-2">
+      <div className="grid gap-4 sm:grid-cols-2 sm:gap-3">
+      <div className="grid min-w-0 content-start gap-2">
         <Label htmlFor="employee-status">{t("Status")}</Label>
         <Select
           items={statusItems}
@@ -331,7 +353,7 @@ function EmployeeForm({
       </div>
 
       {jobs.length > 0 && (
-        <div className="grid gap-2">
+        <div className="grid min-w-0 content-start gap-2">
           <Label htmlFor="employee-job">{t("Usual job")}</Label>
           <Select
             items={jobItems}
@@ -359,6 +381,7 @@ function EmployeeForm({
           </p>
         </div>
       )}
+      </div>
 
       <NoteField value={note} onChange={setNote} />
 
@@ -377,7 +400,7 @@ function EmployeeForm({
         >
           {t("Cancel")}
         </Button>
-        <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
+        <Button type="submit" variant="brand" className="h-11 px-5 text-base" disabled={saving}>
           {saving ? t("Saving…") : editing ? t("Save") : t("Add person")}
         </Button>
       </DialogFooter>

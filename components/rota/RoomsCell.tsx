@@ -1,6 +1,6 @@
 "use client";
 
-import { useT, type T } from "@/components/LanguageProvider";
+import { useT } from "@/components/LanguageProvider";
 import { useMutation } from "convex/react";
 import { Check, Pencil } from "lucide-react";
 import { useRef, useState } from "react";

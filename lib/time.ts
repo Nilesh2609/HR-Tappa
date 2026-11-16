@@ -203,6 +203,28 @@ export function monthRange(key: string): { from: string; to: string } {
   return { from, to: addDays(nextMonthFirst, -1) };
 }
 
+/** The Timesheet runs from the 21st to the 20th (pay period), not from the 1st to the 31st. */
+export const PAY_PERIOD_LAST_DAY = 20;
+
+/**
+ * The pay period that ENDS in the month of `monthStartKey` ("YYYY-MM-01"): the 21st of the
+ * month before up to the 20th of this month (e.g. 21.10.–20.11. for November).
+ */
+export function payPeriodEndingIn(monthStartKey: string): { from: string; to: string } {
+  const m = monthRange(monthStartKey);
+  const prev = monthRange(addDays(m.from, -1));
+  const day = String(PAY_PERIOD_LAST_DAY).padStart(2, "0");
+  return { from: addDays(`${prev.from.slice(0, 7)}-${day}`, 1), to: `${m.from.slice(0, 7)}-${day}` };
+}
+
+/** The month (first day) in which the pay period containing `dateKey` ends. */
+export function payPeriodMonthOf(dateKey: string): string {
+  const m = monthRange(dateKey);
+  return Number(dateKey.slice(8)) <= PAY_PERIOD_LAST_DAY
+    ? m.from
+    : monthRange(addDays(m.to, 1)).from;
+}
+
 /**
  * A UTC-millisecond window that surely contains every moment of the Berlin dates
  * from..to (Berlin is never more than a day away from UTC). Callers filter the
