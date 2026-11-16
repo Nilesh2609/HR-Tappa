@@ -1311,14 +1311,10 @@ export const de: Record<string, string> = {
     "Einstempeln",
   "Clock-out":
     "Ausstempeln",
-  "Breaks (not paid)":
-    "Pausen (unbezahlt)",
   "Remove break {n}":
     "Pause {n} entfernen",
   "Remove this break":
     "Diese Pause entfernen",
-  "Over 6h the legal minimum is taken off anyway.":
-    "Ab 6h wird das gesetzliche Minimum trotzdem abgezogen.",
   "Break {n}":
     "Pause {n}",
   "Declared at clock-out":

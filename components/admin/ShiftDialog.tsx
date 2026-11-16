@@ -541,15 +541,11 @@ function ShiftForm({
         <div
           role="group"
           aria-labelledby="breaks-title"
-          aria-describedby="breaks-help"
           className="grid gap-2 border-t border-foreground pt-1"
         >
           <div className="flex min-h-11 flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1">
             <span id="breaks-title" className="label-mono text-xs font-bold">
-              {t("Breaks (not paid)")}
-            </span>
-            <span id="breaks-help" className="text-xs text-muted-foreground">
-              {t("Over 6h the legal minimum is taken off anyway.")}
+              {t("Breaks")}
             </span>
           </div>
           {breaks.map((b, i) => (
@@ -659,7 +655,10 @@ function ShiftForm({
       )}
 
       {preview && (
-        <p className="text-base font-medium" aria-live="polite">
+        <p
+          className="border-l-4 border-foreground bg-table-head px-3 py-2 text-base font-bold"
+          aria-live="polite"
+        >
           {preview}
         </p>
       )}
