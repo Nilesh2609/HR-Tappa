@@ -545,6 +545,7 @@ export function HoursCards({
           </button>
         </div>
       )}
+      <PhoneTableHead own={readOnly} />
       {days.map((day) => {
         // Counted like the totals: finished, not removed.
         // Paid time: breaks and the legal minimum taken off.
@@ -579,7 +580,7 @@ export function HoursCards({
                 aria-expanded={open}
                 aria-controls={listId}
                 onClick={() => setOpened((o) => ({ ...o, [day.date]: !open }))}
-                className="flex min-h-11 w-full items-center gap-2 bg-table-head py-1.5 pl-2 text-left hover:bg-table-head-today focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                className="flex min-h-11 w-full items-center gap-2 bg-page-head py-1.5 pl-2 text-left hover:bg-table-head focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
               >
                 {/* The date stands out on the table-head band (Nilesh 2026-11-17), so each day
                     is easy to find while scrolling. */}
@@ -632,7 +633,7 @@ export function HoursCards({
                     onReviewDay={onReviewDay}
                   />
                 ) : (
-                  <PlanItem key={it.plan._id} plan={it.plan} now={now} />
+                  <PlanItem key={it.plan._id} plan={it.plan} now={now} readOnly={readOnly} />
                 ),
               )}
             </ul>
@@ -648,9 +649,63 @@ export function HoursCards({
 const SHORT_LIST = 12;
 
 /**
- * One shift in the phone list (the day header above gives its date): name, duration and the
- * details chevron; the place tag and state tags; then In / Out and the rest behind a tap on
- * the shift (or the chevron); actions at the bottom.
+ * Phone table columns (Nilesh 2026-11-17: "timesheet in mobile also in tabular form"), the same
+ * widths for the header and every row so the columns line up across the collapsible days.
+ * Admins: NAME | DATE | DURATION | ⌄. Own timesheet: DATE | TIME | DURATION | ⌄.
+ */
+const PHONE_COLS = {
+  all: "grid grid-cols-[minmax(0,1fr)_4.75rem_4.25rem_2.75rem] items-center gap-x-2",
+  own: "grid grid-cols-[4.75rem_minmax(0,1fr)_4.25rem_2.75rem] items-center gap-x-2",
+};
+
+/** The column header band above the phone table. */
+export function PhoneTableHead({ own }: { own: boolean }) {
+  const t = useT();
+  return (
+    <div
+      aria-hidden
+      className={`thead-band min-h-9 border-b border-foreground pl-2 text-xs ${own ? PHONE_COLS.own : PHONE_COLS.all}`}
+    >
+      {own ? (
+        <>
+          <span>{t("Date")}</span>
+          <span>{t("Time")}</span>
+        </>
+      ) : (
+        <>
+          <span>{t("Name")}</span>
+          <span>{t("Date")}</span>
+        </>
+      )}
+      <span className="text-right">{t("Duration")}</span>
+      <span />
+    </div>
+  );
+}
+
+/** "14:00–22:00", "22:00–06:00 +1", "16:00–…" while open. */
+function timeRange(r: HoursRow): string {
+  if (r.clockOut === undefined) return `${formatTime(r.clockIn)}–…`;
+  const next = berlinDateKey(r.clockOut) !== r.date ? " +1" : "";
+  return `${formatTime(r.clockIn)}–${formatTime(r.clockOut)}${next}`;
+}
+
+/** A small maroon "!" when a row needs an admin (forgot to clock out, unchecked long day). */
+function NeedsMark() {
+  const t = useT();
+  return (
+    <span
+      title={t("Needs attention")}
+      className="inline-flex size-4 shrink-0 items-center justify-center bg-brand text-[0.6875rem] font-bold text-brand-foreground"
+    >
+      !<span className="sr-only"> {t("Needs attention")}</span>
+    </span>
+  );
+}
+
+/**
+ * One shift as a phone table row: name (or time) · date · duration · chevron. Tap the row (or
+ * the chevron) for the place, state tags, plan, details and Review / Edit / Remove.
  */
 function ShiftItem({
   row: r,
@@ -675,69 +730,82 @@ function ShiftItem({
   const detailsId = `shift-details-phone-${r._id}`;
   const strike = r.voided ? "line-through" : "";
   const toggle = () => setOpen((o) => !o);
+  const needs = !r.voided && (f.stale || f.needsCheck);
+  const date = shortDate(r, false, t);
   return (
     <li
       onClick={rowToggleClick(toggle)}
-      className={`flex cursor-pointer flex-col gap-2 py-2 pl-1 hover:bg-muted/50 ${open ? "bg-muted/50" : ""} ${r.voided ? "text-muted-foreground" : ""}`}
+      className={`flex cursor-pointer flex-col hover:bg-muted/50 ${open ? "bg-muted/50" : ""} ${r.voided ? "text-muted-foreground" : ""}`}
     >
-      <div className="flex items-center justify-between gap-3">
-        <span className={`min-w-0 truncate text-base font-medium ${strike}`}>{r.name}</span>
-        <span className="flex shrink-0 items-center">
-          <span className={`text-base font-semibold tabular-nums ${strike}`}>
-            {r.clockOut === undefined ? "–" : formatDuration(r.pay.netMs)}
-          </span>
-          <DetailsToggle open={open} controls={detailsId} onToggle={toggle} name={r.name} />
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {r.locationName && <PlaceTags names={[r.locationName]} />}
-        <ShiftTags row={r} now={now} />
-      </div>
-      {planned && planned.length > 0 && (
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {t("Planned {times}", { times: planned.map((p) => planTimes(p, t)).join(", ") })}
-        </p>
-      )}
-      {open && <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />}
-      {!r.voided && !readOnly && (open || (f.needsCheck && onReviewDay)) && (
-        // The table's row actions (RowAction), aligned with the text above. On phones Edit and
-        // Remove sit with the details (tap the shift), so a long list stays short; Review stays
-        // in view because it needs doing.
-        <div className="-ml-3 flex">
-          {f.needsCheck && onReviewDay && (
-            <RowAction
-              className="text-brand"
-              onClick={() => onReviewDay(r)}
-              aria-label={t("Review {name}'s day on {date}", {
-                name: r.name,
-                date: formatDateKey(r.date),
-              })}
-            >
-              {t("Review")}
-            </RowAction>
-          )}
-          {open && (
+      <div className={`min-h-11 pl-2 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
+        {readOnly ? (
           <>
-          <RowAction
-            onClick={() => onEdit(r)}
-            aria-label={t("Edit {name}'s shift on {date}", {
-              name: r.name,
-              date: formatDateKey(r.date),
-            })}
-          >
-            {t("Edit")}
-          </RowAction>
-          <RowAction
-            tone="danger"
-            onClick={() => onVoid(r)}
-            aria-label={t("Remove {name}'s shift on {date}", {
-              name: r.name,
-              date: formatDateKey(r.date),
-            })}
-          >
-            {t("Remove")}
-          </RowAction>
+            <span className={`label-mono flex items-center gap-1.5 text-xs ${strike}`}>
+              {date}
+              {needs && <NeedsMark />}
+            </span>
+            <span className={`truncate text-sm tabular-nums ${strike}`}>{timeRange(r)}</span>
           </>
+        ) : (
+          <>
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className={`truncate text-base font-medium ${strike}`}>{r.name}</span>
+              {needs && <NeedsMark />}
+            </span>
+            <span className={`label-mono text-xs ${strike}`}>{date}</span>
+          </>
+        )}
+        <span className={`text-right text-sm font-semibold tabular-nums ${strike}`}>
+          {r.clockOut === undefined ? "–" : formatDuration(r.pay.netMs)}
+        </span>
+        <DetailsToggle open={open} controls={detailsId} onToggle={toggle} name={r.name} />
+      </div>
+      {open && (
+        <div className="flex flex-col gap-2 px-2 pb-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {r.locationName && <PlaceTags names={[r.locationName]} />}
+            <ShiftTags row={r} now={now} />
+          </div>
+          {planned && planned.length > 0 && (
+            <p className="text-sm text-muted-foreground tabular-nums">
+              {t("Planned {times}", { times: planned.map((p) => planTimes(p, t)).join(", ") })}
+            </p>
+          )}
+          <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />
+          {!r.voided && !readOnly && (
+            <div className="-ml-3 flex">
+              {f.needsCheck && onReviewDay && (
+                <RowAction
+                  className="text-brand"
+                  onClick={() => onReviewDay(r)}
+                  aria-label={t("Review {name}'s day on {date}", {
+                    name: r.name,
+                    date: formatDateKey(r.date),
+                  })}
+                >
+                  {t("Review")}
+                </RowAction>
+              )}
+              <RowAction
+                onClick={() => onEdit(r)}
+                aria-label={t("Edit {name}'s shift on {date}", {
+                  name: r.name,
+                  date: formatDateKey(r.date),
+                })}
+              >
+                {t("Edit")}
+              </RowAction>
+              <RowAction
+                tone="danger"
+                onClick={() => onVoid(r)}
+                aria-label={t("Remove {name}'s shift on {date}", {
+                  name: r.name,
+                  date: formatDateKey(r.date),
+                })}
+              >
+                {t("Remove")}
+              </RowAction>
+            </div>
           )}
         </div>
       )}
@@ -745,21 +813,45 @@ function ShiftItem({
   );
 }
 
-/** A planned shift with no worked shift: still ahead, missed, or marked not coming. */
-function PlanItem({ plan: p, now }: { plan: PlanRow; now: number }) {
+/**
+ * A planned shift nobody worked (still ahead, missed, not coming) as a quiet table row: name
+ * (or the planned time) · date · its word; place and reason on a second line.
+ */
+function PlanItem({
+  plan: p,
+  now,
+  readOnly = false,
+}: {
+  plan: PlanRow;
+  now: number;
+  readOnly?: boolean;
+}) {
   const t = useT();
   const state = planState(p, now);
+  const date = shortDate({ clockIn: p.start, date: p.date }, false, t);
   return (
-    <li className="flex flex-col gap-1.5 py-2 pl-1 text-muted-foreground">
-      <div className="flex items-center justify-between gap-3">
-        <span className="min-w-0 truncate text-base font-medium text-foreground">{p.name}</span>
-        <span className="text-base tabular-nums">{planTimes(p, t)}</span>
+    <li className="flex flex-col pb-2 text-muted-foreground">
+      <div className={`min-h-11 pl-2 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
+        {readOnly ? (
+          <>
+            <span className="label-mono text-xs">{date}</span>
+            <span className="truncate text-sm tabular-nums">{planTimes(p, t)}</span>
+          </>
+        ) : (
+          <>
+            <span className="truncate text-base font-medium text-foreground">{p.name}</span>
+            <span className="label-mono text-xs">{date}</span>
+          </>
+        )}
+        <span className="text-right text-sm">–</span>
+        <span />
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {p.locationName && <PlaceTags names={[p.locationName]} />}
+      <div className="flex flex-wrap items-center gap-1.5 px-2">
         <PlanStateTag plan={p} now={now} />
+        {!readOnly && <span className="text-sm tabular-nums">{planTimes(p, t)}</span>}
+        {p.locationName && <PlaceTags names={[p.locationName]} />}
       </div>
-      {state === "not_coming" && <p className="text-sm">{p.absenceReason}</p>}
+      {state === "not_coming" && <p className="px-2 pt-1 text-sm">{p.absenceReason}</p>}
     </li>
   );
 }
