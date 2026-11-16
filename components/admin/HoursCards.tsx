@@ -579,10 +579,12 @@ export function HoursCards({
                 aria-expanded={open}
                 aria-controls={listId}
                 onClick={() => setOpened((o) => ({ ...o, [day.date]: !open }))}
-                className="flex min-h-11 w-full items-center gap-2 py-1.5 pl-1 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                className="flex min-h-11 w-full items-center gap-2 bg-table-head py-1.5 pl-2 text-left hover:bg-table-head-today focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
               >
+                {/* The date stands out on the table-head band (Nilesh 2026-11-17), so each day
+                    is easy to find while scrolling. */}
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="label-mono text-sm">
+                  <span className="label-mono text-sm font-bold text-foreground">
                     {formatWeekday(day.first, t.locale)} {formatDateKey(day.date)}
                     {day.date === today && (
                       <span className="text-brand"> · {t("Today")}</span>
