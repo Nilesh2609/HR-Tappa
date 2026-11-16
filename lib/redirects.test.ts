@@ -11,7 +11,7 @@ describe("redirects for renamed pages", () => {
   it("Hours → Timesheet, permanent; the query (from, to, employee) is passed through by Next", () => {
     expect(REDIRECTS).toContainEqual({
       source: "/admin/hours",
-      destination: "/admin/timesheet",
+      destination: "/timesheet",
       permanent: true,
     });
   });

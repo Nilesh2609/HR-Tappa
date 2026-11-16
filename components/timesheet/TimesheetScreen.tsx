@@ -123,7 +123,7 @@ export function TimesheetScreen({ own = false }: { own?: boolean }) {
 
 /**
  * Links can open the Timesheet on one person and day, e.g. "fix the times" in the long-day
- * check: /admin/timesheet?from=2026-11-06&to=2026-11-06&employee=<id> (old /admin/hours links
+ * check: /timesheet?from=2026-11-06&to=2026-11-06&employee=<id> (old /admin/hours links
  * are redirected here with their query). The `key` starts the filters fresh whenever the link
  * changes (also when already on this page).
  */
@@ -370,20 +370,20 @@ function TimesheetView({
 
   return (
     <>
-    {/* Workers see this page without the admin frame: their own top bar, back to My schedule. */}
+    {/* Workers see this page without the admin frame: their own top bar, back to My shifts. */}
     {own && !inShell && (
       <BrandBar href="/me">
         <Link
           href="/me"
           className="label-mono inline-flex h-11 items-center px-2 text-sm whitespace-nowrap underline underline-offset-4 hover:text-brand"
         >
-          {t("My schedule")}
+          {t("My shifts")}
         </Link>
       </BrandBar>
     )}
     <AdminPage>
       <PageHeader
-        title={own ? t("My timesheet") : t("Timesheet")}
+        title={t("Timesheet")}
         description={
           rangeText !== null && (
             <>

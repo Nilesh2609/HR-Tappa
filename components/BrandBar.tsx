@@ -33,17 +33,17 @@ export function BrandBar({
           >
             HR
           </span>
-          <span className="flex flex-col leading-tight">
-            <span className="text-base font-bold whitespace-nowrap min-[400px]:text-lg">
+          <span className="flex min-w-0 flex-col overflow-hidden leading-tight">
+            <span className="text-base font-bold truncate min-[400px]:text-lg">
               Hotel Rennschuh
             </span>
-            <span className="label-mono text-[11px] whitespace-nowrap text-muted-foreground min-[400px]:text-xs">
+            <span className="label-mono text-[11px] truncate text-muted-foreground min-[400px]:text-xs">
               {t("Shift management")}
             </span>
           </span>
         </Link>
         {children && (
-          <div className="ml-auto flex items-center">{children}</div>
+          <div className="ml-auto flex shrink-0 items-center">{children}</div>
         )}
       </div>
     </div>

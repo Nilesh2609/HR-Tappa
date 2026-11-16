@@ -1631,14 +1631,10 @@ export const de: Record<string, string> = {
     "Wählen Sie jetzt den letzten Tag.",
   "Choose the first day, then the last day.":
     "Wählen Sie den ersten Tag, dann den letzten Tag.",
-  "See my schedule":
-    "Meinen Dienstplan ansehen",
-  "My schedule":
-    "Mein Dienstplan",
-  "My timesheet":
-    "Mein Stundenzettel",
-  "All your worked shifts and hours, month by month (21st to 20th).":
-    "Alle Ihre gearbeiteten Schichten und Stunden, Monat für Monat (21. bis 20.).",
   "confirmed: “{reason}”":
     "bestätigt: „{reason}“",
+  "My shifts":
+    "Meine Schichten",
+  "See my shifts":
+    "Meine Schichten ansehen",
 };
