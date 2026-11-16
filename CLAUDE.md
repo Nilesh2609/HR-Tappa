@@ -226,8 +226,8 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 
 ## 8. UI and code conventions
 
-- **Mobile-first.** Worker screens are used one-handed at a door: big type, big tap targets (min 44px), high contrast.
-- **Admin/manager desktop uses compact density:** 36px controls, 14px text (at ≥1024px with a mouse/trackpad; `data-density="compact"` on `AdminShell`, tokens in `app/globals.css`). Touch/phones and worker screens keep 44px and 16px.
+- **Mobile-first.** Below 1024px the theme is one step smaller (15px text, 40px controls; `app/globals.css`, 2026-11-17) so phones don't feel zoomed in; the tap screen (`/tap`, `data-density="large"`) keeps 16px / 44px+ because it is used one-handed at the door. High contrast everywhere. Filters on phones sit behind a **Filter** button (`components/FilterSheet.tsx`).
+- **Admin/manager desktop uses compact density:** 36px controls, 14px text (at ≥1024px with a mouse/trackpad; `data-density="compact"` on `AdminShell`, tokens in `app/globals.css`). Below 1024px: 40px and 15px (tap screen 44px and 16px).
 - Use shadcn components (button, card, input, label, table, dialog, badge, select, sonner). Toasts via `sonner`.
 - Plain language in UI copy ("Clocked in", "You're not registered yet. Ask your manager to add you.").
 - **Every UI text goes through `t("English text")`** (`const t = useT()` in client components, `getServerT()` in server pages): the English text is the key, German is looked up in `lib/i18n/de.ts` (no library). Write whole sentences with `{placeholders}` (never glue fragments together: German word order differs), `t.plural(n, "{n} day", "{n} days")` for counts, `t.rich("…<b>not</b>…", …)` for bold parts, `t.message(text)` for English sentences that come from the server. Use `formatWeekday/formatMonth/formatDateRange(…, t.locale)` for day and month names. Add the German line when you add an English text, and add the file to `TRANSLATED` in `lib/i18n/index.test.ts` (the test fails on a missing German line, a lost placeholder or an informal "du"). Data people typed (reasons, notes, names) is never translated.
