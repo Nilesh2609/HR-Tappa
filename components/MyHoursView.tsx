@@ -4,13 +4,16 @@ import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import {
   Check,
+  ChevronRight,
   ClipboardList,
   Clock,
   Coffee,
   LogOut,
   Settings,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useState } from "react";
+import { ShiftReceipt } from "@/components/TapScreen";
+import { greeting, lastOutWords } from "@/lib/relative";
 import { api } from "@/convex/_generated/api";
 import Link from "next/link";
 import { BrandBar } from "@/components/BrandBar";
@@ -85,6 +88,8 @@ export function MyHoursView({
     for (const p of dayBreakdown(list, now).shifts) pay.set(p.shift._id, p);
   const worked = (s: Shift) => pay.get(s._id)?.netMs ?? 0;
   const onBreakSince = current ? pay.get(current._id)?.openBreakSince : undefined;
+  const [receiptOpen, setReceiptOpen] = useState(false);
+  const closeReceipt = useCallback(() => setReceiptOpen(false), []);
 
   const todayKey = berlinDateKey(now);
   // The calendar's month and the chosen day (today to start with). The chosen day is shown in
@@ -191,7 +196,7 @@ export function MyHoursView({
           </div>
           {name && (
             <p className="label-mono min-w-0 truncate pb-0.5 text-sm text-muted-foreground">
-              {name.split(" ")[0]}
+              {greeting(now, name, t)}
             </p>
           )}
         </div>
@@ -216,71 +221,98 @@ export function MyHoursView({
                     : "border-y border-foreground py-4"
               }
             >
-              <div className="flex items-start gap-3">
-                <Stamp>
-                  {onBreakSince !== undefined ? (
-                    <Coffee className="size-7" />
-                  ) : current ? (
-                    <Check className="size-7" strokeWidth={3} />
-                  ) : (
-                    <Clock className="size-7" />
-                  )}
-                </Stamp>
-                <div className="min-w-0">
-                  <p
-                    className={`label-mono text-sm ${current ? "" : "text-muted-foreground"}`}
-                  >
-                    {current
-                      ? `${onBreakSince !== undefined ? t("Status: On break") : t("Status: In")}${current.locationName ? ` · ${current.locationName}` : ""}`
-                      : t("Status: Out")}
-                  </p>
-                  <p className="text-2xl leading-tight font-bold">
-                    {onBreakSince !== undefined
-                      ? t("On break since {time}", {
-                          time: formatTime(onBreakSince),
-                        })
-                      : current
-                        ? t("Clocked in since {time}", {
-                            time: formatTime(current.clockIn),
+              {(() => {
+                const body = (
+                <div className="flex items-start gap-3">
+                  <Stamp>
+                    {onBreakSince !== undefined ? (
+                      <Coffee className="size-7" />
+                    ) : current ? (
+                      <Check className="size-7" strokeWidth={3} />
+                    ) : (
+                      <Clock className="size-7" />
+                    )}
+                  </Stamp>
+                  <div className="min-w-0">
+                    <p
+                      className={`label-mono text-sm ${current ? "" : "text-muted-foreground"}`}
+                    >
+                      {current
+                        ? `${onBreakSince !== undefined ? t("Status: On break") : t("Status: In")}${current.locationName ? ` · ${current.locationName}` : ""}`
+                        : t("Status: Out")}
+                    </p>
+                    <p className="text-2xl leading-tight font-bold">
+                      {onBreakSince !== undefined
+                        ? t("On break since {time}", {
+                            time: formatTime(onBreakSince),
                           })
-                        : t("Not clocked in")}
-                  </p>
-                  <p
-                    className={
-                      current ? "text-lg" : "text-lg text-muted-foreground"
-                    }
-                  >
-                    {onBreakSince !== undefined
-                      ? t("Break {break} · worked {worked} so far", {
-                          break: formatDuration(now - onBreakSince),
-                          worked: formatDuration(worked(current!)),
-                        })
-                      : current
-                        ? t("{worked} worked so far", {
-                            worked: formatDuration(worked(current)),
-                          })
-                        : lastOut !== undefined
-                          ? t("Last out {time} on {date}", {
-                              time: formatTime(lastOut),
-                              date: formatDate(lastOut),
+                        : current
+                          ? t("Clocked in since {time}", {
+                              time: formatTime(current.clockIn),
                             })
-                          : shifts.length === 0
-                            ? t("No shifts yet")
-                            : t("Tap the sticker to clock in")}
-                  </p>
-                  {/* How it works, in one quiet line (was a separate paragraph). */}
-                  <p
-                    className={`mt-1 text-sm ${current ? "opacity-90" : "text-muted-foreground"}`}
-                  >
-                    {onBreakSince !== undefined
-                      ? t("Tap the sticker when your break is over.")
-                      : current
-                        ? t("Tap the sticker again for a break or to clock out.")
-                        : t("Tap your phone on the sticker at the entrance.")}
-                  </p>
+                          : t("Not clocked in")}
+                    </p>
+                    <p
+                      className={
+                        current ? "text-lg" : "text-lg text-muted-foreground"
+                      }
+                    >
+                      {onBreakSince !== undefined
+                        ? t("Break {break} · worked {worked} so far", {
+                            break: formatDuration(now - onBreakSince),
+                            worked: formatDuration(worked(current!)),
+                          })
+                        : current
+                          ? t("{worked} worked so far", {
+                              worked: formatDuration(worked(current)),
+                            })
+                          : lastOut !== undefined
+                            ? lastOutWords(lastOut, now, t)
+                            : shifts.length === 0
+                              ? t("No shifts yet")
+                              : t("Tap the sticker to clock in")}
+                    </p>
+                    {/* How it works, in one quiet line (was a separate paragraph). */}
+                    <p
+                      className={`mt-1 text-sm ${current ? "opacity-90" : "text-muted-foreground"}`}
+                    >
+                      {onBreakSince !== undefined
+                        ? t("Tap the sticker when your break is over.")
+                        : current
+                          ? t("Tap the sticker again for a break or to clock out.")
+                          : t("Tap your phone on the sticker at the entrance.")}
+                    </p>
+                  </div>
                 </div>
-              </div>
+                );
+                // Clocked in or on a break: the whole band opens the tap receipt again
+                // (Nilesh 2026-11-20), with a chevron as the only extra sign.
+                return current ? (
+                  <button
+                    type="button"
+                    onClick={() => setReceiptOpen(true)}
+                    aria-haspopup="dialog"
+                    title={t("Show my clock-in receipt")}
+                    className="flex w-full items-center gap-2 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-current"
+                  >
+                    <span className="min-w-0 flex-1">{body}</span>
+                    <ChevronRight aria-hidden className="size-6 shrink-0 opacity-80" />
+                    <span className="sr-only">{t("Show my clock-in receipt")}</span>
+                  </button>
+                ) : (
+                  body
+                );
+              })()}
             </section>
+            {receiptOpen && current && (
+              <ShiftReceipt
+                clockIn={current.clockIn}
+                placeName={current.locationName}
+                person={name}
+                onBreakSince={onBreakSince}
+                onClose={closeReceipt}
+              />
+            )}
 
             {dayMs >= DAILY_WARN_MS && (
               <p

@@ -979,6 +979,7 @@ function Screen({
   actions,
   hoursLink = true,
   recorded = false,
+  onClose,
   children,
 }: {
   tone: keyof typeof TONES;
@@ -991,6 +992,7 @@ function Screen({
   actions?: ReactNode; // main buttons (bottom, thumb zone)
   hoursLink?: boolean;
   recorded?: boolean; // true when this screen shows a tap that was saved
+  onClose?: () => void; // opened again from My shifts: the bottom button closes it instead
   children?: ReactNode;
 }) {
   const t = useT();
@@ -1050,7 +1052,16 @@ function Screen({
       </div>
       <div className="mx-auto flex w-full max-w-md flex-col gap-3">
         {actions}
-        {hoursLink && (
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            autoFocus
+            className="inline-flex h-14 w-full items-center justify-center border-2 border-current text-xl font-semibold focus-visible:outline-current"
+          >
+            {t("See my shifts")}
+          </button>
+        ) : hoursLink && (
           <Link
             href="/me"
             className="inline-flex h-14 w-full items-center justify-center border-2 border-current text-xl font-semibold focus-visible:outline-current"
@@ -1101,5 +1112,73 @@ function BigButton({
     >
       {children}
     </Button>
+  );
+}
+
+/**
+ * The clock-in receipt again, opened from My shifts (Nilesh 2026-11-20: the red screen was gone
+ * once you left it). Same layout and words as the tap result; nothing is recorded by opening it.
+ * Full screen over the page; "See my shifts" or Escape closes it.
+ */
+export function ShiftReceipt({
+  clockIn,
+  placeName,
+  person,
+  onBreakSince,
+  onClose,
+}: {
+  clockIn: number;
+  placeName?: string;
+  person?: string;
+  onBreakSince?: number;
+  onClose: () => void;
+}) {
+  const t = useT();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={onBreakSince !== undefined ? t("On break") : t("Clocked in")}
+      data-density="large"
+      className="fixed inset-0 z-50 flex flex-col overflow-y-auto"
+    >
+      {onBreakSince !== undefined ? (
+        <Screen
+          tone="out"
+          icon={<Coffee aria-hidden className="size-7" />}
+          title={t("On break")}
+          hero={formatTime(onBreakSince)}
+          heroLabel={t("Break started")}
+          person={person}
+          recorded
+          facts={[
+            [t("In since"), formatTime(clockIn)],
+            [t("Place"), placeName],
+          ]}
+          onClose={onClose}
+        />
+      ) : (
+        <Screen
+          tone="in"
+          icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
+          title={t("Clocked in")}
+          hero={formatTime(clockIn)}
+          person={person}
+          recorded
+          facts={[
+            [t("Place"), placeName],
+            [t("Date"), formatDate(clockIn)],
+          ]}
+          onClose={onClose}
+        />
+      )}
+    </div>
   );
 }

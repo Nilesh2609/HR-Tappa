@@ -571,7 +571,7 @@ export function HoursCards({
             key={day.date}
             aria-label={`${formatWeekday(day.first, t.locale)} ${formatDateKey(day.date)}`}
             aria-current={day.date === today ? "date" : undefined}
-            className="border-t border-foreground"
+            className={`border-t border-foreground ${day.date === today ? "bg-today-row" : ""}`}
           >
             <h3>
               <button

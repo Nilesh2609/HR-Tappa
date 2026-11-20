@@ -33,6 +33,7 @@
   --color-muted: var(--muted);
   --color-table-head: var(--table-head);
   --color-table-head-today: var(--table-head-today);
+  --color-today-row: var(--today-row);
   --color-page-head: var(--page-head);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
@@ -78,6 +79,9 @@
      text is ink (15:1), maroon "Today" 8:1. Today's column is a step darker in the band. */
   --table-head: #e1e0dc;
   --table-head-today: #d2d0ca;
+  /* Today's rows (Timesheet, Nilesh 2026-11-20): maroon at ~7% on paper, so today stands
+     out without more words; ink text stays ~14:1 on it. */
+  --today-row: #f1e3e0;
   /* Page header band: a lighter step than --table-head, so it never reads as a table head
      glued above the toolbar (muted text 6:1, ink 15:1 on it). */
   --page-head: #e9e8e3;
@@ -118,6 +122,7 @@
   --border: oklch(1 0 0 / 10%);
   --table-head: oklch(0.25 0 0);
   --table-head-today: oklch(0.32 0 0);
+  --today-row: oklch(0.27 0.04 25);
   --page-head: oklch(0.22 0 0);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
