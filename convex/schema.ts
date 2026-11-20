@@ -115,6 +115,20 @@ export default defineSchema({
         declaredBreakMin: v.optional(v.number()),
       }),
     ),
+    // "Did you start earlier?" (Nilesh 2026-11-20): the worker tapped in late for a planned
+    // shift and says when they really started. Nothing changes until an admin decides: approve
+    // = clockIn becomes `at` (an audited admin edit, rule 7); decline = clockIn stays. Missing =
+    // never asked.
+    startClaim: v.optional(
+      v.object({
+        at: v.number(), // the start they asked for (UTC ms, before clockIn)
+        askedAt: v.number(), // server time of the request
+        planStart: v.optional(v.number()), // the planned start they were late for
+        decided: v.optional(
+          v.object({ approved: v.boolean(), by: v.id("employees"), at: v.number() }),
+        ),
+      }),
+    ),
     // Id the /tap page made for the tap that clocked this shift in / out. A "Try again" after
     // an answer got lost sends the same id, so the tap is never recorded twice.
     tapInId: v.optional(v.string()),

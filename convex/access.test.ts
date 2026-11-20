@@ -55,6 +55,7 @@ function cases(): Case[] {
     // Everyone signed in (own data only).
     { name: "shifts.tap", level: "employee", call: (c) => c.mutation(api.shifts.tap, { token: TOKENS.gasthaus }) },
     { name: "shifts.mine", level: "employee", call: (c) => c.query(api.shifts.mine, {}) },
+    { name: "shifts.claimStart", level: "employee", call: (c) => c.mutation(api.shifts.claimStart, { shiftId, time: "08:00" }) },
     { name: "shifts.declareBreak", level: "employee", call: (c) => c.mutation(api.shifts.declareBreak, { shiftId, minutes: 30 }) },
     { name: "rota.myCalendar", level: "employee", call: (c) => c.query(api.rota.myCalendar, plan) },
     { name: "employees.setMyLanguage", level: "employee", call: (c) => c.mutation(api.employees.setMyLanguage, { language: "de" }) },
@@ -73,6 +74,8 @@ function cases(): Case[] {
     // Admins only (hours, staff, stickers, dashboard).
     { name: "shifts.openNow", level: "admin", call: (c) => c.query(api.shifts.openNow, {}) },
     { name: "shifts.list", level: "employee", call: (c) => c.query(api.shifts.list, plan) },
+    { name: "shifts.startRequests", level: "admin", call: (c) => c.query(api.shifts.startRequests, { from: 0 }) },
+    { name: "shifts.decideStart", level: "admin", call: (c) => c.mutation(api.shifts.decideStart, { shiftId, approve: false, seenClockIn: 0, reason: "x" }) },
     { name: "shifts.longDays", level: "admin", call: (c) => c.query(api.shifts.longDays, {}) },
     { name: "shifts.dayDetail", level: "admin", call: (c) => c.query(api.shifts.dayDetail, { employeeId: s.other, date: "2026-11-10" }) },
     { name: "shifts.confirmLongDay", level: "admin", call: (c) => c.mutation(api.shifts.confirmLongDay, { employeeId: s.other, date: "2026-11-09", reason: "Busy evening", seenTotalMs: 0 }) },

@@ -535,3 +535,74 @@ describe('"Break taken?" after clock-out (declared break)', () => {
     await expect(declare(open._id, 30)).rejects.toThrow(/manager/);
   });
 });
+
+describe("forgot to tap in: \"Did you start earlier?\" (2026-11-20)", () => {
+  const plan = () =>
+    insertPlan(t, s.worker, s.gasthaus, START, START + 8 * HOUR, s.manager);
+
+  it("asks only when the tap comes more than 15 min after a planned start here", async () => {
+    await plan();
+    setNow(START + 10 * MINUTE);
+    const onTime = await tap();
+    expect(onTime).toMatchObject({ status: "clocked_in" });
+    expect("latePlanStart" in onTime && onTime.latePlanStart).toBeFalsy();
+  });
+
+  it("a late tap returns the planned start; the request changes nothing until an admin decides", async () => {
+    await plan();
+    setNow(START + 2 * HOUR);
+    const r = await tap();
+    expect(r).toMatchObject({ status: "clocked_in", latePlanStart: START });
+    const shiftId = (r as unknown as { shiftId: never }).shiftId;
+    await s.as(s.worker).mutation(api.shifts.claimStart, { shiftId, time: "08:00" });
+    let [shift] = await allShifts(t);
+    expect(shift.clockIn).toBe(START + 2 * HOUR); // rule 1: still the server's tap time
+    expect(shift.startClaim).toMatchObject({ at: START, planStart: START });
+
+    // Someone else can't ask for this shift; a time after the tap is refused.
+    await expect(
+      s.as(s.other).mutation(api.shifts.claimStart, { shiftId, time: "08:00" }),
+    ).rejects.toThrow(/isn't there/);
+    await expect(
+      s.as(s.worker).mutation(api.shifts.claimStart, { shiftId, time: "11:00" }),
+    ).rejects.toThrow();
+
+    const pending = await s.as(s.admin).query(api.shifts.startRequests, { from: START - HOUR });
+    expect(pending).toHaveLength(1);
+
+    await s.as(s.admin).mutation(api.shifts.decideStart, {
+      shiftId,
+      approve: true,
+      seenClockIn: START + 2 * HOUR,
+      reason: "Forgot to tap in",
+    });
+    [shift] = await allShifts(t);
+    expect(shift.clockIn).toBe(START);
+    expect(shift.originalClockIn).toBe(START + 2 * HOUR); // rule 7
+    expect(shift.editedBy).toBe(s.admin);
+    expect(shift.history?.at(-1)).toMatchObject({ action: "edit", clockIn: START });
+    expect(await s.as(s.admin).query(api.shifts.startRequests, { from: START - HOUR })).toHaveLength(0);
+    // Decided: the worker can't ask again.
+    await expect(
+      s.as(s.worker).mutation(api.shifts.claimStart, { shiftId, time: "07:30" }),
+    ).rejects.toThrow(/already looked/);
+  });
+
+  it("declining keeps the tap-in time and records the decision", async () => {
+    await plan();
+    setNow(START + HOUR);
+    const r = await tap();
+    const shiftId = (r as unknown as { shiftId: never }).shiftId;
+    await s.as(s.worker).mutation(api.shifts.claimStart, { shiftId, time: "08:00" });
+    await s.as(s.admin).mutation(api.shifts.decideStart, {
+      shiftId,
+      approve: false,
+      seenClockIn: START + HOUR,
+      reason: "",
+    });
+    const [shift] = await allShifts(t);
+    expect(shift.clockIn).toBe(START + HOUR);
+    expect(shift.editedBy).toBeUndefined();
+    expect(shift.startClaim?.decided).toMatchObject({ approved: false, by: s.admin });
+  });
+});

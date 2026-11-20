@@ -257,6 +257,12 @@ export function ShiftTags({ row: r, now }: { row: HoursRow; now: number }) {
       {f.onBreak && !r.voided && <StateTag tone="live">{t("On break")}</StateTag>}
       {!f.onBreak && f.hasBreak && !r.voided && <StateTag tone="info">{t("Break")}</StateTag>}
       {f.stale && !r.voided && <StateTag tone="action">{t("Forgot to clock out")}</StateTag>}
+      {r.startAsked !== undefined && !r.voided && (
+        // "Started earlier?" request waiting on the Dashboard (Nilesh 2026-11-20).
+        <StateTag tone="action">
+          {t("Says started {time}", { time: formatTime(r.startAsked) })}
+        </StateTag>
+      )}
       {r.source === "manual" && <StateTag tone="info">{t("Added by hand")}</StateTag>}
       {r.source === "nfc" && r.edited && !r.voided && (
         <StateTag tone="info">{t("Edited")}</StateTag>

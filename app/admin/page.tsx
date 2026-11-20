@@ -94,11 +94,42 @@ export default function AdminDashboard() {
     api.shifts.longDays,
     now === null ? {} : { now: Math.floor(now / 300_000) * 300_000 },
   );
+  // "Started earlier?" requests from the last 31 days (page clock, rounded like longDays).
+  const startRequests = useQuery(
+    api.shifts.startRequests,
+    now === null ? "skip" : { from: Math.floor(now / 300_000) * 300_000 - 31 * 86_400_000 },
+  );
+  const decideStart = useMutation(api.shifts.decideStart);
+  const [deciding, setDeciding] = useState<string | null>(null);
   const [checkDay, setCheckDay] = useState<LongDay | null>(null);
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
   const [notComing, setNotComing] = useState<NotComingPlan | null>(null);
   const setAbsence = useMutation(api.rota.setAbsence);
+
+  async function decide(
+    r: NonNullable<typeof startRequests>[number],
+    approve: boolean,
+  ) {
+    setDeciding(r.shiftId);
+    try {
+      await decideStart({
+        shiftId: r.shiftId,
+        approve,
+        seenClockIn: r.clockIn,
+        reason: t("Forgot to tap in; start time asked by them, confirmed"),
+      });
+      toast.success(
+        approve
+          ? t("{name}'s start is now {time}.", { name: r.name, time: formatTime(r.at) })
+          : t("Kept {name}'s tap-in time ({time}).", { name: r.name, time: formatTime(r.clockIn) }),
+      );
+    } catch (err) {
+      toast.error(t.message(errorMessage(err)));
+    } finally {
+      setDeciding(null);
+    }
+  }
 
   async function undoAbsence(id: Id<"plannedShifts">, message: string) {
     try {
@@ -156,7 +187,7 @@ export default function AdminDashboard() {
   const notIn = late.filter((r) => r.status === "working");
   const notInInfo = late.filter((r) => r.status !== "working");
   const attentionCount =
-    attention.length + notIn.length + (longDays?.length ?? 0);
+    attention.length + notIn.length + (longDays?.length ?? 0) + (startRequests?.length ?? 0);
   const infoCount = nearLimit.length + notInInfo.length;
 
   const placeList = places.map((p) => ({ _id: p._id, name: p.name }));
@@ -439,6 +470,57 @@ export default function AdminDashboard() {
             ) : (
               <ul className="flex flex-col">
                 {notIn.map((r) => notInItem(r, true))}
+                {(startRequests ?? []).map((r) => (
+                  // Forgot to tap in (Nilesh 2026-11-20): they say when they really started.
+                  <AttentionItem
+                    key={`start-${r.shiftId}`}
+                    urgent
+                    state={t("Started earlier?")}
+                    place={r.locationName}
+                    name={r.name}
+                    detail={
+                      r.planStart !== undefined
+                        ? t.rich(
+                            "Tapped in at <b>{tapped}</b>, says they started at <b>{asked}</b> (planned {planned})",
+                            BOLD,
+                            {
+                              tapped: timeWords(r.clockIn, now, t),
+                              asked: formatTime(r.at),
+                              planned: formatTime(r.planStart),
+                            },
+                          )
+                        : t.rich("Tapped in at <b>{tapped}</b>, says they started at <b>{asked}</b>", BOLD, {
+                            tapped: timeWords(r.clockIn, now, t),
+                            asked: formatTime(r.at),
+                          })
+                    }
+                    actions={
+                      <>
+                        <Button
+                          variant="outline"
+                          className={ROW_BUTTON}
+                          disabled={deciding === r.shiftId}
+                          aria-label={t("Keep {name}'s tap-in time", { name: r.name })}
+                          onClick={() => void decide(r, false)}
+                        >
+                          {t("Keep tap-in")}
+                        </Button>
+                        <Button
+                          variant="brand"
+                          className={ROW_BUTTON}
+                          disabled={deciding === r.shiftId}
+                          aria-label={t("Confirm {name} started at {time}", {
+                            name: r.name,
+                            time: formatTime(r.at),
+                          })}
+                          onClick={() => void decide(r, true)}
+                        >
+                          {t("Confirm {time}", { time: formatTime(r.at) })}
+                        </Button>
+                      </>
+                    }
+                  />
+                ))}
                 {attention.map((s) => {
                   const forgot = now - s.clockIn > STALE_OPEN_MS;
                   return (
