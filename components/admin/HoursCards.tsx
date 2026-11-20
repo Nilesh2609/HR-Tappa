@@ -257,6 +257,12 @@ export function ShiftTags({ row: r, now }: { row: HoursRow; now: number }) {
       {f.onBreak && !r.voided && <StateTag tone="live">{t("On break")}</StateTag>}
       {!f.onBreak && f.hasBreak && !r.voided && <StateTag tone="info">{t("Break")}</StateTag>}
       {f.stale && !r.voided && <StateTag tone="action">{t("Forgot to clock out")}</StateTag>}
+      {r.startAsked !== undefined && !r.voided && (
+        // "Started earlier?" request waiting on the Dashboard (Nilesh 2026-11-20).
+        <StateTag tone="action">
+          {t("Says started {time}", { time: formatTime(r.startAsked) })}
+        </StateTag>
+      )}
       {r.source === "manual" && <StateTag tone="info">{t("Added by hand")}</StateTag>}
       {r.source === "nfc" && r.edited && !r.voided && (
         <StateTag tone="info">{t("Edited")}</StateTag>
@@ -576,7 +582,7 @@ export function HoursCards({
             key={day.date}
             aria-label={`${formatWeekday(day.first, t.locale)} ${formatDateKey(day.date)}`}
             aria-current={day.date === today ? "date" : undefined}
-            className={`border-t border-foreground ${day.date === today ? "bg-today-row" : ""}`}
+            className={`border-t border-foreground ${day.date === today ? "bg-today-row [--pin-bg:var(--today-row)]" : ""}`}
           >
             <h3>
               <button
@@ -671,6 +677,9 @@ const PHONE_COLS = {
 const PIN = "self-stretch flex items-center pl-2";
 // A block as wide as the screen, pinned to the left edge: day lines, opened details and the
 // second line of a planned row stay readable however far the table is scrolled.
+// Pinned cells cover what scrolls under them, so they need a background: paper, or today's
+// tint inside today's day block (--pin-bg is set there).
+const PIN_BG = "bg-[var(--pin-bg,var(--background))]";
 const VIEW = "sticky left-0 w-[calc(100vw-2rem)] max-w-full";
 
 /** The column header band above the phone table. */
@@ -756,7 +765,7 @@ function ShiftItem({
       <div className={`min-h-11 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
         {readOnly ? (
           <>
-            <span className={`${PIN} gap-1.5 text-sm whitespace-nowrap tabular-nums ${open ? "bg-muted" : "bg-background"} ${strike}`}>
+            <span className={`${PIN} gap-1.5 text-sm whitespace-nowrap tabular-nums ${open ? "bg-muted" : PIN_BG} ${strike}`}>
               {timeRange(r)}
               {needs && <NeedsMark />}
             </span>
@@ -764,7 +773,7 @@ function ShiftItem({
           </>
         ) : (
           <>
-            <span className={`${PIN} min-w-0 gap-1.5 ${open ? "bg-muted" : "bg-background"}`}>
+            <span className={`${PIN} min-w-0 gap-1.5 ${open ? "bg-muted" : PIN_BG}`}>
               <span className={`truncate text-base font-medium ${strike}`}>{r.name}</span>
               {needs && <NeedsMark />}
             </span>
@@ -852,14 +861,14 @@ function PlanItem({
       <div className={`min-h-11 ${readOnly ? PHONE_COLS.own : PHONE_COLS.all}`}>
         {readOnly ? (
           <>
-            <span className={`${PIN} bg-background text-sm whitespace-nowrap tabular-nums`}>
+            <span className={`${PIN} ${PIN_BG} text-sm whitespace-nowrap tabular-nums`}>
               {planTimes(p, t)}
             </span>
             <span>{p.locationName && <PlaceTags names={[p.locationName]} />}</span>
           </>
         ) : (
           <>
-            <span className={`${PIN} min-w-0 bg-background`}>
+            <span className={`${PIN} min-w-0 ${PIN_BG}`}>
               <span className="truncate text-base font-medium text-foreground">{p.name}</span>
             </span>
             <span>{p.locationName && <PlaceTags names={[p.locationName]} />}</span>

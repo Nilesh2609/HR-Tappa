@@ -145,6 +145,7 @@ describe("shared 10-hour sentences", () => {
 /** Files whose screens are translated (grows with each phase). */
 const TRANSLATED = [
   "lib/relative.ts",
+  "components/timesheet/PaperSheets.tsx",
   "components/TapScreen.tsx",
   "components/MyHoursView.tsx",
   "components/WorkerCalendar.tsx",

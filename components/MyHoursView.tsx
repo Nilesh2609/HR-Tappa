@@ -311,6 +311,23 @@ export function MyHoursView({
                 person={name}
                 onBreakSince={onBreakSince}
                 onClose={closeReceipt}
+                startedEarlier={(() => {
+                  // Same rule as the tap: tapped in 15+ min after a plan here that hadn't ended.
+                  const late = calendar?.planned.find(
+                    (p) =>
+                      p.locationName === current.locationName &&
+                      p.start <= current.clockIn - 15 * 60_000 &&
+                      p.end > current.clockIn &&
+                      current.clockIn - p.start <= 16 * 3_600_000,
+                  );
+                  if (current.startClaim === undefined && (late === undefined || current.changedByManager))
+                    return undefined;
+                  return {
+                    shiftId: current._id,
+                    planStart: late?.start,
+                    asked: current.startClaim,
+                  };
+                })()}
               />
             )}
 
