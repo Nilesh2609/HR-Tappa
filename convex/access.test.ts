@@ -86,7 +86,7 @@ function cases(): Case[] {
     { name: "employees.setActive", level: "admin", call: (c) => c.mutation(api.employees.setActive, { id: s.other, active: false }) },
     { name: "locations.list", level: "admin", call: (c) => c.query(api.locations.list, {}) },
     { name: "locations.create", level: "admin", call: (c) => c.mutation(api.locations.create, { name: "Office" }) },
-    { name: "locations.rotateToken", level: "admin", call: (c) => c.mutation(api.locations.rotateToken, { id: s.hotel }) },
+    { name: "locations.rotateToken", level: "admin", call: (c) => c.mutation(api.locations.rotateToken, { id: s.hotel, password: "HRSM2026" }) },
     { name: "rota.plannedRange", level: "employee", call: (c) => c.query(api.rota.plannedRange, { from: "2026-11-09", to: "2026-11-15" }) },
     { name: "report.activity", level: "admin", call: (c) => c.query(api.report.activity, { from: "2026-11-09", to: "2026-11-15", now: 1_800_000_000_000 }) },
     { name: "rota.today", level: "admin", call: (c) => c.query(api.rota.today, { date: "2026-11-10" }) },
@@ -391,5 +391,23 @@ describe("Settings: language", () => {
     await expect(
       s.as(s.worker).mutation(api.employees.setMyLanguage, { language: "fr" as never }),
     ).rejects.toThrow();
+  });
+});
+
+describe("Places & stickers: Replace link needs the password (2026-11-20)", () => {
+  it("refuses a wrong password and keeps the old link working", async () => {
+    const before = await t.run((ctx) => ctx.db.get(s.hotel));
+    await expect(
+      s.as(s.admin).mutation(api.locations.rotateToken, { id: s.hotel, password: "guess" }),
+    ).rejects.toThrow(/Wrong password/);
+    const after = await t.run((ctx) => ctx.db.get(s.hotel));
+    expect(after?.tagToken).toBe(before?.tagToken);
+  });
+
+  it("replaces the link with the right password", async () => {
+    const token = await s
+      .as(s.admin)
+      .mutation(api.locations.rotateToken, { id: s.hotel, password: "HRSM2026" });
+    expect(token).not.toBe(TOKENS.hotel);
   });
 });

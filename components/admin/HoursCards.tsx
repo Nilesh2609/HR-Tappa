@@ -576,7 +576,7 @@ export function HoursCards({
             key={day.date}
             aria-label={`${formatWeekday(day.first, t.locale)} ${formatDateKey(day.date)}`}
             aria-current={day.date === today ? "date" : undefined}
-            className="border-t border-foreground"
+            className={`border-t border-foreground ${day.date === today ? "bg-today-row" : ""}`}
           >
             <h3>
               <button
@@ -584,7 +584,7 @@ export function HoursCards({
                 aria-expanded={open}
                 aria-controls={listId}
                 onClick={() => setOpened((o) => ({ ...o, [day.date]: !open }))}
-                className="block w-full bg-page-head text-left hover:bg-table-head focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+                className={`block w-full ${day.date === today ? "bg-today-row" : "bg-page-head"} text-left hover:bg-table-head focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring`}
               >
                 <span className={`${VIEW} flex min-h-11 items-center gap-2 py-1.5 pl-2`}>
                 {/* The date stands out on the table-head band (Nilesh 2026-11-17), so each day

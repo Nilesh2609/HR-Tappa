@@ -934,7 +934,7 @@ function ShiftRow({
     <>
       <TableRow
         onClick={rowToggleClick(toggle)}
-        className={`cursor-pointer [&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
+        className={`cursor-pointer [&>td]:align-top ${isToday ? "bg-today-row hover:bg-today-row has-aria-expanded:bg-today-row" : ""} ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
           open ? "border-b-0" : ""
         } ${r.voided ? "text-muted-foreground line-through" : ""}`}
       >
@@ -949,7 +949,8 @@ function ShiftRow({
           {/* On every row now that Name comes first; "· Today" stays on the same line. */}
           <div className={`${LINE} gap-x-1 whitespace-nowrap`}>
             <span>{shortDate(r, withYear, t)}</span>
-            {isToday && <span className="text-brand">· {t("Today")}</span>}
+            {/* Today = the tinted row (Nilesh 2026-11-20); the word stays for screen readers. */}
+            {isToday && <span className="sr-only">· {t("Today")}</span>}
           </div>
         </TableCell>
         <TableCell>
@@ -1029,7 +1030,9 @@ function ShiftRow({
         </TableCell>
       </TableRow>
       {open && (
-        <TableRow className="bg-muted/50 hover:bg-muted/50">
+        <TableRow
+          className={isToday ? "bg-today-row hover:bg-today-row" : "bg-muted/50 hover:bg-muted/50"}
+        >
           <TableCell aria-hidden />
           <TableCell colSpan={6} className="whitespace-normal pt-0 pb-3">
             <ShiftDetails
@@ -1066,7 +1069,7 @@ function PlannedOnlyRow({
   const [y, m, d] = p.date.split("-");
   return (
     <TableRow
-      className={`text-muted-foreground [&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""}`}
+      className={`text-muted-foreground [&>td]:align-top ${isToday ? "bg-today-row hover:bg-today-row" : ""} ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""}`}
     >
       <TableCell className="font-medium text-foreground">
         <div className={LINE}>
@@ -1078,7 +1081,8 @@ function PlannedOnlyRow({
       <TableCell className="label-mono text-sm">
         <div className={`${LINE} gap-x-1 whitespace-nowrap`}>
           <span>{`${formatWeekday(p.start, t.locale)} ${d}.${m}.${withYear ? y : ""}`}</span>
-          {isToday && <span className="text-brand">· {t("Today")}</span>}
+          {/* Today = the tinted row (Nilesh 2026-11-20); the word stays for screen readers. */}
+            {isToday && <span className="sr-only">· {t("Today")}</span>}
         </div>
       </TableCell>
       <TableCell>

@@ -19,6 +19,7 @@ import {
   monthRange,
   weekDateKeys,
 } from "@/lib/time";
+import { nearDayWord, startsIn } from "@/lib/relative";
 import type { Translate } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
@@ -90,11 +91,16 @@ export function NextShift({
           tint ? "text-foreground/75" : "text-muted-foreground",
         )}
       >
-        {t("Next shift")}
+        {/* Personal words (Nilesh 2026-11-20): "Next shift · in 4h 10m", "Today · 18:00–22:00". */}
+        {(() => {
+          const soon = startsIn(next.start, now, t);
+          return soon ? t("Next shift · {when}", { when: soon }) : t("Next shift");
+        })()}
       </span>
       <span className="text-lg leading-tight font-bold tabular-nums">
-        {formatWeekday(next.start, t.locale)} {formatDate(next.start)} ·{" "}
-        {range(next, t)}
+        {nearDayWord(berlinDateKey(next.start), berlinDateKey(now), t) ??
+          `${formatWeekday(next.start, t.locale)} ${formatDate(next.start)}`}{" "}
+        · {range(next, t)}
       </span>
       {(next.locationName || next.jobName) && (
         <span className="flex flex-wrap items-baseline gap-x-2">
@@ -512,7 +518,7 @@ export function DayStatus({
         {day === today ? (
           <span className="font-bold text-brand">{t("Today")}</span>
         ) : (
-          <span className="font-bold">{dayName(day, t)}</span>
+          <span className="font-bold">{nearDayWord(day, today, t) ?? dayName(day, t)}</span>
         )}
         <span className="block text-muted-foreground">{formatDateKey(day).slice(0, 5)}</span>
       </p>

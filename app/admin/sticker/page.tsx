@@ -420,21 +420,31 @@ function ReplaceDialog({
   const t = useT();
   const rotate = useMutation(api.locations.rotateToken);
   const [rotating, setRotating] = useState(false);
+  const [password, setPassword] = useState("");
+  const [wrong, setWrong] = useState<string | null>(null);
+  const close = () => {
+    setPassword("");
+    setWrong(null);
+    onClose();
+  };
 
-  async function makeNew() {
+  async function makeNew(e: FormEvent) {
+    e.preventDefault();
     if (place === null) return;
     setRotating(true);
+    setWrong(null);
     try {
-      await rotate({ id: place._id });
+      await rotate({ id: place._id, password });
       toast.success(
         t(
           "New link for {name}. The old sticker no longer works: write the new link onto it now.",
           { name: place.name },
         ),
       );
-      onClose();
+      close();
     } catch (err) {
-      toast.error(t.message(errorMessage(err)));
+      // Wrong password: say so under the field, keep the dialog open.
+      setWrong(t.message(errorMessage(err)));
     } finally {
       setRotating(false);
     }
@@ -444,38 +454,66 @@ function ReplaceDialog({
     <Dialog
       open={place !== null}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) close();
       }}
     >
       <DialogContent>
-        <DialogHeader>
-          <DialogTitle>
-            {t("Replace the {name} link?", { name: place?.name ?? "" })}
-          </DialogTitle>
-          <DialogDescription>
-            {t(
-              "The {name} sticker stops working straight away. Nobody can clock in there until you write the new link onto it. If the sticker just isn't working, this won't fix it: try the “Sticker not working?” steps first. Other places and hours already recorded are not affected.",
-              { name: place?.name ?? "" },
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            className="h-11 px-5 text-base"
-            onClick={onClose}
-          >
-            {t("Cancel")}
-          </Button>
-          <Button
-            variant="destructive"
-            className="h-11 px-5 text-base"
-            onClick={makeNew}
-            disabled={rotating}
-          >
-            {rotating ? t("Replacing…") : t("Replace link")}
-          </Button>
-        </DialogFooter>
+        <form onSubmit={makeNew} className="contents">
+          <DialogHeader>
+            <DialogTitle>
+              {t("Replace the {name} link?", { name: place?.name ?? "" })}
+            </DialogTitle>
+            <DialogDescription>
+              {t(
+                "The {name} sticker stops working straight away. Nobody can clock in there until you write the new link onto it. If the sticker just isn't working, this won't fix it: try the “Sticker not working?” steps first. Other places and hours already recorded are not affected.",
+                { name: place?.name ?? "" },
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {/* Guardrail (Nilesh 2026-11-20): the password is checked on the server. */}
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="replace-password">{t("Password")}</Label>
+            <Input
+              id="replace-password"
+              type="password"
+              autoComplete="off"
+              autoFocus
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setWrong(null);
+              }}
+              aria-invalid={wrong !== null}
+              aria-describedby="replace-password-help"
+              className="h-11 text-base"
+            />
+            <p
+              id="replace-password-help"
+              role={wrong ? "alert" : undefined}
+              className={wrong ? "text-sm text-destructive" : "text-sm text-muted-foreground"}
+            >
+              {wrong ?? t("Type the password to replace the link.")}
+            </p>
+          </div>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 px-5 text-base"
+              onClick={close}
+            >
+              {t("Cancel")}
+            </Button>
+            <Button
+              type="submit"
+              variant="destructive"
+              className="h-11 px-5 text-base"
+              disabled={rotating || password.trim() === ""}
+            >
+              {rotating ? t("Replacing…") : t("Replace link")}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );
