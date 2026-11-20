@@ -81,9 +81,10 @@ describe("planned shifts on screen (lib/plan)", () => {
     expect(planBreak({})).toBe("");
   });
 
-  it("quick picks per place; others keep the standard list", () => {
+  it("quick picks: the same three at every place", () => {
     expect(quickPicksFor("Gasthaus").map((p) => p.label)).toEqual(["Morning", "Evening", "Break shift"]);
     expect(quickPicksFor(" gasthaus ")[2].parts).toHaveLength(2);
-    expect(quickPicksFor("Hotel").map((p) => p.label)).toEqual(["Early", "Lunch", "Late", "Evening", "Night"]);
+    // One set for every place since 2026-11-17.
+    expect(quickPicksFor("Hotel").map((p) => p.label)).toEqual(["Morning", "Evening", "Break shift"]);
   });
 });

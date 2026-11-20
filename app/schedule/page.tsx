@@ -42,6 +42,7 @@ import {
   replanLabel,
   shiftFlag,
   type PlanFlag,
+  PlaceTags,
 } from "@/components/admin/StaffStatus";
 import {
   addDays,
@@ -79,6 +80,8 @@ type Week = FunctionReturnType<typeof api.rota.week>;
 type Plan = Week["plans"][number];
 
 /** "Mon" for a Berlin date key (in the reader's language). */
+// The phone "Status and notes" list under the days (hidden 2026-11-17; true brings it back).
+const SHOW_PHONE_PEOPLE = false;
 const dayName = (key: string, t: T) =>
   formatWeekday(berlinToUtc(key, "12:00") ?? 0, t.locale);
 /** "02.11." */
@@ -353,6 +356,15 @@ export default function SchedulePage() {
     <AdminPage>
       <PageHeader
         title={t("Schedule")}
+        // Phones: the place picker sits in the Filter dialog, so the place shown is named
+        // here, as its colour tag next to the title (Nilesh 2026-11-17).
+        status={
+          place && (
+            <span className="sm:hidden">
+              <PlaceTags names={[place.name]} />
+            </span>
+          )
+        }
         actions={
           <>
             <Button
@@ -481,17 +493,8 @@ export default function SchedulePage() {
         <>
           {/* Colour key only (Nilesh 2026-11-17: no counts line; every box carries its word). */}
           <ScheduleKey />
-          {/* Phones: the people list (status and notes) is below the days. The old summary
-              sentence above the table was removed (2026-11-15); "Everyone" in the Person
-              picker is the way back from one person. */}
-          {people.length > 0 && (
-            <a
-              href="#schedule-people"
-              className="flex min-h-11 w-fit items-center text-base text-muted-foreground underline underline-offset-4 hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none md:hidden"
-            >
-              {t("Status and notes")}
-            </a>
-          )}
+          {/* Phones: no "Status and notes" link or list (Nilesh 2026-11-17: hidden); status
+              and notes are set from the laptop week table (tap a name). */}
           {people.length === 0 && (
             <p className="text-lg md:hidden">{emptyText}</p>
           )}
@@ -725,7 +728,7 @@ export default function SchedulePage() {
 
             {/* Phones: everyone on this place's list, to set status (sick, on vacation…)
                 and read or write the note. On laptops the name in the table does this. */}
-            {shownPeople.length > 0 && (
+            {SHOW_PHONE_PEOPLE && shownPeople.length > 0 && (
               <section
                 id="schedule-people"
                 aria-labelledby="schedule-people-heading"

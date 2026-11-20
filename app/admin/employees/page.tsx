@@ -379,46 +379,15 @@ export default function EmployeesPage() {
                       </span>
                     </h2>
 
-                    {/* Phones: one ruled list per group. */}
-                    <ul className="sm:hidden">
-                      {rows.map((e) => (
-                        <li
-                          key={e._id}
-                          className="flex flex-col gap-1 border-b border-border pt-2"
-                        >
-                          <PersonName row={e} />
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="label-mono text-xs">
-                              <PlaceTags names={e.locationNames} />
-                            </span>
-                            <StatusBadge
-                              active={e.active}
-                              signedIn={e.signedIn}
-                              status={e.status}
-                              inline
-                            />
-                          </div>
-                          <PersonActions
-                            row={e}
-                            onEdit={() => openEdit(e)}
-                            onDeactivate={() => onDeactivate(e)}
-                            onReactivate={() =>
-                              changeActive(e._id, e.name, true)
-                            }
-                            className="-ml-3"
-                          />
-                        </li>
-                      ))}
-                    </ul>
-
-                    {/* Laptop: fixed column widths, so the three tables line up. Click a row
-                        to edit (a mouse shortcut; the Edit button stays for keyboards). */}
-                    <Table className="hidden table-fixed sm:table">
+                    {/* Fixed column widths, so the three tables line up. Click a row to edit (a
+                        mouse shortcut; the Edit button stays for keyboards). Phones get the same
+                        table (Nilesh 2026-11-17): it scrolls sideways, name and all. */}
+                    <Table className="min-w-[36rem] table-fixed sm:min-w-0">
                       <colgroup>
                         <col />
-                        <col className="w-48 lg:w-56" />
-                        <col className="w-40 lg:w-52" />
-                        <col className="w-56" />
+                        <col className="w-44 sm:w-48 lg:w-56" />
+                        <col className="w-28 sm:w-40 lg:w-52" />
+                        <col className="w-40 sm:w-56" />
                       </colgroup>
                       <TableHeader>
                         <TableRow>
