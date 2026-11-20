@@ -5,6 +5,7 @@ import * as employeesModule from "./employees";
 import * as healthModule from "./health";
 import * as jobsModule from "./jobs";
 import * as locationsModule from "./locations";
+import * as paperSheetsModule from "./paperSheets";
 import * as reportModule from "./report";
 import * as rotaModule from "./rota";
 import * as setupModule from "./setup";
@@ -30,6 +31,8 @@ let t: Backend;
 let s: Awaited<ReturnType<typeof seed>>;
 let planId: Id<"plannedShifts">;
 let shiftId: Id<"shifts">;
+let storageId: Id<"_storage">;
+let sheetId: Id<"paperSheets">;
 const NOW = berlin("2026-11-10", "12:00");
 
 beforeEach(async () => {
@@ -37,6 +40,10 @@ beforeEach(async () => {
   // Real rows, so calls get past argument validation and reach the auth check.
   planId = await insertPlan(t, s.other, s.gasthaus, berlin("2026-11-13", "08:00"), berlin("2026-11-13", "16:00"), s.manager);
   shiftId = await insertShift(t, s.other, s.gasthaus, NOW - 8 * HOUR, NOW - 2 * HOUR);
+  storageId = await t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "image/jpeg" })));
+  sheetId = await t.run((ctx) =>
+    ctx.db.insert("paperSheets", { storageId, from: "2026-11-09", to: "2026-11-15", uploadedBy: s.admin, uploadedAt: NOW }),
+  );
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -76,6 +83,10 @@ function cases(): Case[] {
     { name: "shifts.list", level: "employee", call: (c) => c.query(api.shifts.list, plan) },
     { name: "shifts.startRequests", level: "admin", call: (c) => c.query(api.shifts.startRequests, { from: 0 }) },
     { name: "shifts.decideStart", level: "admin", call: (c) => c.mutation(api.shifts.decideStart, { shiftId, approve: false, seenClockIn: 0, reason: "x" }) },
+    { name: "paperSheets.uploadUrl", level: "admin", call: (c) => c.mutation(api.paperSheets.uploadUrl, {}) },
+    { name: "paperSheets.list", level: "admin", call: (c) => c.query(api.paperSheets.list, plan) },
+    { name: "paperSheets.add", level: "admin", call: (c) => c.mutation(api.paperSheets.add, { storageId, ...plan }) },
+    { name: "paperSheets.remove", level: "admin", call: (c) => c.mutation(api.paperSheets.remove, { id: sheetId }) },
     { name: "shifts.longDays", level: "admin", call: (c) => c.query(api.shifts.longDays, {}) },
     { name: "shifts.dayDetail", level: "admin", call: (c) => c.query(api.shifts.dayDetail, { employeeId: s.other, date: "2026-11-10" }) },
     { name: "shifts.confirmLongDay", level: "admin", call: (c) => c.mutation(api.shifts.confirmLongDay, { employeeId: s.other, date: "2026-11-09", reason: "Busy evening", seenTotalMs: 0 }) },
@@ -111,6 +122,7 @@ describe("every public function is in the access table", () => {
       health: healthModule,
       jobs: jobsModule,
       locations: locationsModule,
+      paperSheets: paperSheetsModule,
       report: reportModule,
       rota: rotaModule,
       setup: setupModule,
@@ -412,5 +424,29 @@ describe("Places & stickers: Replace link needs the password (2026-11-20)", () =
       .as(s.admin)
       .mutation(api.locations.rotateToken, { id: s.hotel, password: "HRSM2026" });
     expect(token).not.toBe(TOKENS.hotel);
+  });
+});
+
+describe("Timesheet: photos of the paper sheet (2026-11-20)", () => {
+  it("files a photo under its period, lists it for overlapping periods, and removes it", async () => {
+    const storageId = await t.run((ctx) =>
+      ctx.storage.store(new Blob(["x"], { type: "image/jpeg" })),
+    );
+    const admin = s.as(s.admin);
+    await admin.mutation(api.paperSheets.remove, { id: sheetId }); // the shared sample photo
+    await admin.mutation(api.paperSheets.add, { storageId, from: "2026-10-21", to: "2026-11-20" });
+    expect(await admin.query(api.paperSheets.list, { from: "2026-11-09", to: "2026-11-15" })).toHaveLength(1);
+    const other = await admin.query(api.paperSheets.list, { from: "2026-11-21", to: "2026-12-20" });
+    expect(other).toHaveLength(0);
+    const [sheet] = await admin.query(api.paperSheets.list, { from: "2026-10-21", to: "2026-11-20" });
+    await admin.mutation(api.paperSheets.remove, { id: sheet._id });
+    expect(await admin.query(api.paperSheets.list, { from: "2026-10-21", to: "2026-11-20" })).toHaveLength(0);
+  });
+
+  it("refuses a file that isn't a photo", async () => {
+    const storageId = await t.run((ctx) => ctx.storage.store(new Blob(["x"], { type: "text/plain" })));
+    await expect(
+      s.as(s.admin).mutation(api.paperSheets.add, { storageId, from: "2026-10-21", to: "2026-11-20" }),
+    ).rejects.toThrow(/isn't a photo/);
   });
 });

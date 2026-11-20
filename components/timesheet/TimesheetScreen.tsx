@@ -92,6 +92,7 @@ import { AdminPage, useInAdminShell } from "@/components/admin/AdminShell";
 import { BrandBar } from "@/components/BrandBar";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { PaperSheets } from "@/components/timesheet/PaperSheets";
 import { toast } from "sonner";
 
 type Row = HoursRow;
@@ -673,6 +674,16 @@ function TimesheetView({
           </p>
         )}
       </section>
+
+      {/* Photos of the paper sheet for this period (admins; 2026-11-20). */}
+      {!own && rangeOk && effective !== null && (
+        <PaperSheets
+          from={effective.from}
+          to={effective.to}
+          locationId={place !== ALL_PLACES ? (place as Id<"locations">) : undefined}
+          places={places}
+        />
+      )}
 
       {tooMany ? (
         <p role="alert" className="py-6 text-center text-lg">
