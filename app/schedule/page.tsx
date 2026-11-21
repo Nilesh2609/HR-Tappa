@@ -776,7 +776,7 @@ export default function SchedulePage() {
           <div className="relative hidden overflow-x-auto border-t border-foreground md:block">
             {/* 58rem fits next to the sidebar on a 1280px laptop (Sunday and Hours stay in view);
                 narrower screens scroll sideways with the names pinned. */}
-            <table className="w-full min-w-[58rem] table-fixed border-collapse text-sm">
+            <table className="w-full min-w-[58rem] table-fixed border-collapse text-sm [&_:is(td,th)]:border-r [&_:is(td,th)]:border-border [&_:is(td,th):last-child]:border-r-0">
               {/* Column widths here: with table-fixed the first row decides them, and that is
                   now the summary row, not the day names. */}
               <colgroup>

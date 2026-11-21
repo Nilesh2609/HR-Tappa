@@ -671,14 +671,18 @@ const SHORT_LIST = 12;
  * widths for the header and every row so the columns line up across the collapsible days.
  * Admins: NAME | DATE | DURATION | ⌄. Own timesheet: DATE | TIME | DURATION | ⌄.
  */
+const CELLS =
+  "items-stretch divide-x divide-border [&>*]:flex [&>*]:items-center [&>*]:px-2 [&>*:last-child]:justify-center [&>*:last-child]:px-0";
 const PHONE_COLS = {
-  all: "grid grid-cols-[9rem_6.5rem_7rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
-  own: "grid grid-cols-[7.5rem_6.5rem_4.25rem_minmax(10rem,1fr)_2.75rem] items-center gap-x-2",
+  // Light vertical divider between columns (Nilesh 2026-11-21): each cell fills the row's
+  // height and carries its own padding, so the lines run top to bottom.
+  all: `grid grid-cols-[9rem_6.5rem_7rem_4.25rem_minmax(10rem,1fr)_2.75rem] ${CELLS}`,
+  own: `grid grid-cols-[7.5rem_6.5rem_4.25rem_minmax(10rem,1fr)_2.75rem] ${CELLS}`,
 };
 
 // The first column scrolls with the rest (Nilesh 2026-11-17: "name should also be
 // scrollable"); it only keeps its left padding and full-height alignment.
-const PIN = "self-stretch flex items-center pl-2";
+const PIN = "";
 // A block as wide as the screen, pinned to the left edge: day lines, opened details and the
 // second line of a planned row stay readable however far the table is scrolled.
 // Pinned cells cover what scrolls under them, so they need a background: paper, or today's
@@ -706,7 +710,7 @@ export function PhoneTableHead({ own }: { own: boolean }) {
           <span>{t("Time")}</span>
         </>
       )}
-      <span className="text-right">{t("Duration")}</span>
+      <span className="justify-end">{t("Duration")}</span>
       <span>{t("Notes")}</span>
       <span />
     </div>
@@ -785,7 +789,7 @@ function ShiftItem({
             <span className={`text-sm tabular-nums ${strike}`}>{timeRange(r, t)}</span>
           </>
         )}
-        <span className={`text-right text-sm font-semibold tabular-nums ${strike}`}>
+        <span className={`justify-end text-sm font-semibold tabular-nums ${strike}`}>
           {r.clockOut === undefined ? "–" : formatDuration(r.pay.netMs)}
         </span>
         <span className="flex flex-nowrap gap-1 overflow-hidden">
@@ -879,7 +883,7 @@ function PlanItem({
             <span className="text-sm tabular-nums">{planTimes(p, t)}</span>
           </>
         )}
-        <span className="text-right text-sm">–</span>
+        <span className="justify-end text-sm">–</span>
         <span className="flex">
           <PlanStateTag plan={p} now={now} />
         </span>
