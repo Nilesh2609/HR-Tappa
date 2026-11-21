@@ -445,6 +445,10 @@ export const de: Record<string, string> = {
     "E-Mail",
   "Role":
     "Rolle",
+  "To change your name or email, ask an admin.":
+    "Um Ihren Namen oder Ihre E-Mail-Adresse zu ändern, fragen Sie bei den Admins nach.",
+  "+{duration} so far (still clocked in)":
+    "+{duration} bisher (noch eingestempelt)",
   "To change your name or email, ask your manager.":
     "Um Ihren Namen oder Ihre E-Mail-Adresse zu ändern, fragen Sie Ihre Leitung.",
   "You've already worked {worked} {day}, over the 10-hour limit. Your manager will check it.":

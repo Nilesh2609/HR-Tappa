@@ -329,6 +329,15 @@ function TimesheetView({
     .sort((a, b) => a.name.localeCompare(b.name));
   const grandTotal = totalList.reduce((sum, tot) => sum + tot.ms, 0);
   // Totals for the people picked in the Person filter (each, even with 0h), or your own.
+  // A shift running now (not a forgotten one, > 12h): its paid time so far, per person, shown
+  // next to the total so "0h 0m" while someone is clocked in doesn't puzzle them
+  // (Hallmark manager audit 2026-11-21). Never added to the total itself.
+  const runningMs = new Map<string, number>();
+  for (const r of rows ?? []) {
+    if (r.voided || r.clockOut !== undefined || now === null) continue;
+    if (now - r.clockIn > 12 * 60 * 60 * 1000) continue;
+    runningMs.set(r.employeeId, (runningMs.get(r.employeeId) ?? 0) + r.pay.netMs);
+  }
   const picked = own
     ? // Own timesheet: every row is theirs (the server makes sure of it).
       [totalList[0] ?? { id: "me", name: me?.name ?? "", ms: 0, shifts: 0 }]
@@ -710,6 +719,19 @@ function TimesheetView({
                         {" "}
                         · {t.plural(tot.shifts, "{n} shift", "{n} shifts")}
                       </span>
+                      {(own ? [...runningMs.values()].reduce((a, b) => a + b, 0) : runningMs.get(tot.id) ?? 0) > 0 && (
+                        <span className="text-muted-foreground">
+                          {" "}
+                          ·{" "}
+                          {t("+{duration} so far (still clocked in)", {
+                            duration: formatDuration(
+                              own
+                                ? [...runningMs.values()].reduce((a, b) => a + b, 0)
+                                : runningMs.get(tot.id) ?? 0,
+                            ),
+                          })}
+                        </span>
+                      )}
                     </span>
                   </li>
                 ))}
