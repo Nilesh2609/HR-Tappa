@@ -1,6 +1,7 @@
 "use client";
 
 import { useT } from "@/components/LanguageProvider";
+import { HRMark } from "@/components/HRMark";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -27,12 +28,7 @@ export function BrandBar({
           href={href}
           className="flex min-h-11 min-w-0 items-center gap-2 outline-none min-[400px]:gap-3"
         >
-          <span
-            aria-hidden
-            className="flex size-10 shrink-0 items-center justify-center bg-brand text-lg font-bold text-brand-foreground"
-          >
-            HR
-          </span>
+          <HRMark className="size-10" />
           <span className="flex min-w-0 flex-col overflow-hidden leading-tight">
             <span className="text-base font-bold truncate min-[400px]:text-lg">
               Hotel Rennschuh
