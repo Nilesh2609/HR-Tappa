@@ -376,7 +376,7 @@ export function TapScreen() {
           {forgot !== undefined && (
             <Note label={t("Not clocked out last time")}>
               {t(
-                "You didn't clock out on {day} (in since {time}). Tell your manager what time you left.",
+                "You clocked in on {day} at {time} and didn't clock out. Tell your manager what time you left.",
                 { day: dayAndDate(forgot, t), time: formatTime(forgot) },
               )}
             </Note>

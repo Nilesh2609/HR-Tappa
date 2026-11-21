@@ -196,6 +196,28 @@ export function relativeMonthLabel(
   return n > 1 ? t("In {n} months", { n }) : t("{n} months ago", { n: -n });
 }
 
+/**
+ * The Timesheet's period in words: "This pay period", "Last pay period", "3 pay periods ago".
+ * Not "This month": My shifts uses that for the calendar month, so the two totals would share a
+ * label and disagree (Hallmark audit 2026-11-21). Keys are the months the periods end in.
+ */
+export function relativePayPeriodLabel(
+  thisMonth: string,
+  shownMonth: string,
+  t: Translate = english,
+): string {
+  const n =
+    (Number(shownMonth.slice(0, 4)) - Number(thisMonth.slice(0, 4))) * 12 +
+    Number(shownMonth.slice(5, 7)) -
+    Number(thisMonth.slice(5, 7));
+  if (n === 0) return t("This pay period");
+  if (n === 1) return t("Next pay period");
+  if (n === -1) return t("Last pay period");
+  return n > 1
+    ? t("In {n} pay periods", { n })
+    : t("{n} pay periods ago", { n: -n });
+}
+
 /** First and last date key of the month containing `key`. */
 export function monthRange(key: string): { from: string; to: string } {
   const from = `${monthKey(key)}-01`;

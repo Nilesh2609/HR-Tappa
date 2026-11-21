@@ -129,7 +129,7 @@ function Settings() {
             )}
           </dl>
           <p className="text-sm text-muted-foreground">
-            {t("To change your name or email, ask the owner.")}
+            {t("To change your name or email, ask your manager.")}
           </p>
         </section>
 
