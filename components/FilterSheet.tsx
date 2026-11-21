@@ -95,7 +95,7 @@ export function FilterSheet({
                 {t("Reset")}
               </Button>
             )}
-            <Button type="button" className="h-11 flex-1" onClick={() => setOpen(false)}>
+            <Button type="button" variant="brand" className="h-11 flex-1" onClick={() => setOpen(false)}>
               {t("Show results")}
             </Button>
           </DialogFooter>

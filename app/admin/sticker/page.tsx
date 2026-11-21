@@ -393,6 +393,7 @@ function AddPlaceDialog({
             </Button>
             <Button
               type="submit"
+              variant="brand"
               className="h-11 px-5 text-base"
               disabled={saving}
             >

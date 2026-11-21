@@ -13,14 +13,16 @@ export function Segmented<T extends string>({
   options,
   value,
   onChange,
+  even = false,
 }: {
+  even?: boolean; // full width, equal parts (dialog fields); otherwise each fits its word
   label: string; // accessible name of the group, e.g. "View"
   options: { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className={cn(segGroup, "shrink-0")}>
+    <div role="group" aria-label={label} className={cn(segGroup, even ? "w-full" : "w-fit shrink-0")}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -30,6 +32,7 @@ export function Segmented<T extends string>({
           className={cn(
             segItem,
             "px-2.5 text-sm",
+            even && "flex-1",
             value === o.value &&
               "bg-foreground font-bold text-background hover:bg-foreground",
           )}

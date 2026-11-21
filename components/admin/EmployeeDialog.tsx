@@ -210,7 +210,8 @@ function EmployeeForm({
               names={places.filter((p) => chosen.includes(p._id)).map((p) => p.name)}
             />
           )}
-          <StatusTag status={status} />
+          {/* Only when editing: on a new person the tag was a stray "WORKING" (Hallmark 2026-11-21). */}
+          {editing && <StatusTag status={status} />}
           <span className="text-sm text-muted-foreground">
             {t("They sign in with this email address to clock in.")}
           </span>
@@ -279,6 +280,7 @@ function EmployeeForm({
               ]}
               value={role}
               onChange={setRole}
+              even
             />
           </div>
         )}

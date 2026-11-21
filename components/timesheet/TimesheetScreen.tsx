@@ -1259,7 +1259,7 @@ function ExportCheckDialog({
           >
             {t("Export anyway")}
           </Button>
-          <Button className="h-11 px-5 text-base" onClick={onFix}>
+          <Button variant="brand" className="h-11 px-5 text-base" onClick={onFix}>
             {t("Fix first")}
           </Button>
         </DialogFooter>
