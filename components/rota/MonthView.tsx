@@ -244,7 +244,8 @@ export function MonthView({
                         <span className="tabular-nums">{formatTime(w.clockIn)}</span> {w.name}
                       </span>
                       <span className="label-mono truncate font-bold">
-                        {t("Worked")} · {t("not planned")}
+                        <span className="sr-only">{t("Worked")} · </span>
+                        {t("not planned")}
                       </span>
                     </span>
                   ))}

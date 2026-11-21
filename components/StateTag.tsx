@@ -12,12 +12,21 @@ export type StateTone = "live" | "action" | "info";
 
 const VARIANT = { live: "default", action: "brand", info: "outline" } as const;
 
+/** `wrap`: may break onto two lines in a narrow box (long German words; Hallmark 2026-11-21). */
+export const TAG_WRAP = "h-auto min-h-6 max-w-full py-0.5 text-left whitespace-normal";
+
 export function StateTag({
   tone,
   children,
+  wrap = false,
 }: {
   tone: StateTone;
   children: ReactNode;
+  wrap?: boolean;
 }) {
-  return <Badge variant={VARIANT[tone]}>{children}</Badge>;
+  return (
+    <Badge variant={VARIANT[tone]} className={wrap ? TAG_WRAP : undefined}>
+      {children}
+    </Badge>
+  );
 }

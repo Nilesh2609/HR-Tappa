@@ -42,10 +42,10 @@ function WorkedFlagTags({ f }: { f: ReturnType<typeof workedFlags> }) {
   const t = useT();
   if (!f.inNow && !f.noClockOut && !f.over10) return null;
   return (
-    <span className="flex flex-wrap gap-1">
-      {f.inNow && <StateTag tone="live">{t("In now")}</StateTag>}
-      {f.noClockOut && <StateTag tone="action">{t("No clock-out")}</StateTag>}
-      {f.over10 && <StateTag tone="action">{t("Over 10h")}</StateTag>}
+    <span className="flex min-w-0 flex-wrap gap-1">
+      {f.inNow && <StateTag tone="live" wrap>{t("In now")}</StateTag>}
+      {f.noClockOut && <StateTag tone="action" wrap>{t("No clock-out")}</StateTag>}
+      {f.over10 && <StateTag tone="action" wrap>{t("Over 10h")}</StateTag>}
     </span>
   );
 }
@@ -89,11 +89,14 @@ export function UnplannedBox({
         className,
       )}
     >
-      <span className="label-mono text-xs font-bold normal-case whitespace-nowrap">
+      <span className="label-mono text-xs font-bold tracking-normal normal-case">
         {formatTime(shift.clockIn)}–{shift.clockOut === undefined ? t("now") : formatTime(shift.clockOut)}
       </span>
-      <span className="label-mono text-xs font-bold">
-        {t("Worked")} · {t("not planned")}
+      {/* One phrase in the box: "NOT PLANNED" / "UNGEPLANT" (the ink box + key say worked;
+          Hallmark 2026-11-21: "WORKED · NOT PLANNED" stacked to four lines in German). */}
+      <span className="label-mono min-w-0 text-xs font-bold tracking-normal break-words">
+        <span className="sr-only">{t("Worked")} · </span>
+        {t("not planned")}
       </span>
       <WorkedFlagTags f={f} />
     </span>

@@ -690,6 +690,8 @@ export default function AdminDashboard() {
                   <col />
                   <col className="sm:w-28" />
                   {/* Phones: the state tags sit under the name instead. */}
+                  {/* State: tags may wrap onto two lines, so "NICHT AUSGESTEMPELT" isn't cut at
+                      1280px (Hallmark German audit 2026-11-21). */}
                   <col className="sm:w-40" />
                 </colgroup>
                 <TableHeader>
@@ -743,19 +745,19 @@ export default function AdminDashboard() {
                             );
                           const tags = (
                             <>
-                              {isIn && <StateTag tone="live">{t("In now")}</StateTag>}
+                              {isIn && <StateTag tone="live" wrap>{t("In now")}</StateTag>}
                               {notOut && (
-                                <StateTag tone="action">
+                                <StateTag tone="action" wrap>
                                   {t("Not clocked out")}
                                 </StateTag>
                               )}
                               {isLate(r) && (
-                                <StateTag tone="action">{t("Not in")}</StateTag>
+                                <StateTag tone="action" wrap>{t("Not in")}</StateTag>
                               )}
                               {/* Marked Not coming but tapped in anyway: they came, so
                                   don't say both; Clear below takes it away. */}
                               {r.absence && !r.tappedIn && (
-                                <StateTag tone="info">{t("Not coming")}</StateTag>
+                                <StateTag tone="info" wrap>{t("Not coming")}</StateTag>
                               )}
                             </>
                           );

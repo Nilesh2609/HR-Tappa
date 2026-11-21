@@ -344,7 +344,7 @@ export const de: Record<string, string> = {
   "Nothing planned.":
     "Nichts geplant.",
   "{min}m break":
-    "{min} Min. Pause",
+    "{min}m Pause",
   "Previous week":
     "Vorherige Woche",
   "Previous month":
@@ -1540,7 +1540,7 @@ export const de: Record<string, string> = {
   "nobody clocked in":
     "niemand eingestempelt",
   "not planned":
-    "nicht geplant",
+    "ungeplant",
   "Report downloaded":
     "Bericht heruntergeladen",
   "From which day to which day do you need the report?":
