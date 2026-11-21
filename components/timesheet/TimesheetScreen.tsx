@@ -36,7 +36,7 @@ import {
   monthRange,
   payPeriodEndingIn,
   payPeriodMonthOf,
-  relativeMonthLabel,
+  relativePayPeriodLabel,
 } from "@/lib/time";
 import { useNow } from "@/lib/useNow";
 import {
@@ -216,7 +216,7 @@ function TimesheetView({
   // shows only its dates.
   const relative =
     period === "month" && thisMonth !== null && shownMonth !== null
-      ? relativeMonthLabel(thisMonth, shownMonth, t)
+      ? relativePayPeriodLabel(thisMonth, shownMonth, t)
       : null;
   const rangeText =
     effective === null
@@ -464,7 +464,8 @@ function TimesheetView({
                   <span className="sr-only">, </span>
                 </>
               )}
-              <span className="text-sm font-medium text-foreground">
+              {/* The dates never break mid-range ("Diese Abrechnungsperiode" is long). */}
+              <span className="text-sm font-medium whitespace-nowrap text-foreground">
                 {rangeText}
               </span>
             </>

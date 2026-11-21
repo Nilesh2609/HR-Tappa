@@ -5,7 +5,6 @@ import type { FunctionReturnType } from "convex/server";
 import {
   Check,
   ChevronRight,
-  ClipboardList,
   Clock,
   Coffee,
   LogOut,
@@ -139,11 +138,11 @@ export function MyHoursView({
           <Link
             href="/timesheet"
             title={t("Timesheet")}
-            className="label-mono inline-flex h-11 min-w-11 items-center justify-center px-1 text-sm whitespace-nowrap hover:text-brand min-[480px]:px-2 min-[480px]:underline min-[480px]:underline-offset-4"
+            className="label-mono inline-flex h-11 min-w-11 items-center justify-center px-1 text-sm whitespace-nowrap underline underline-offset-4 hover:text-brand max-[399px]:px-0.5 max-[399px]:text-xs max-[399px]:tracking-normal min-[480px]:px-2"
           >
-            {/* Small phones: an icon, so the hotel name never gets cut. */}
-            <ClipboardList aria-hidden className="size-5 min-[480px]:hidden" />
-            <span className="max-[479px]:sr-only">{t("Timesheet")}</span>
+            {/* The word, not an icon (a clipboard wasn't recognised; Hallmark 2026-11-21). On
+                small phones Sign out leaves the bar to make room; it's in Settings. */}
+            {t("Timesheet")}
           </Link>
         )}
         <Link
@@ -161,7 +160,7 @@ export function MyHoursView({
               type="button"
               aria-label={t("Sign out")}
               title={t("Sign out")}
-              className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="inline-flex size-11 shrink-0 max-[479px]:hidden items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <LogOut aria-hidden className="size-5" />
             </button>
@@ -173,7 +172,7 @@ export function MyHoursView({
               type="button"
               aria-label={t("Sign out")}
               title={t("Sign out")}
-              className="inline-flex size-11 shrink-0 items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+              className="inline-flex size-11 shrink-0 max-[479px]:hidden items-center justify-center hover:bg-muted hover:text-brand focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
             >
               <LogOut aria-hidden className="size-5" />
             </button>
@@ -364,7 +363,7 @@ export function MyHoursView({
                 </span>
                 <span>
                   {t(
-                    "You didn't clock out on {day} (in since {time}). Tell your manager what time you left.",
+                    "You clocked in on {day} at {time} and didn't clock out. Tell your manager what time you left.",
                     {
                       day: `${formatWeekday(s.clockIn, t.locale)} ${formatDate(s.clockIn)}`,
                       time: formatTime(s.clockIn),
@@ -438,9 +437,8 @@ function TotalCard({
     <div className="flex flex-col gap-1 border-foreground py-3 pr-3 not-first:border-l not-first:pl-4">
       <dt className="flex flex-col">
         <span className="label-mono text-xs">{title}</span>
-        <span className="label-mono text-xs text-muted-foreground">
-          {subtitle}
-        </span>
+        {/* Plain text, same style as the header's "16 – 22 Nov 2026" (not mono caps). */}
+        <span className="text-xs text-muted-foreground">{subtitle}</span>
       </dt>
       <dd>
         <span className="block text-3xl font-bold tabular-nums">

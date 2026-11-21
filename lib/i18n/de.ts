@@ -45,8 +45,8 @@ export const de: Record<string, string> = {
     "Sie wurden um {time} aus {place} ausgestempelt (eingestempelt seit {since}). Wenn Sie früher gegangen sind, sagen Sie Ihrer Leitung, um wie viel Uhr.",
   "Not clocked out last time":
     "Letztes Mal nicht ausgestempelt",
-  "You didn't clock out on {day} (in since {time}). Tell your manager what time you left.":
-    "Sie haben sich am {day} nicht ausgestempelt (eingestempelt seit {time}). Sagen Sie Ihrer Leitung, um wie viel Uhr Sie gegangen sind.",
+  "You clocked in on {day} at {time} and didn't clock out. Tell your manager what time you left.":
+    "Sie haben sich am {day} um {time} eingestempelt und nicht ausgestempelt. Sagen Sie Ihrer Leitung, um wie viel Uhr Sie gegangen sind.",
   "10-hour limit":
     "10-Stunden-Grenze",
   "Break or clock out?":
@@ -445,8 +445,8 @@ export const de: Record<string, string> = {
     "E-Mail",
   "Role":
     "Rolle",
-  "To change your name or email, ask the owner.":
-    "Um Ihren Namen oder Ihre E-Mail-Adresse zu ändern, fragen Sie die Geschäftsleitung.",
+  "To change your name or email, ask your manager.":
+    "Um Ihren Namen oder Ihre E-Mail-Adresse zu ändern, fragen Sie Ihre Leitung.",
   "You've already worked {worked} {day}, over the 10-hour limit. Your manager will check it.":
     "Sie haben {day} bereits {worked} gearbeitet, mehr als die 10-Stunden-Grenze. Ihre Leitung prüft das.",
   "Today so far: {worked}. You can work {left} more today (10-hour limit).":
@@ -731,6 +731,16 @@ export const de: Record<string, string> = {
     "In {n} Monaten",
   "{n} months ago":
     "Vor {n} Monaten",
+  "This pay period":
+    "Diese Abrechnungsperiode",
+  "Next pay period":
+    "Nächste Abrechnungsperiode",
+  "Last pay period":
+    "Letzte Abrechnungsperiode",
+  "In {n} pay periods":
+    "In {n} Abrechnungsperioden",
+  "{n} pay periods ago":
+    "Vor {n} Abrechnungsperioden",
   "About {d}":
     "Etwa {d}",
   "Total {d}":
