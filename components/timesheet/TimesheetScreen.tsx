@@ -819,9 +819,13 @@ function TimesheetView({
               {/* Fixed column widths: every row lines up and Notes takes what's left, so
                   there's no gap before the actions. Below ~1100px it scrolls sideways. The table
                   always stays; with nothing to show it holds an empty-state row. */}
-              <Table className="min-w-[64rem] table-fixed">
+              {/* Own timesheet: every row would repeat their own name, so the Name column is
+                  hidden (first cell of every row; Hallmark audit 2026-11-21). */}
+              <Table
+                className={`table-fixed ${own ? "min-w-[54rem] [&_tr>*:first-child:not([colspan])]:hidden" : "min-w-[64rem]"}`}
+              >
                 <colgroup>
-                  <col className="w-[10.5rem]" />
+                  {!own && <col className="w-[10.5rem]" />}
                   <col className="w-[10rem]" />
                   <col className="w-[7rem]" />
                   <col className="w-[8rem]" />

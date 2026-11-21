@@ -675,15 +675,22 @@ function PlanForm({
                   type="button"
                   variant={on ? "default" : "outline"}
                   aria-pressed={on}
-                  className="h-auto min-h-11 flex-wrap justify-start gap-x-1.5 px-3 py-1.5 text-left text-sm whitespace-normal"
+                  className="h-auto min-h-11 max-w-full min-w-0 flex-wrap justify-start gap-x-1.5 px-3 py-1.5 text-left text-sm whitespace-normal"
                   onClick={() => {
                     setError(null);
                     setParts(p.parts.map((x) => ({ ...x, openEnd: false })));
                   }}
                 >
                   {quickPickLabel(p.label, t)}{" "}
-                  <span className="label-mono text-xs whitespace-nowrap opacity-80">
-                    {p.parts.map((x) => `${x.start}–${x.end}`).join(" + ")}
+                  {/* Each part stays whole, but a break shift's two parts may wrap (German
+                      "Geteilte Schicht" made it wider than a 360px phone; Hallmark 2026-11-21). */}
+                  <span className="label-mono text-xs opacity-80">
+                    {p.parts.map((x, i) => (
+                      <span key={i} className="whitespace-nowrap">
+                        {i > 0 && " + "}
+                        {`${x.start}–${x.end}`}
+                      </span>
+                    ))}
                   </span>
                 </Button>
               );
@@ -745,7 +752,7 @@ function PlanForm({
         <Button
           type="button"
           variant="outline"
-          className="h-11 w-full justify-start gap-2 px-3 text-base sm:w-fit"
+          className="h-auto min-h-11 w-full justify-start gap-2 px-3 py-2 text-left text-base whitespace-normal sm:w-fit"
           onClick={() => {
             setParts((ps) => [ps[0], EMPTY_PART]);
             // Let the new fields render, then go to the second part's start.
