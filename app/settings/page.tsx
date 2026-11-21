@@ -61,7 +61,7 @@ function Settings() {
         <div className="mx-auto flex w-full max-w-md items-center gap-3 px-4 pt-4 pb-3 md:max-w-2xl md:px-6 md:pt-6 md:pb-5">
           <SettingsIcon aria-hidden className="size-7 shrink-0" />
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-3xl font-bold tracking-tight">{t("Settings")}</h1>
+            <h1 className="page-title">{t("Settings")}</h1>
             <p className="text-sm text-muted-foreground">
               {t("Your language and your account.")}
             </p>
