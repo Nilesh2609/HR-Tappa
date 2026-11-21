@@ -17,6 +17,7 @@ import {
   type ShowAction,
 } from "@/components/rota/PlanDialog";
 import { NoteDialog, type NotePerson } from "@/components/rota/NoteDialog";
+import { NotClockedInStrip } from "@/components/rota/NotClockedInStrip";
 import { MonthView } from "@/components/rota/MonthView";
 import { RoomsCell } from "@/components/rota/RoomsCell";
 import { FilterField, FilterSheet } from "@/components/FilterSheet";
@@ -412,6 +413,10 @@ export default function SchedulePage() {
           </>
         }
       />
+
+      {/* Managers have no Dashboard: their "Not clocked in" alerts sit here (2026-11-21).
+          Admins see them on the Dashboard. */}
+      {me?.role === "manager" && <NotClockedInStrip now={now} />}
 
       {/* One compact toolbar, same as the Timesheet (2026-11-15): view + dates on the left,
           place + person pushed right from 1280px (wraps below, stacks on phones). No visible

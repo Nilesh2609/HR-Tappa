@@ -103,7 +103,7 @@ function cases(): Case[] {
     { name: "locations.rotateToken", level: "admin", call: (c) => c.mutation(api.locations.rotateToken, { id: s.hotel, password: "HRSM2026" }) },
     { name: "rota.plannedRange", level: "employee", call: (c) => c.query(api.rota.plannedRange, { from: "2026-11-09", to: "2026-11-15" }) },
     { name: "report.activity", level: "admin", call: (c) => c.query(api.report.activity, { from: "2026-11-09", to: "2026-11-15", now: 1_800_000_000_000 }) },
-    { name: "rota.today", level: "admin", call: (c) => c.query(api.rota.today, { date: "2026-11-10" }) },
+    { name: "rota.today", level: "planner", call: (c) => c.query(api.rota.today, { date: "2026-11-10" }) },
     { name: "rota.setAbsence", level: "admin", call: (c) => c.mutation(api.rota.setAbsence, { id: planId }) },
   ];
 }
