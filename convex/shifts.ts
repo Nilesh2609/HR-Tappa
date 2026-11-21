@@ -818,6 +818,8 @@ export const list = query({
     from: v.string(),
     to: v.string(),
     employeeId: v.optional(v.id("employees")),
+    // Several people (Person filter with more than one ticked, 2026-11-21). Wins over employeeId.
+    employeeIds: v.optional(v.array(v.id("employees"))),
     locationId: v.optional(v.id("locations")),
   },
   returns: v.object({
@@ -876,18 +878,32 @@ export const list = query({
       throw new ConvexError("Pick a range of 3 months or less");
 
     const { start, end } = utcWindowForDates(args.from, args.to);
-    const employeeId = own ? me._id : args.employeeId;
+    // Whose shifts: a non-admin always only their own (rule 5); an admin everyone, or the people
+    // picked (each through the per-person index).
+    const people = own
+      ? [me._id]
+      : args.employeeIds !== undefined && args.employeeIds.length > 0
+        ? [...new Set(args.employeeIds)]
+        : args.employeeId !== undefined
+          ? [args.employeeId]
+          : undefined;
     const candidates =
-      employeeId !== undefined
-        ? await ctx.db
-            .query("shifts")
-            .withIndex("by_employee_clockIn", (q) =>
-              q
-                .eq("employeeId", employeeId)
-                .gte("clockIn", start)
-                .lt("clockIn", end),
+      people !== undefined
+        ? (
+            await Promise.all(
+              people.map((employeeId) =>
+                ctx.db
+                  .query("shifts")
+                  .withIndex("by_employee_clockIn", (q) =>
+                    q
+                      .eq("employeeId", employeeId)
+                      .gte("clockIn", start)
+                      .lt("clockIn", end),
+                  )
+                  .collect(),
+              ),
             )
-            .collect()
+          ).flat()
         : await ctx.db
             .query("shifts")
             .withIndex("by_clockIn", (q) =>

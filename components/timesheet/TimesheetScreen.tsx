@@ -12,17 +12,9 @@ import { RowAction } from "@/components/admin/RowAction";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -92,6 +84,7 @@ import { AdminPage, useInAdminShell } from "@/components/admin/AdminShell";
 import { BrandBar } from "@/components/BrandBar";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { PeoplePicker } from "@/components/PeoplePicker";
 import { PaperSheets } from "@/components/timesheet/PaperSheets";
 import { toast } from "sonner";
 
@@ -182,7 +175,10 @@ function TimesheetView({
   const [period, setPeriod] = useState<Period>(fromLink.period);
   const [monthStart, setMonthStart] = useState<string | null>(fromLink.monthStart); // null = this month (pay period)
   const [custom, setCustom] = useState<DateRange | null>(fromLink.custom);
-  const [chosenEmployee, setEmployee] = useState<string>(initialEmployee);
+  // Person filter: several people can be ticked (2026-11-21); [] = everyone.
+  const [chosenPeople, setPeople] = useState<string[]>(
+    initialEmployee === ALL ? [] : [initialEmployee],
+  );
   const [showVoided, setShowVoided] = useState(false);
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
   const [toVoid, setToVoid] = useState<EditableShift | null>(null);
@@ -193,13 +189,13 @@ function TimesheetView({
   const [exporting, setExporting] = useState(false);
   const [askExport, setAskExport] = useState(false);
 
-  // A person from a link who isn't in the list (wrong or old link) falls back to everyone.
-  const employee =
-    chosenEmployee === ALL ||
-    employees === undefined ||
-    employees.some((e) => e._id === chosenEmployee)
-      ? chosenEmployee
-      : ALL;
+  // A person from a link who isn't in the list (wrong or old link) is dropped (= everyone).
+  const people =
+    employees === undefined
+      ? chosenPeople
+      : chosenPeople.filter((id) => employees.some((e) => e._id === id));
+  const peopleArg =
+    people.length > 0 ? { employeeIds: people as Id<"employees">[] } : {};
 
   const today = now !== null ? berlinDateKey(now) : null;
   // The month shown is the one the pay period (21st–20th) ENDS in: today the 16th Nov → November.
@@ -256,13 +252,11 @@ function TimesheetView({
   const listed = useQuery(
     api.shifts.list,
     // Wait for the staff list when a person is chosen, so a bad link id never reaches the server.
-    effective !== null && rangeOk && (employee === ALL || employees !== undefined)
+    effective !== null && rangeOk && (people.length === 0 || employees !== undefined)
       ? {
           from: effective.from,
           to: effective.to,
-          ...(employee !== ALL
-            ? { employeeId: employee as Id<"employees"> }
-            : {}),
+          ...peopleArg,
           ...(place !== ALL_PLACES
             ? { locationId: place as Id<"locations"> }
             : {}),
@@ -272,11 +266,11 @@ function TimesheetView({
   // Planned shifts of the same range (for the Planned column and the lines of shifts not worked).
   const plans = useQuery(
     api.rota.plannedRange,
-    effective !== null && rangeOk && (employee === ALL || employees !== undefined)
+    effective !== null && rangeOk && (people.length === 0 || employees !== undefined)
       ? {
           from: effective.from,
           to: effective.to,
-          ...(employee !== ALL ? { employeeId: employee as Id<"employees"> } : {}),
+          ...peopleArg,
           ...(place !== ALL_PLACES ? { locationId: place as Id<"locations"> } : {}),
         }
       : "skip",
@@ -294,6 +288,11 @@ function TimesheetView({
     employeeItems[e._id] = e.active
       ? e.name
       : t("{name} (deactivated)", { name: e.name });
+
+  const peopleOptions = (employees ?? []).map((e) => ({
+    id: e._id as string,
+    label: employeeItems[e._id],
+  }));
 
   const visible = (rows ?? []).filter((r) => showVoided || !r.voided);
   // Planned shifts: those that were worked sit in that shift's Planned cell; the others (still
@@ -329,6 +328,15 @@ function TimesheetView({
     .map(([id, tot]) => ({ id, ...tot }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const grandTotal = totalList.reduce((sum, tot) => sum + tot.ms, 0);
+  // Totals for the people picked in the Person filter (each, even with 0h), or your own.
+  const picked = own
+    ? // Own timesheet: every row is theirs (the server makes sure of it).
+      [totalList[0] ?? { id: "me", name: me?.name ?? "", ms: 0, shifts: 0 }]
+    : people.map((id) => {
+        const tot = totals.get(id);
+        const name = employees?.find((e) => e._id === id)?.name ?? "";
+        return { id, name, ms: tot?.ms ?? 0, shifts: tot?.shifts ?? 0 };
+      });
   // Things that make the Excel file wrong for the accountant; asked about before exporting.
   const issues = exportIssues(visible);
   const issueCount = issues.noClockOut.length + issues.uncheckedDays.length;
@@ -344,9 +352,9 @@ function TimesheetView({
         to: effective.to,
         employeeName: own
           ? (me?.name ?? null)
-          : employee === ALL
-            ? null
-            : (employees?.find((e) => e._id === employee)?.name ?? null),
+          : people.length === 1
+            ? (employees?.find((e) => e._id === people[0])?.name ?? null)
+            : null,
         placeName:
           place === ALL_PLACES
             ? null
@@ -507,7 +515,7 @@ function TimesheetView({
                 own
                   ? 0
                   : (place !== ALL_PLACES ? 1 : 0) +
-                    (employee !== ALL ? 1 : 0) +
+                    (people.length > 0 ? 1 : 0) +
                     (showVoided ? 1 : 0)
               }
               onReset={
@@ -515,7 +523,7 @@ function TimesheetView({
                   ? undefined
                   : () => {
                       setPlace(ALL_PLACES);
-                      setEmployee(ALL);
+                      setPeople([]);
                       setShowVoided(false);
                     }
               }
@@ -546,25 +554,13 @@ function TimesheetView({
                 />
               )}
               <FilterField label={t("Person")} htmlFor="employee-filter-sheet">
-                <Select
-                  items={employeeItems}
-                  value={employee}
-                  onValueChange={(value) =>
-                    setEmployee(typeof value === "string" ? value : ALL)
-                  }
-                >
-                  <SelectTrigger id="employee-filter-sheet" className="h-11 w-full text-base">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ALL}>{t("Everyone")}</SelectItem>
-                    {(employees ?? []).map((e) => (
-                      <SelectItem key={e._id} value={e._id}>
-                        {employeeItems[e._id]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <PeoplePicker
+                  id="employee-filter-sheet"
+                  className="h-11 w-full text-base"
+                  people={peopleOptions}
+                  value={people}
+                  onChange={setPeople}
+                />
               </FilterField>
               <label className="flex min-h-11 items-center gap-3 text-base">
                 <input
@@ -622,28 +618,12 @@ function TimesheetView({
               <Label htmlFor="employee-filter" className="sr-only">
                 {t("Person")}
               </Label>
-              <Select
-                items={employeeItems}
-                value={employee}
-                onValueChange={(value) =>
-                  setEmployee(typeof value === "string" ? value : ALL)
-                }
-              >
-                <SelectTrigger
-                  id="employee-filter"
-                  className="h-11 w-36 text-sm"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>{t("Everyone")}</SelectItem>
-                  {(employees ?? []).map((e) => (
-                    <SelectItem key={e._id} value={e._id}>
-                      {employeeItems[e._id]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <PeoplePicker
+                id="employee-filter"
+                people={peopleOptions}
+                value={people}
+                onChange={setPeople}
+              />
             </div>
             )}
             {!own && (
@@ -704,6 +684,45 @@ function TimesheetView({
               : "grid items-start gap-y-3"
           }
         >
+          {/* Total for the people picked, or for yourself on your own timesheet (2026-11-21):
+              phones and laptops alike, the "Everyone" strip above stays hidden. */}
+          {picked.length > 0 && (
+            <section
+              aria-labelledby="picked-total-heading"
+              className="border-t border-foreground"
+            >
+              <h2 id="picked-total-heading" className="sr-only">
+                {t("Total")}
+              </h2>
+              <ul>
+                {picked.map((tot) => (
+                  <li
+                    key={tot.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-border px-1 py-2"
+                  >
+                    <span className="text-base font-medium">
+                      {picked.length === 1 ? t("Total time worked") : tot.name}
+                    </span>
+                    <span className="text-base tabular-nums">
+                      <span className="font-bold">{formatDuration(tot.ms)}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {t.plural(tot.shifts, "{n} shift", "{n} shifts")}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {picked.length > 1 && (
+                <p className="flex items-baseline justify-between gap-3 border-b border-foreground px-1 py-2">
+                  <span className="text-base font-bold">{t("Together")}</span>
+                  <span className="text-base font-bold tabular-nums">
+                    {formatDuration(picked.reduce((sum, tot) => sum + tot.ms, 0))}
+                  </span>
+                </p>
+              )}
+            </section>
+          )}
           {/* Strip hidden: the "not counted" hint stays as a quiet line, only when it matters. */}
           {!SHOW_TOTALS && openCount > 0 && (
             <p className="label-mono text-xs text-muted-foreground">
@@ -869,19 +888,6 @@ function TimesheetView({
                     );
                   })}
                 </TableBody>
-                {employee !== ALL && totalList.length === 1 && (
-                  <TableFooter>
-                    <TableRow>
-                      <TableCell colSpan={4} className="font-bold">
-                        {t("Total")}
-                      </TableCell>
-                      <TableCell className="text-right font-bold tabular-nums">
-                        {formatDuration(grandTotal)}
-                      </TableCell>
-                      <TableCell colSpan={3} />
-                    </TableRow>
-                  </TableFooter>
-                )}
               </Table>
             </div>
           </div>

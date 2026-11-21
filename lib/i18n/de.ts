@@ -1684,4 +1684,5 @@ export const de: Record<string, string> = {
   "Pick a period of up to 3 months first.": "Wählen Sie zuerst einen Zeitraum von höchstens 3 Monaten.",
   "That file isn't a photo.": "Diese Datei ist kein Foto.",
   "That photo is too big (over 15 MB).": "Das Foto ist zu groß (über 15 MB).",
+  "Together": "Zusammen",
 };
