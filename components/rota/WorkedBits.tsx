@@ -55,7 +55,10 @@ export function MissedWord() {
   const t = useT();
   return (
     <span className="label-mono block text-xs font-bold whitespace-normal">
-      {t("Missed")} · {t("nobody clocked in")}
+      {/* One word in the box (the dashed red edge already says it); the rest for screen
+          readers (Hallmark audit 2026-11-21: the long phrase made boxes 4–5 lines tall). */}
+      {t("Missed")}
+      <span className="sr-only"> · {t("nobody clocked in")}</span>
     </span>
   );
 }

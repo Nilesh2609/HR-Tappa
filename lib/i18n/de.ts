@@ -515,6 +515,8 @@ export const de: Record<string, string> = {
     "Im Dienst",
   "Hours":
     "Stunden",
+  "Scroll the table sideways to see every day and the hours.":
+    "Tabelle seitlich scrollen, um alle Tage und die Stunden zu sehen.",
   "Status & note":
     "Status & Notiz",
   "usually {place}":
