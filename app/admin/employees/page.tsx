@@ -56,7 +56,7 @@ import {
 } from "@/components/admin/PlaceFilter";
 import { errorMessage } from "@/lib/errors";
 import { AdminPage } from "@/components/admin/AdminShell";
-import { PageHeader } from "@/components/admin/PageHeader";
+import { HeaderIconButton, PageHeader } from "@/components/admin/PageHeader";
 import type { T } from "@/components/LanguageProvider";
 
 /** Lowercase, accents removed, ß → ss: so "jurgen" finds "Jürgen" and "weiss" finds "Weiß". */
@@ -199,7 +199,8 @@ export default function EmployeesPage() {
         title={t("Staff")}
         description={
           employees && (
-            <span className="label-mono text-sm">
+            // Phones: no count line (Nilesh 2026-11-21).
+            <span className="label-mono text-sm max-sm:hidden">
               {counts.map((c, i) => (
                 <span key={c}>
                   {i > 0 && " · "}
@@ -211,16 +212,17 @@ export default function EmployeesPage() {
         }
         actions={
           // Main action (maroon, same exception as "Plan schedule" / "Add worked shift").
+          <Button variant="brand" className="h-11 px-5 text-base" onClick={openAdd}>
+            <Plus aria-hidden className="size-4" /> {t("Add person")}
+          </Button>
+        }
+        // Phones (Nilesh 2026-11-21): "+" and the filter icon side by side on the title line;
+        // place and status sit in the Filter dialog, the search stays on the page.
+        phoneActions={
           <>
-            <Button
-              variant="brand"
-              className="h-11 min-w-0 flex-1 px-5 text-base sm:w-auto sm:flex-none"
-              onClick={openAdd}
-            >
-              <Plus aria-hidden className="size-4" /> {t("Add person")}
-            </Button>
-            {/* Phones: place and status in the Filter dialog, next to the main action; the
-                search stays on the page. */}
+            <HeaderIconButton label={t("Add person")} onClick={openAdd}>
+              <Plus aria-hidden className="size-5" />
+            </HeaderIconButton>
             <FilterSheet
               iconOnly
               active={(place !== ALL_PLACES ? 1 : 0) + (statusFilter !== ANY_STATUS ? 1 : 0)}
@@ -543,7 +545,7 @@ function StatusBadge({
       )}
     >
       {active ? (
-        <StatusTag status={status} />
+        <StatusTag status={status} colourWorking />
       ) : (
         <StateTag tone="info">{t("Deactivated")}</StateTag>
       )}

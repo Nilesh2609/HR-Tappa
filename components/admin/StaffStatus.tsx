@@ -53,8 +53,25 @@ const STATUS_COLORS: Record<StaffStatus, string> = {
  * Small square status tag, colour-coded. Working is the normal case, so it is quiet text
  * (still the word, same height as a tag); colour is kept for the exceptions (audit #21).
  */
-export function StatusTag({ status }: { status: StaffStatus }) {
+export function StatusTag({
+  status,
+  colourWorking = false,
+}: {
+  status: StaffStatus;
+  // Staff page (Nilesh 2026-11-21: "colour coding for the status column"): Working gets a
+  // soft green tag too, so every status in the column has its own colour.
+  colourWorking?: boolean;
+}) {
   const t = useT();
+  if (status === "working" && colourWorking)
+    return (
+      <Badge
+        variant="outline"
+        className="border-(--plan-line) bg-(--plan-tint) text-(--plan-ink)"
+      >
+        {statusLabel("working", t)}
+      </Badge>
+    );
   if (status === "working")
     return (
       <span className="label-mono inline-flex h-6 items-center text-[0.7rem] text-muted-foreground">

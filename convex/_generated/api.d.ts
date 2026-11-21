@@ -17,6 +17,7 @@ import type * as lib_staff from "../lib/staff.js";
 import type * as lib_tokens from "../lib/tokens.js";
 import type * as localSeed from "../localSeed.js";
 import type * as locations from "../locations.js";
+import type * as paperRead from "../paperRead.js";
 import type * as paperSheets from "../paperSheets.js";
 import type * as report from "../report.js";
 import type * as rota from "../rota.js";
@@ -40,6 +41,7 @@ declare const fullApi: ApiFromModules<{
   "lib/tokens": typeof lib_tokens;
   localSeed: typeof localSeed;
   locations: typeof locations;
+  paperRead: typeof paperRead;
   paperSheets: typeof paperSheets;
   report: typeof report;
   rota: typeof rota;
