@@ -129,7 +129,10 @@ function Settings() {
             )}
           </dl>
           <p className="text-sm text-muted-foreground">
-            {t("To change your name or email, ask your manager.")}
+            {/* A manager has no manager to ask: only an admin changes names and emails. */}
+            {me.role === "worker"
+              ? t("To change your name or email, ask your manager.")
+              : t("To change your name or email, ask an admin.")}
           </p>
         </section>
 
