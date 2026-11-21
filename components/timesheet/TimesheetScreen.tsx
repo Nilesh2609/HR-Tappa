@@ -518,6 +518,7 @@ function TimesheetView({
             {!own && (
               <HeaderIconButton
                 label={t("Add worked shift")}
+                tip={t("Add a worked shift by hand")}
                 disabled={employees === undefined || places === undefined || today === null}
                 onClick={openAddShift}
               >
@@ -1062,6 +1063,7 @@ function ShiftRow({
                     date: formatDateKey(r.date),
                   })}
                   label={t("Review")}
+                  tip={t("Review: check this day over 10 hours")}
                   icon={<ClipboardCheck aria-hidden className="size-5" />}
                 />
               )}
@@ -1072,6 +1074,7 @@ function ShiftRow({
                   date: formatDateKey(r.date),
                 })}
                 label={t("Edit")}
+                tip={t("Edit: times, breaks or place")}
                 icon={<Pencil aria-hidden className="size-5" />}
               />
               <RowAction
@@ -1082,6 +1085,7 @@ function ShiftRow({
                   date: formatDateKey(r.date),
                 })}
                 label={t("Remove")}
+                tip={t("Remove: takes the shift out of the hours (kept in the history)")}
                 icon={<Trash2 aria-hidden className="size-5" />}
               />
             </div>

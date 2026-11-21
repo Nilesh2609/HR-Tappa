@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { IconTip } from "@/components/IconTip";
 import { cn } from "@/lib/utils";
 
 /**
@@ -11,6 +12,7 @@ export function RowAction({
   tone = "default",
   icon,
   label,
+  tip,
   className,
   children,
   ...props
@@ -20,11 +22,11 @@ export function RowAction({
   // with the icon; `label` is the tooltip, the word for screen readers comes from aria-label.
   icon?: ReactNode;
   label?: string;
+  tip?: string; // short help shown on hover / long press; defaults to the label
 }) {
-  return (
+  const button = (
     <Button
       variant="ghost"
-      title={icon ? label : undefined}
       className={cn(
         icon ? "size-11 p-0" : "h-11 px-3 text-base",
         tone === "danger"
@@ -37,4 +39,5 @@ export function RowAction({
       {icon ?? children}
     </Button>
   );
+  return icon ? <IconTip tip={tip ?? label ?? ""}>{button}</IconTip> : button;
 }

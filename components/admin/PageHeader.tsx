@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { IconTip } from "@/components/IconTip";
 
 // The same top on every admin page: title (+ optional status next to it) and a one-line
 // explanation on the left, the page's main actions on the right. On phones the actions wrap below.
@@ -58,25 +59,28 @@ export function HeaderIconButton({
   onClick,
   disabled,
   variant = "brand",
+  tip,
   children,
 }: {
   label: string;
+  tip?: string; // short help on hover / long press; defaults to the label
   onClick: () => void;
   disabled?: boolean;
   variant?: "brand" | "outline";
   children: ReactNode;
 }) {
   return (
-    <Button
-      type="button"
-      variant={variant}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="size-11 shrink-0 p-0"
-    >
-      {children}
-    </Button>
+    <IconTip tip={tip ?? label}>
+      <Button
+        type="button"
+        variant={variant}
+        aria-label={label}
+        disabled={disabled}
+        onClick={onClick}
+        className="size-11 shrink-0 p-0"
+      >
+        {children}
+      </Button>
+    </IconTip>
   );
 }

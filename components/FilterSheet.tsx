@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Download, SlidersHorizontal } from "lucide-react";
 import { useT } from "@/components/LanguageProvider";
 import { Button } from "@/components/ui/button";
+import { IconTip } from "@/components/IconTip";
 import {
   Dialog,
   DialogContent,
@@ -38,8 +39,7 @@ export function FilterSheet({
 }) {
   const t = useT();
   const [open, setOpen] = useState(false);
-  return (
-    <>
+  const trigger = (
       <Button
         type="button"
         variant="outline"
@@ -62,6 +62,14 @@ export function FilterSheet({
           </span>
         )}
       </Button>
+  );
+  return (
+    <>
+      {iconOnly ? (
+        <IconTip tip={t("Filter: period, place and people")}>{trigger}</IconTip>
+      ) : (
+        trigger
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>

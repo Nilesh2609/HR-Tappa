@@ -222,7 +222,11 @@ export default function EmployeesPage() {
         // place and status sit in the Filter dialog, the search stays on the page.
         phoneActions={
           <>
-            <HeaderIconButton label={t("Add person")} onClick={openAdd}>
+            <HeaderIconButton
+              label={t("Add person")}
+              tip={t("Add a person to the staff")}
+              onClick={openAdd}
+            >
               <Plus aria-hidden className="size-5" />
             </HeaderIconButton>
             <FilterSheet
@@ -638,6 +642,7 @@ function PersonActions({
         onClick={onEdit}
         aria-label={t("Edit {name}", { name: e.name })}
         label={t("Edit")}
+        tip={t("Edit: name, places, role, status")}
         icon={<Pencil aria-hidden className="size-5" />}
       />
       {e.active ? (
@@ -647,6 +652,7 @@ function PersonActions({
           disabled={e.isMe}
           aria-label={t("Deactivate {name}", { name: e.name })}
           label={t("Deactivate")}
+          tip={t("Deactivate: can't sign in or clock in any more")}
           icon={<UserX aria-hidden className="size-5" />}
         />
       ) : (
@@ -654,6 +660,7 @@ function PersonActions({
           onClick={onReactivate}
           aria-label={t("Reactivate {name}", { name: e.name })}
           label={t("Reactivate")}
+          tip={t("Reactivate: can sign in and clock in again")}
           icon={<UserCheck aria-hidden className="size-5" />}
         />
       )}

@@ -365,7 +365,11 @@ export default function SchedulePage() {
         // week/month, dates, place and people sit in the Filter dialog.
         phoneActions={
           <>
-            <HeaderIconButton label={t("Plan schedule")} onClick={openCreate}>
+            <HeaderIconButton
+              label={t("Plan schedule")}
+              tip={t("Plan a shift")}
+              onClick={openCreate}
+            >
               <Plus aria-hidden className="size-5" />
             </HeaderIconButton>
             <FilterSheet
