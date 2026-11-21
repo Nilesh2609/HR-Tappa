@@ -78,11 +78,20 @@ export const create = mutation({
  * New sticker link for one place. Its old link stops working immediately, so that place's
  * sticker must be rewritten. Use it if a link was shared or copied (e.g. photographed).
  */
+/**
+ * Guardrail on "Replace link" (Nilesh 2026-11-20): a replaced link breaks that place's sticker at
+ * once, so an admin must also type this password. Checked here on the server, never shipped to
+ * the browser; it slows down a mis-click, it isn't a secret login. Change it here if it leaks.
+ */
+const REPLACE_LINK_PASSWORD = "HRSM2026";
+
 export const rotateToken = mutation({
-  args: { id: v.id("locations") },
+  args: { id: v.id("locations"), password: v.string() },
   returns: v.string(),
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
+    if (args.password.trim() !== REPLACE_LINK_PASSWORD)
+      throw new ConvexError("Wrong password. The link was not replaced.");
     const location = await ctx.db.get(args.id);
     if (location === null || !location.active)
       throw new ConvexError("Place not found");

@@ -919,6 +919,7 @@ export const plannedRange = query({
     from: v.string(),
     to: v.string(),
     employeeId: v.optional(v.id("employees")),
+    employeeIds: v.optional(v.array(v.id("employees"))), // several people (wins over employeeId)
     locationId: v.optional(v.id("locations")),
   },
   returns: v.array(
@@ -939,7 +940,13 @@ export const plannedRange = query({
   handler: async (ctx, args) => {
     // Admins: everyone. Everyone else: only their own plans (own timesheet, 2026-11-17).
     const me = await requireEmployee(ctx);
-    if (me.role !== "admin") args = { ...args, employeeId: me._id };
+    if (me.role !== "admin") args = { ...args, employeeId: me._id, employeeIds: undefined };
+    const picked =
+      args.employeeIds !== undefined && args.employeeIds.length > 0
+        ? new Set<string>(args.employeeIds)
+        : args.employeeId !== undefined
+          ? new Set<string>([args.employeeId])
+          : undefined;
     if (!isDateKey(args.from) || !isDateKey(args.to))
       throw new ConvexError("Pick valid dates");
     const span = daysBetween(args.from, args.to);
@@ -956,7 +963,7 @@ export const plannedRange = query({
       return (
         d >= args.from &&
         d <= args.to &&
-        (args.employeeId === undefined || p.employeeId === args.employeeId) &&
+        (picked === undefined || picked.has(p.employeeId)) &&
         (args.locationId === undefined || p.locationId === args.locationId)
       );
     });

@@ -102,6 +102,42 @@ async function plannedBreakDuring(
   return undefined;
 }
 
+/** A tap-in later than this after the planned start asks "Did you start earlier?". */
+const LATE_START = 15 * MINUTE;
+
+/**
+ * The planned start this tap-in at `at` is late for: a plan of theirs at this place that
+ * started more than 15 min ago and hasn't ended, with no shift of theirs running at its start
+ * (they hadn't tapped in anywhere for it). Undefined = not late (or not planned).
+ */
+async function latePlanFor(
+  ctx: QueryCtx,
+  employeeId: Id<"employees">,
+  locationId: Id<"locations">,
+  at: number,
+): Promise<number | undefined> {
+  const plans = await ctx.db
+    .query("plannedShifts")
+    .withIndex("by_employee_start", (q) =>
+      q.eq("employeeId", employeeId).gte("start", at - LONG_OPEN_SHIFT).lte("start", at - LATE_START),
+    )
+    .collect();
+  for (const p of plans) {
+    if (p.locationId !== locationId || p.end <= at) continue;
+    const before = await ctx.db
+      .query("shifts")
+      .withIndex("by_employee_clockIn", (q) =>
+        q.eq("employeeId", employeeId).gte("clockIn", p.start - LONG_OPEN_SHIFT).lt("clockIn", at),
+      )
+      .collect();
+    const worked = before.some(
+      (s) => !s.voided && s.clockIn <= p.start + LATE_START && (s.clockOut ?? at) > p.start,
+    );
+    if (!worked) return p.start;
+  }
+  return undefined;
+}
+
 /**
  * Called by /tap when a worker taps the NFC sticker. Toggles their shift using server time.
  *
@@ -153,6 +189,10 @@ export const tap = mutation({
       locationName: v.string(),
       forgotClockOutSince: v.optional(v.number()),
       earlierTodayMs: v.number(), // already worked today (split days), for "3h more"
+      shiftId: v.optional(v.id("shifts")), // the shift just started (for "started earlier?")
+      // Tapped in more than 15 min after a planned start here: the receipt asks
+      // "Did you start earlier?" (claimStart). The planned start.
+      latePlanStart: v.optional(v.number()),
       // Set after "Clock out of Hotel and clock in here": the shift that was just closed.
       closedElsewhere: v.optional(
         v.object({ locationName: v.string(), clockIn: v.number() }),
@@ -357,18 +397,21 @@ export const tap = mutation({
     }) => {
       // Runs after any clock-out above, so a shift closed just now counts in today's total.
       const earlier = await shiftsOnDay(ctx, employee._id, berlinDateKey(now));
-      await ctx.db.insert("shifts", {
+      const shiftId = await ctx.db.insert("shifts", {
         employeeId: employee._id,
         locationId: location._id,
         clockIn: now,
         source: "nfc",
         ...(tapId !== undefined ? { tapInId: tapId } : {}),
       });
+      const latePlanStart = await latePlanFor(ctx, employee._id, location._id, now);
       return {
         status: "clocked_in" as const,
         at: now,
         locationName: location.name,
         earlierTodayMs: dayNetMs(earlier, now),
+        shiftId,
+        ...(latePlanStart !== undefined ? { latePlanStart } : {}),
         ...extra,
       };
     };
@@ -573,6 +616,8 @@ const myShift = v.object({
   changedByManager: v.boolean(),
   changeReason: v.optional(v.string()),
   locationName: v.optional(v.string()), // where they tapped (Gasthaus, Hotel, …)
+  // "Started earlier?" request: the asked start and, once decided, whether it was approved.
+  startClaim: v.optional(v.object({ at: v.number(), approved: v.optional(v.boolean()) })),
 });
 
 /** One person's last ~6 weeks of non-voided shifts, in the shape "My hours" shows. */
@@ -600,6 +645,16 @@ async function recentShiftsOf(ctx: QueryCtx, employeeId: Id<"employees">) {
       changeReason: s.editReason,
       locationName:
         s.locationId !== undefined ? places.get(s.locationId) : undefined,
+      ...(s.startClaim !== undefined
+        ? {
+            startClaim: {
+              at: s.startClaim.at,
+              ...(s.startClaim.decided !== undefined
+                ? { approved: s.startClaim.decided.approved }
+                : {}),
+            },
+          }
+        : {}),
     }));
 }
 
@@ -763,6 +818,8 @@ export const list = query({
     from: v.string(),
     to: v.string(),
     employeeId: v.optional(v.id("employees")),
+    // Several people (Person filter with more than one ticked, 2026-11-21). Wins over employeeId.
+    employeeIds: v.optional(v.array(v.id("employees"))),
     locationId: v.optional(v.id("locations")),
   },
   returns: v.object({
@@ -784,6 +841,8 @@ export const list = query({
         originalClockIn: v.optional(v.number()),
         originalClockOut: v.optional(v.number()),
         voided: v.boolean(),
+        // A "Started earlier?" request nobody has decided yet: the asked start.
+        startAsked: v.optional(v.number()),
         history: v.optional(v.array(historyEntry)),
         breaks: v.optional(v.array(breakTimes)),
         declaredBreakMin: v.optional(v.number()),
@@ -819,18 +878,32 @@ export const list = query({
       throw new ConvexError("Pick a range of 3 months or less");
 
     const { start, end } = utcWindowForDates(args.from, args.to);
-    const employeeId = own ? me._id : args.employeeId;
+    // Whose shifts: a non-admin always only their own (rule 5); an admin everyone, or the people
+    // picked (each through the per-person index).
+    const people = own
+      ? [me._id]
+      : args.employeeIds !== undefined && args.employeeIds.length > 0
+        ? [...new Set(args.employeeIds)]
+        : args.employeeId !== undefined
+          ? [args.employeeId]
+          : undefined;
     const candidates =
-      employeeId !== undefined
-        ? await ctx.db
-            .query("shifts")
-            .withIndex("by_employee_clockIn", (q) =>
-              q
-                .eq("employeeId", employeeId)
-                .gte("clockIn", start)
-                .lt("clockIn", end),
+      people !== undefined
+        ? (
+            await Promise.all(
+              people.map((employeeId) =>
+                ctx.db
+                  .query("shifts")
+                  .withIndex("by_employee_clockIn", (q) =>
+                    q
+                      .eq("employeeId", employeeId)
+                      .gte("clockIn", start)
+                      .lt("clockIn", end),
+                  )
+                  .collect(),
+              ),
             )
-            .collect()
+          ).flat()
         : await ctx.db
             .query("shifts")
             .withIndex("by_clockIn", (q) =>
@@ -911,6 +984,9 @@ export const list = query({
         originalClockIn: s.originalClockIn,
         originalClockOut: s.originalClockOut,
         voided: s.voided === true,
+        ...(s.startClaim !== undefined && s.startClaim.decided === undefined
+          ? { startAsked: s.startClaim.at }
+          : {}),
         history: history.length > 0 ? history : undefined,
         breaks: timesOf(s.breaks),
         declaredBreakMin: s.declaredBreakMin,
@@ -1646,5 +1722,156 @@ export const declareBreak = mutation({
       legalMs: mine?.legalMs ?? 0,
       dayTotalMs: days.netMs,
     };
+  },
+});
+
+/**
+ * "Did you start earlier?" (Nilesh 2026-11-20): the worker forgot to tap in and tapped when
+ * they remembered. They say when they really started ("HH:mm", Berlin time, on the day they
+ * tapped in, or the day before for a night shift). Nothing changes yet: the request waits for
+ * an admin (decideStart), so clock times still only come from the server or an audited admin
+ * edit (rules 1 and 7). Own open shift only, before any admin change; can be changed while
+ * nobody has decided.
+ */
+export const claimStart = mutation({
+  args: { shiftId: v.id("shifts"), time: v.string() },
+  returns: v.object({ at: v.number() }),
+  handler: async (ctx, args) => {
+    const me = await requireEmployee(ctx);
+    const shift = await ctx.db.get(args.shiftId);
+    if (shift === null || shift.employeeId !== me._id || shift.voided)
+      throw new ConvexError("This shift isn't there any more.");
+    if (shift.clockOut !== undefined)
+      throw new ConvexError("This shift is already finished. Tell your manager when you started.");
+    if (shift.editedBy !== undefined || shift.startClaim?.decided !== undefined)
+      throw new ConvexError("Your manager has already looked at this shift. Tell them when you started.");
+    if (!/^\d{2}:\d{2}$/.test(args.time)) throw new ConvexError("Type the time as HH:mm, e.g. 10:00.");
+    const day = berlinDateKey(shift.clockIn);
+    let at = berlinWallToUtc(day, args.time, { first: false });
+    if (typeof at === "number" && at >= shift.clockIn)
+      at = berlinWallToUtc(addDays(day, -1), args.time, { first: false }); // night shift
+    if (typeof at !== "number")
+      throw new ConvexError("That time doesn't exist (the clocks change that night).");
+    if (at >= shift.clockIn)
+      throw new ConvexError("Pick a time before you tapped in.");
+    if (shift.clockIn - at > STALE_OPEN_SHIFT)
+      throw new ConvexError("That is more than 12 hours before you tapped in. Tell your manager.");
+    const before = await ctx.db
+      .query("shifts")
+      .withIndex("by_employee_clockIn", (q) =>
+        q.eq("employeeId", me._id).gte("clockIn", at - LONG_OPEN_SHIFT).lt("clockIn", shift.clockIn),
+      )
+      .collect();
+    if (before.some((s) => !s.voided && s._id !== shift._id && (s.clockOut ?? shift.clockIn) > at))
+      throw new ConvexError("That overlaps an earlier shift of yours. Tell your manager.");
+    const planStart =
+      shift.locationId !== undefined
+        ? await latePlanFor(ctx, me._id, shift.locationId, shift.clockIn)
+        : undefined;
+    await ctx.db.patch(shift._id, {
+      startClaim: { at, askedAt: Date.now(), ...(planStart !== undefined ? { planStart } : {}) },
+    });
+    return { at };
+  },
+});
+
+/**
+ * Admin dashboard: "Started earlier?" requests nobody has decided yet. `from` comes from the
+ * page (no Date.now() in queries); requests on shifts that started before it are left out.
+ */
+export const startRequests = query({
+  args: { from: v.number() },
+  returns: v.array(
+    v.object({
+      shiftId: v.id("shifts"),
+      employeeId: v.id("employees"),
+      name: v.string(),
+      locationName: v.optional(v.string()),
+      clockIn: v.number(),
+      clockOut: v.optional(v.number()),
+      at: v.number(),
+      askedAt: v.number(),
+      planStart: v.optional(v.number()),
+    }),
+  ),
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const places = await placeNames(ctx);
+    const rows = await ctx.db
+      .query("shifts")
+      .withIndex("by_clockIn", (q) => q.gte("clockIn", args.from))
+      .collect();
+    const out = [];
+    for (const s of rows) {
+      if (s.voided || s.startClaim === undefined || s.startClaim.decided !== undefined) continue;
+      const person = await ctx.db.get(s.employeeId);
+      out.push({
+        shiftId: s._id,
+        employeeId: s.employeeId,
+        name: person?.name ?? "?",
+        locationName: s.locationId !== undefined ? places.get(s.locationId) : undefined,
+        clockIn: s.clockIn,
+        clockOut: s.clockOut,
+        at: s.startClaim.at,
+        askedAt: s.startClaim.askedAt,
+        planStart: s.startClaim.planStart,
+      });
+    }
+    return out;
+  },
+});
+
+/**
+ * Admin answers a "Started earlier?" request. Approve = the clock-in becomes the asked time,
+ * as an audited admin edit (originals kept, history, reason; rules 7 and 10). Decline = the
+ * clock-in stays; the decision is kept on the request. `seenClockIn` refuses a stale page.
+ */
+export const decideStart = mutation({
+  args: {
+    shiftId: v.id("shifts"),
+    approve: v.boolean(),
+    reason: v.string(),
+    seenClockIn: v.number(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const admin = await requireAdmin(ctx);
+    const shift = await getEditableShift(ctx, args.shiftId);
+    const claim = shift.startClaim;
+    if (claim === undefined || claim.decided !== undefined)
+      throw new ConvexError("Someone has already answered this request.");
+    if (shift.clockIn !== args.seenClockIn)
+      throw new ConvexError(
+        "This shift changed while you were looking. Close and look again.",
+      );
+    const at = Date.now();
+    const decided = { approved: args.approve, by: admin._id, at };
+    if (!args.approve) {
+      await ctx.db.patch(shift._id, { startClaim: { ...claim, decided } });
+      return null;
+    }
+    const reason = cleanReason(args.reason);
+    await assertValidShift(ctx, shift.employeeId, claim.at, shift.clockOut, shift._id);
+    await ctx.db.patch(shift._id, {
+      clockIn: claim.at,
+      startClaim: { ...claim, decided },
+      ...originalBreaksOf(shift),
+      ...(shift.originalClockIn === undefined
+        ? { originalClockIn: shift.clockIn, originalClockOut: shift.clockOut }
+        : {}),
+      editedBy: admin._id,
+      editedAt: at,
+      editReason: reason,
+      history: withHistory(shift, {
+        action: "edit",
+        by: admin._id,
+        at,
+        reason,
+        clockIn: claim.at,
+        clockOut: shift.clockOut,
+        ...breakSnapshot(shift.breaks, shift.declaredBreakMin),
+      }),
+    });
+    return null;
   },
 });

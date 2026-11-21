@@ -22,6 +22,8 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "@/convex/_generated/api";
+import type { Id } from "@/convex/_generated/dataModel";
+import { parseTimeInput } from "@/lib/timeInput";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { Button } from "@/components/ui/button";
 import { useT, type T } from "@/components/LanguageProvider";
@@ -378,6 +380,9 @@ export function TapScreen() {
                 { day: dayAndDate(forgot, t), time: formatTime(forgot) },
               )}
             </Note>
+          )}
+          {r.latePlanStart !== undefined && r.shiftId !== undefined && (
+            <StartedEarlier shiftId={r.shiftId} planStart={r.latePlanStart} />
           )}
           {/* Second shift the same day (split day): how much is left before the 10h limit. */}
           {r.earlierTodayMs > 0 && (
@@ -947,6 +952,125 @@ function Note({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/**
+ * "Did you start earlier?" (Nilesh 2026-11-20): shown on the clock-in receipt when the tap came
+ * more than 15 min after a planned start here. One tap sends the planned start, or they type
+ * another time. Nothing changes until an admin confirms it on the Dashboard (rule 1).
+ */
+export function StartedEarlier({
+  shiftId,
+  planStart,
+  asked,
+}: {
+  shiftId: Id<"shifts">;
+  planStart?: number;
+  asked?: { at: number; approved?: boolean }; // already sent (reopened from My shifts)
+}) {
+  const t = useT();
+  const claim = useMutation(api.shifts.claimStart);
+  const [sent, setSent] = useState<number | null>(asked?.at ?? null);
+  const [other, setOther] = useState(planStart === undefined);
+  const [typed, setTyped] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function send(time: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await claim({ shiftId, time });
+      setSent(res.at);
+      setOther(false);
+    } catch (err) {
+      setError(t.message(errorMessage(err)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (asked?.approved !== undefined)
+    return (
+      <div role="note" className="border-l-4 border-current pl-4 text-lg">
+        <span className="label-mono block text-sm font-bold">{t("Started earlier?")}</span>
+        {asked.approved
+          ? t("Your manager confirmed your start at {time}.", { time: formatTime(asked.at) })
+          : t("Your manager kept your tap-in time. Ask them if this is wrong.")}
+      </div>
+    );
+
+  return (
+    <div role="group" aria-label={t("Started earlier?")} className="flex flex-col gap-3 border-l-4 border-current pl-4 text-lg">
+      <span className="label-mono block text-sm font-bold">{t("Started earlier?")}</span>
+      {sent !== null ? (
+        <p role="status">
+          {t("Sent: you started at {time}. Your hours change once your manager confirms it.", {
+            time: formatTime(sent),
+          })}
+        </p>
+      ) : (
+        <>
+          <p>
+            {planStart !== undefined
+              ? t("You were planned from {time}. If you started earlier and forgot to tap, say when.", {
+                  time: formatTime(planStart),
+                })
+              : t("If you started earlier and forgot to tap, say when.")}
+          </p>
+          {planStart !== undefined && !other && (
+            <div className="flex flex-col items-start gap-1">
+              <BigButton variant="outline" onClick={() => void send(formatTime(planStart))}>
+                {t("I started at {time}", { time: formatTime(planStart) })}
+              </BigButton>
+              <button
+                type="button"
+                onClick={() => setOther(true)}
+                className="label-mono inline-flex h-11 items-center text-sm underline underline-offset-4 focus-visible:outline-current"
+              >
+                {t("Another time")}
+              </button>
+            </div>
+          )}
+          {other && (
+            <form
+              className="flex items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const time = parseTimeInput(typed);
+                if (time === null) setError(t("Type the time as HH:mm, e.g. 10:00."));
+                else void send(time);
+              }}
+            >
+              <label className="flex flex-col gap-1">
+                <span className="label-mono text-sm">{t("I started at")}</span>
+                <input
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="10:00"
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  className="h-14 w-28 border-2 border-current bg-transparent px-3 text-xl font-semibold tabular-nums placeholder:opacity-50 focus-visible:outline-current"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={busy}
+                className="h-14 border-2 border-current px-4 text-xl font-semibold focus-visible:outline-current disabled:opacity-60"
+              >
+                {t("Send")}
+              </button>
+            </form>
+          )}
+          {error && (
+            <p role="alert" className="text-base font-semibold">
+              {error}
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 /** The quiet "you're finished" line under a result. */
 function AllDone() {
   const t = useT();
@@ -979,6 +1103,7 @@ function Screen({
   actions,
   hoursLink = true,
   recorded = false,
+  onClose,
   children,
 }: {
   tone: keyof typeof TONES;
@@ -991,6 +1116,7 @@ function Screen({
   actions?: ReactNode; // main buttons (bottom, thumb zone)
   hoursLink?: boolean;
   recorded?: boolean; // true when this screen shows a tap that was saved
+  onClose?: () => void; // opened again from My shifts: the bottom button closes it instead
   children?: ReactNode;
 }) {
   const t = useT();
@@ -1050,7 +1176,16 @@ function Screen({
       </div>
       <div className="mx-auto flex w-full max-w-md flex-col gap-3">
         {actions}
-        {hoursLink && (
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            autoFocus
+            className="inline-flex h-14 w-full items-center justify-center border-2 border-current text-xl font-semibold focus-visible:outline-current"
+          >
+            {t("See my shifts")}
+          </button>
+        ) : hoursLink && (
           <Link
             href="/me"
             className="inline-flex h-14 w-full items-center justify-center border-2 border-current text-xl font-semibold focus-visible:outline-current"
@@ -1101,5 +1236,82 @@ function BigButton({
     >
       {children}
     </Button>
+  );
+}
+
+/**
+ * The clock-in receipt again, opened from My shifts (Nilesh 2026-11-20: the red screen was gone
+ * once you left it). Same layout and words as the tap result; nothing is recorded by opening it.
+ * Full screen over the page; "See my shifts" or Escape closes it.
+ */
+export function ShiftReceipt({
+  clockIn,
+  placeName,
+  person,
+  onBreakSince,
+  onClose,
+  startedEarlier,
+}: {
+  clockIn: number;
+  placeName?: string;
+  person?: string;
+  onBreakSince?: number;
+  onClose: () => void;
+  // Late for a plan, or already asked: the same "Started earlier?" block as on the tap.
+  startedEarlier?: {
+    shiftId: Id<"shifts">;
+    planStart?: number;
+    asked?: { at: number; approved?: boolean };
+  };
+}) {
+  const t = useT();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={onBreakSince !== undefined ? t("On break") : t("Clocked in")}
+      data-density="large"
+      className="fixed inset-0 z-50 flex flex-col overflow-y-auto"
+    >
+      {onBreakSince !== undefined ? (
+        <Screen
+          tone="out"
+          icon={<Coffee aria-hidden className="size-7" />}
+          title={t("On break")}
+          hero={formatTime(onBreakSince)}
+          heroLabel={t("Break started")}
+          person={person}
+          recorded
+          facts={[
+            [t("In since"), formatTime(clockIn)],
+            [t("Place"), placeName],
+          ]}
+          onClose={onClose}
+        />
+      ) : (
+        <Screen
+          tone="in"
+          icon={<Check aria-hidden className="size-7" strokeWidth={3} />}
+          title={t("Clocked in")}
+          hero={formatTime(clockIn)}
+          person={person}
+          recorded
+          facts={[
+            [t("Place"), placeName],
+            [t("Date"), formatDate(clockIn)],
+          ]}
+          onClose={onClose}
+        >
+          {startedEarlier && <StartedEarlier {...startedEarlier} />}
+        </Screen>
+      )}
+    </div>
   );
 }

@@ -48,17 +48,20 @@ const dayName = (key: string, t: T) =>
  * Read-only overview; click a day to open its week, where shifts are planned and changed.
  * Phones show how many people are planned per day; names from 768px.
  * With `employeeId`, only that person's shifts here, shown as times instead of names.
+ * With `employeeIds` (several people ticked), only theirs, shown with names as for everyone.
  */
 export function MonthView({
   monthStart,
   locationId,
   employeeId,
+  employeeIds,
   today,
   onOpenWeek,
 }: {
   monthStart: string; // any date in the month
   locationId: Id<"locations">;
   employeeId?: Id<"employees">; // one person only
+  employeeIds?: Id<"employees">[]; // several people (names stay)
   today: string;
   onOpenWeek: (date: string) => void;
 }) {
@@ -72,9 +75,11 @@ export function MonthView({
   const now = useNow();
 
   if (data === undefined) return <LoadingBlocks />;
-  const plans = employeeId
-    ? data.plans.filter((p) => p.employeeId === employeeId)
-    : data.plans;
+  const keep = (id: Id<"employees">) =>
+    employeeId !== undefined
+      ? id === employeeId
+      : employeeIds === undefined || employeeIds.includes(id);
+  const plans = data.plans.filter((p) => keep(p.employeeId));
   // What became of each plan (worked / missed / still ahead), and worked shifts nobody planned.
   const outcomeOf = (p: (typeof plans)[number]): PlanOutcome =>
     now === null
@@ -86,7 +91,7 @@ export function MonthView({
           now,
         );
   const unplanned = unplannedWork(data.worked, data.plans).filter(
-    (w) => !employeeId || w.employeeId === employeeId,
+    (w) => keep(w.employeeId),
   );
 
   return (

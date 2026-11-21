@@ -29,6 +29,7 @@ import {
   EmployeeDialog,
   type EditableEmployee,
 } from "@/components/admin/EmployeeDialog";
+import { FilterField, FilterSheet } from "@/components/FilterSheet";
 import { Input } from "@/components/ui/input";
 import {
   PlaceTags,
@@ -210,13 +211,54 @@ export default function EmployeesPage() {
         }
         actions={
           // Main action (maroon, same exception as "Plan schedule" / "Add worked shift").
-          <Button
-            variant="brand"
-            className="h-11 w-full px-5 text-base sm:w-auto"
-            onClick={openAdd}
-          >
-            <Plus aria-hidden className="size-4" /> {t("Add person")}
-          </Button>
+          <>
+            <Button
+              variant="brand"
+              className="h-11 min-w-0 flex-1 px-5 text-base sm:w-auto sm:flex-none"
+              onClick={openAdd}
+            >
+              <Plus aria-hidden className="size-4" /> {t("Add person")}
+            </Button>
+            {/* Phones: place and status in the Filter dialog, next to the main action; the
+                search stays on the page. */}
+            <FilterSheet
+              iconOnly
+              active={(place !== ALL_PLACES ? 1 : 0) + (statusFilter !== ANY_STATUS ? 1 : 0)}
+              onReset={() => {
+                setPlace(ALL_PLACES);
+                setStatusFilter(ANY_STATUS);
+              }}
+            >
+              {places !== undefined && places.length > 1 && (
+                <PlaceFilter
+                  label={t("Works at")}
+                  places={places}
+                  value={place}
+                  onChange={setPlace}
+                />
+              )}
+              <FilterField label={t("Status")} htmlFor="status-filter-sheet">
+                <Select
+                  items={STATUS_ITEMS}
+                  value={statusFilter}
+                  onValueChange={(value) =>
+                    setStatusFilter(typeof value === "string" ? value : ANY_STATUS)
+                  }
+                >
+                  <SelectTrigger id="status-filter-sheet" className="h-11 w-full text-base">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(STATUS_ITEMS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FilterField>
+            </FilterSheet>
+          </>
         }
       />
 
@@ -251,7 +293,7 @@ export default function EmployeesPage() {
                   autoComplete="off"
                 />
               </div>
-              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+              <div className="hidden flex-wrap items-center gap-2 sm:ml-auto sm:flex">
                 {places !== undefined && places.length > 1 && (
                   <PlaceFilter
                     label={t("Works at")}
@@ -287,6 +329,7 @@ export default function EmployeesPage() {
                   </Select>
                 </div>
               </div>
+
             </div>
             {filtering && (
               <p
@@ -336,46 +379,15 @@ export default function EmployeesPage() {
                       </span>
                     </h2>
 
-                    {/* Phones: one ruled list per group. */}
-                    <ul className="sm:hidden">
-                      {rows.map((e) => (
-                        <li
-                          key={e._id}
-                          className="flex flex-col gap-1 border-b border-border pt-2"
-                        >
-                          <PersonName row={e} />
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="label-mono text-xs">
-                              <PlaceTags names={e.locationNames} />
-                            </span>
-                            <StatusBadge
-                              active={e.active}
-                              signedIn={e.signedIn}
-                              status={e.status}
-                              inline
-                            />
-                          </div>
-                          <PersonActions
-                            row={e}
-                            onEdit={() => openEdit(e)}
-                            onDeactivate={() => onDeactivate(e)}
-                            onReactivate={() =>
-                              changeActive(e._id, e.name, true)
-                            }
-                            className="-ml-3"
-                          />
-                        </li>
-                      ))}
-                    </ul>
-
-                    {/* Laptop: fixed column widths, so the three tables line up. Click a row
-                        to edit (a mouse shortcut; the Edit button stays for keyboards). */}
-                    <Table className="hidden table-fixed sm:table">
+                    {/* Fixed column widths, so the three tables line up. Click a row to edit (a
+                        mouse shortcut; the Edit button stays for keyboards). Phones get the same
+                        table (Nilesh 2026-11-17): it scrolls sideways, name and all. */}
+                    <Table className="min-w-[36rem] table-fixed sm:min-w-0">
                       <colgroup>
                         <col />
-                        <col className="w-48 lg:w-56" />
-                        <col className="w-40 lg:w-52" />
-                        <col className="w-56" />
+                        <col className="w-44 sm:w-48 lg:w-56" />
+                        <col className="w-28 sm:w-40 lg:w-52" />
+                        <col className="w-40 sm:w-56" />
                       </colgroup>
                       <TableHeader>
                         <TableRow>

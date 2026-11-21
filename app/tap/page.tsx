@@ -16,8 +16,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default function TapPage() {
   return (
     // Same "One moment…" screen while the sign-in is checked as while the tap is sent.
-    <RoleGate role="employee" loading={<TapWaiting />}>
-      <TapScreen />
-    </RoleGate>
+    // data-density="large": the tap screen keeps full size on phones (see app/globals.css).
+    <div data-density="large" className="contents">
+      <RoleGate role="employee" loading={<TapWaiting />}>
+        <TapScreen />
+      </RoleGate>
+    </div>
   );
 }

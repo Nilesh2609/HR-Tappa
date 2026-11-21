@@ -115,6 +115,20 @@ export default defineSchema({
         declaredBreakMin: v.optional(v.number()),
       }),
     ),
+    // "Did you start earlier?" (Nilesh 2026-11-20): the worker tapped in late for a planned
+    // shift and says when they really started. Nothing changes until an admin decides: approve
+    // = clockIn becomes `at` (an audited admin edit, rule 7); decline = clockIn stays. Missing =
+    // never asked.
+    startClaim: v.optional(
+      v.object({
+        at: v.number(), // the start they asked for (UTC ms, before clockIn)
+        askedAt: v.number(), // server time of the request
+        planStart: v.optional(v.number()), // the planned start they were late for
+        decided: v.optional(
+          v.object({ approved: v.boolean(), by: v.id("employees"), at: v.number() }),
+        ),
+      }),
+    ),
     // Id the /tap page made for the tap that clocked this shift in / out. A "Try again" after
     // an answer got lost sends the same id, so the tap is never recorded twice.
     tapInId: v.optional(v.string()),
@@ -148,6 +162,18 @@ export default defineSchema({
     updatedBy: v.id("employees"),
     updatedAt: v.number(),
   }).index("by_location_date", ["locationId", "date"]),
+
+  // Photos of the paper timesheet (Nilesh 2026-11-20; the pilot runs alongside paper). Only
+  // stored and shown next to the hours of the same period, never read automatically (that would
+  // need a paid service). Filed under the date range on screen when it was taken. Admins only.
+  paperSheets: defineTable({
+    storageId: v.id("_storage"),
+    from: v.string(), // Berlin date "YYYY-MM-DD" (start of the period shown)
+    to: v.string(), // Berlin date "YYYY-MM-DD"
+    locationId: v.optional(v.id("locations")), // the place picked on the Timesheet, if one was
+    uploadedBy: v.id("employees"),
+    uploadedAt: v.number(),
+  }).index("by_from", ["from"]),
 
   // The rota: shifts a manager plans ahead. Separate from `shifts` (what was actually worked),
   // so a plan can never change recorded hours. Times are UTC ms (rule 2); a planned shift

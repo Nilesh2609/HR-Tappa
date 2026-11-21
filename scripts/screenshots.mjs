@@ -462,7 +462,7 @@ async function settle(page) {
 /**
  * One small Playwright step from a config entry (to open a dialog, press a button …).
  * Selectors are Playwright selectors, e.g. "role=button[name='Not coming today']" or "text=Undo".
- *   {"click": sel, "nth": 0} | {"fill": sel, "value": "…"} | {"check": sel}
+ *   {"click": sel, "nth": 0} | {"fill": sel, "value": "…"} | {"check": sel} | {"upload": sel, "file": "path"}
  *   {"waitFor": sel} | {"wait": ms} | {"press": "Escape"} | {"scrollTo": sel}
  *   {"mutate": "localSeed:nudge", "args": {…}}  change data behind the page's back
  *   {"newTab": "/tap?t={token:Hotel}"}           open a page in a second tab (same sign-in),
@@ -477,6 +477,8 @@ async function runStep(page, step, env) {
   else if (step.fill)
     await loc(step.fill).fill(step.value ?? "", { timeout: 15_000 });
   else if (step.check) await loc(step.check).check({ timeout: 15_000 });
+  // {"upload": sel, "file": "path"}: picks a file in a (hidden) file input, e.g. a photo.
+  else if (step.upload) await loc(step.upload).setInputFiles(step.file);
   else if (step.waitFor) await loc(step.waitFor).waitFor({ timeout: 20_000 });
   else if (step.scrollTo)
     await loc(step.scrollTo).scrollIntoViewIfNeeded({ timeout: 15_000 });

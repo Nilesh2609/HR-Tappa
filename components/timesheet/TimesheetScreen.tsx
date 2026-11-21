@@ -12,21 +12,14 @@ import { RowAction } from "@/components/admin/RowAction";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Table,
   TableBody,
   TableCell,
-  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { FilterField, FilterSheet } from "@/components/FilterSheet";
 import { DateNav } from "@/components/DateNav";
 import { Segmented } from "@/components/Segmented";
 import { DateField } from "@/components/fields/DateField";
@@ -91,6 +84,8 @@ import { AdminPage, useInAdminShell } from "@/components/admin/AdminShell";
 import { BrandBar } from "@/components/BrandBar";
 import Link from "next/link";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { PeoplePicker } from "@/components/PeoplePicker";
+import { PaperSheets } from "@/components/timesheet/PaperSheets";
 import { toast } from "sonner";
 
 type Row = HoursRow;
@@ -180,7 +175,10 @@ function TimesheetView({
   const [period, setPeriod] = useState<Period>(fromLink.period);
   const [monthStart, setMonthStart] = useState<string | null>(fromLink.monthStart); // null = this month (pay period)
   const [custom, setCustom] = useState<DateRange | null>(fromLink.custom);
-  const [chosenEmployee, setEmployee] = useState<string>(initialEmployee);
+  // Person filter: several people can be ticked (2026-11-21); [] = everyone.
+  const [chosenPeople, setPeople] = useState<string[]>(
+    initialEmployee === ALL ? [] : [initialEmployee],
+  );
   const [showVoided, setShowVoided] = useState(false);
   const [dialog, setDialog] = useState<ShiftDialogMode | null>(null);
   const [toVoid, setToVoid] = useState<EditableShift | null>(null);
@@ -191,13 +189,13 @@ function TimesheetView({
   const [exporting, setExporting] = useState(false);
   const [askExport, setAskExport] = useState(false);
 
-  // A person from a link who isn't in the list (wrong or old link) falls back to everyone.
-  const employee =
-    chosenEmployee === ALL ||
-    employees === undefined ||
-    employees.some((e) => e._id === chosenEmployee)
-      ? chosenEmployee
-      : ALL;
+  // A person from a link who isn't in the list (wrong or old link) is dropped (= everyone).
+  const people =
+    employees === undefined
+      ? chosenPeople
+      : chosenPeople.filter((id) => employees.some((e) => e._id === id));
+  const peopleArg =
+    people.length > 0 ? { employeeIds: people as Id<"employees">[] } : {};
 
   const today = now !== null ? berlinDateKey(now) : null;
   // The month shown is the one the pay period (21st–20th) ENDS in: today the 16th Nov → November.
@@ -254,13 +252,11 @@ function TimesheetView({
   const listed = useQuery(
     api.shifts.list,
     // Wait for the staff list when a person is chosen, so a bad link id never reaches the server.
-    effective !== null && rangeOk && (employee === ALL || employees !== undefined)
+    effective !== null && rangeOk && (people.length === 0 || employees !== undefined)
       ? {
           from: effective.from,
           to: effective.to,
-          ...(employee !== ALL
-            ? { employeeId: employee as Id<"employees"> }
-            : {}),
+          ...peopleArg,
           ...(place !== ALL_PLACES
             ? { locationId: place as Id<"locations"> }
             : {}),
@@ -270,11 +266,11 @@ function TimesheetView({
   // Planned shifts of the same range (for the Planned column and the lines of shifts not worked).
   const plans = useQuery(
     api.rota.plannedRange,
-    effective !== null && rangeOk && (employee === ALL || employees !== undefined)
+    effective !== null && rangeOk && (people.length === 0 || employees !== undefined)
       ? {
           from: effective.from,
           to: effective.to,
-          ...(employee !== ALL ? { employeeId: employee as Id<"employees"> } : {}),
+          ...peopleArg,
           ...(place !== ALL_PLACES ? { locationId: place as Id<"locations"> } : {}),
         }
       : "skip",
@@ -292,6 +288,11 @@ function TimesheetView({
     employeeItems[e._id] = e.active
       ? e.name
       : t("{name} (deactivated)", { name: e.name });
+
+  const peopleOptions = (employees ?? []).map((e) => ({
+    id: e._id as string,
+    label: employeeItems[e._id],
+  }));
 
   const visible = (rows ?? []).filter((r) => showVoided || !r.voided);
   // Planned shifts: those that were worked sit in that shift's Planned cell; the others (still
@@ -327,6 +328,15 @@ function TimesheetView({
     .map(([id, tot]) => ({ id, ...tot }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const grandTotal = totalList.reduce((sum, tot) => sum + tot.ms, 0);
+  // Totals for the people picked in the Person filter (each, even with 0h), or your own.
+  const picked = own
+    ? // Own timesheet: every row is theirs (the server makes sure of it).
+      [totalList[0] ?? { id: "me", name: me?.name ?? "", ms: 0, shifts: 0 }]
+    : people.map((id) => {
+        const tot = totals.get(id);
+        const name = employees?.find((e) => e._id === id)?.name ?? "";
+        return { id, name, ms: tot?.ms ?? 0, shifts: tot?.shifts ?? 0 };
+      });
   // Things that make the Excel file wrong for the accountant; asked about before exporting.
   const issues = exportIssues(visible);
   const issueCount = issues.noClockOut.length + issues.uncheckedDays.length;
@@ -342,9 +352,9 @@ function TimesheetView({
         to: effective.to,
         employeeName: own
           ? (me?.name ?? null)
-          : employee === ALL
-            ? null
-            : (employees?.find((e) => e._id === employee)?.name ?? null),
+          : people.length === 1
+            ? (employees?.find((e) => e._id === people[0])?.name ?? null)
+            : null,
         placeName:
           place === ALL_PLACES
             ? null
@@ -367,6 +377,66 @@ function TimesheetView({
   const editRow = (r: Row) => setDialog({ kind: "edit", shift: { ...r, breaksKnown: true } });
   const reviewRow = (r: Row) =>
     setReviewDay({ employeeId: r.employeeId, date: r.date });
+
+  // Period (Month | Custom) and its dates: inline in the toolbar from 640px, inside the
+  // Filter dialog on phones. `sfx` keeps the field ids unique when both are on the page.
+  const periodControls = (sfx: string) => (
+    <>
+            <Segmented
+              label={t("Period")}
+              options={[
+                { value: "month", label: t("Month") },
+                { value: "custom", label: t("Custom") },
+              ]}
+              value={period}
+              onChange={choosePeriod}
+            />
+            {period === "custom" && custom !== null ? (
+              // Any range up to 3 months: From and To as day fields (‹ › a day, calendar).
+              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Label htmlFor={`range-from${sfx}`} className="w-10 shrink-0 sm:w-auto">
+                    {t("From")}
+                  </Label>
+                  <DateField
+                    id={`range-from${sfx}`}
+                    label={t("From")}
+                    value={custom.from}
+                    max={custom.to}
+                    onChange={(from) => setCustom({ ...custom, from })}
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
+                  />
+                </div>
+                <div className="flex w-full items-center gap-2 sm:w-auto">
+                  <Label htmlFor={`range-to${sfx}`} className="w-10 shrink-0 sm:w-auto">
+                    {t("To")}
+                  </Label>
+                  <DateField
+                    id={`range-to${sfx}`}
+                    label={t("To")}
+                    value={custom.to}
+                    min={custom.from}
+                    onChange={(to) => setCustom({ ...custom, to })}
+                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
+                  />
+                </div>
+              </div>
+            ) : (
+              rangeText !== null &&
+              shownMonth !== null && (
+                <DateNav
+                  className="w-full sm:w-auto"
+                  unit="month"
+                  range={rangeText}
+                  onStep={step}
+                  atToday={shownMonth === thisMonth}
+                  onToday={() => setMonthStart(null)}
+                  jump={{ value: shownMonth, onChange: jumpTo }}
+                />
+              )
+            )}
+    </>
+  );
 
   return (
     <>
@@ -407,7 +477,7 @@ function TimesheetView({
             {!own && (
             <Button
               variant="brand"
-              className="h-11 w-full px-5 text-base sm:order-last sm:w-auto"
+              className="h-11 min-w-0 flex-1 px-5 text-base sm:order-last sm:w-auto sm:flex-none"
               disabled={
                 employees === undefined ||
                 places === undefined ||
@@ -436,9 +506,80 @@ function TimesheetView({
               <Plus aria-hidden className="size-4" /> {t("Add worked shift")}
             </Button>
             )}
+            {/* Phones: period, dates, filters and Export sit in the Filter dialog, whose icon
+                button sits next to the main action (filter first, then export). */}
+            <FilterSheet
+              iconOnly={!own}
+              className={own ? "w-full" : ""}
+              active={
+                own
+                  ? 0
+                  : (place !== ALL_PLACES ? 1 : 0) +
+                    (people.length > 0 ? 1 : 0) +
+                    (showVoided ? 1 : 0)
+              }
+              onReset={
+                own
+                  ? undefined
+                  : () => {
+                      setPlace(ALL_PLACES);
+                      setPeople([]);
+                      setShowVoided(false);
+                    }
+              }
+              exportAction={{
+                label: exporting ? t("Preparing…") : t("Export to Excel"),
+                disabled: rows === undefined || visible.length === 0 || exporting,
+                onClick: () => (issueCount > 0 ? setAskExport(true) : void runExport()),
+              }}
+            >
+              <FilterField label={t("Period")}>
+                <div className="flex flex-col gap-2">{periodControls("-sheet")}</div>
+              </FilterField>
+              {!rangeOk && effective !== null && (
+                <p role="alert" className="text-sm font-medium text-destructive">
+                  {daysBetween(effective.from, effective.to) < 0
+                    ? t("The start date must be before the end date.")
+                    : t("Pick a range of 3 months or less.")}
+                </p>
+              )}
+              {!own && (
+                <>
+              {places !== undefined && places.length > 1 && (
+                <PlaceFilter
+                  label={t("Place")}
+                  places={places}
+                  value={place}
+                  onChange={setPlace}
+                />
+              )}
+              <FilterField label={t("Person")} htmlFor="employee-filter-sheet">
+                <PeoplePicker
+                  id="employee-filter-sheet"
+                  className="h-11 w-full text-base"
+                  people={peopleOptions}
+                  value={people}
+                  onChange={setPeople}
+                />
+              </FilterField>
+              <label className="flex min-h-11 items-center gap-3 text-base">
+                <input
+                  type="checkbox"
+                  className="size-5 accent-foreground"
+                  checked={showVoided}
+                  onChange={(e) => setShowVoided(e.target.checked)}
+                />
+                {t("Show removed shifts")}
+                {voidedCount > 0 && (
+                  <span className="text-muted-foreground">({voidedCount})</span>
+                )}
+              </label>
+                </>
+              )}
+            </FilterSheet>
             <Button
               variant="outline"
-              className="h-11 w-full px-5 text-base sm:w-auto"
+              className="hidden h-11 px-5 text-base sm:inline-flex"
               disabled={rows === undefined || visible.length === 0 || exporting}
               onClick={() =>
                 issueCount > 0 ? setAskExport(true) : void runExport()
@@ -458,63 +599,11 @@ function TimesheetView({
         aria-label={t("Period and filters")}
         className="flex flex-col gap-3"
       >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        <div className="hidden flex-wrap items-center gap-x-2 gap-y-2 sm:flex">
           <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
-            <Segmented
-              label={t("Period")}
-              options={[
-                { value: "month", label: t("Month") },
-                { value: "custom", label: t("Custom") },
-              ]}
-              value={period}
-              onChange={choosePeriod}
-            />
-            {period === "custom" && custom !== null ? (
-              // Any range up to 3 months: From and To as day fields (‹ › a day, calendar).
-              <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
-                <div className="flex w-full items-center gap-2 sm:w-auto">
-                  <Label htmlFor="range-from" className="w-10 shrink-0 sm:w-auto">
-                    {t("From")}
-                  </Label>
-                  <DateField
-                    id="range-from"
-                    label={t("From")}
-                    value={custom.from}
-                    max={custom.to}
-                    onChange={(from) => setCustom({ ...custom, from })}
-                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
-                  />
-                </div>
-                <div className="flex w-full items-center gap-2 sm:w-auto">
-                  <Label htmlFor="range-to" className="w-10 shrink-0 sm:w-auto">
-                    {t("To")}
-                  </Label>
-                  <DateField
-                    id="range-to"
-                    label={t("To")}
-                    value={custom.to}
-                    min={custom.from}
-                    onChange={(to) => setCustom({ ...custom, to })}
-                    className="flex-1 sm:w-72 sm:flex-none sm:shrink-0"
-                  />
-                </div>
-              </div>
-            ) : (
-              rangeText !== null &&
-              shownMonth !== null && (
-                <DateNav
-                  className="w-full sm:w-auto"
-                  unit="month"
-                  range={rangeText}
-                  onStep={step}
-                  atToday={shownMonth === thisMonth}
-                  onToday={() => setMonthStart(null)}
-                  jump={{ value: shownMonth, onChange: jumpTo }}
-                />
-              )
-            )}
+            {periodControls("")}
           </div>
-          <div className="flex flex-wrap items-center gap-2 xl:ml-auto">
+          <div className="hidden flex-wrap items-center gap-2 sm:flex xl:ml-auto">
             {places !== undefined && places.length > 1 && (
               <PlaceFilter
                 label={t("Place")}
@@ -529,28 +618,12 @@ function TimesheetView({
               <Label htmlFor="employee-filter" className="sr-only">
                 {t("Person")}
               </Label>
-              <Select
-                items={employeeItems}
-                value={employee}
-                onValueChange={(value) =>
-                  setEmployee(typeof value === "string" ? value : ALL)
-                }
-              >
-                <SelectTrigger
-                  id="employee-filter"
-                  className="h-11 w-36 text-sm"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={ALL}>{t("Everyone")}</SelectItem>
-                  {(employees ?? []).map((e) => (
-                    <SelectItem key={e._id} value={e._id}>
-                      {employeeItems[e._id]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <PeoplePicker
+                id="employee-filter"
+                people={peopleOptions}
+                value={people}
+                onChange={setPeople}
+              />
             </div>
             )}
             {!own && (
@@ -574,13 +647,23 @@ function TimesheetView({
           </div>
         </div>
         {!rangeOk && effective !== null && (
-          <p role="alert" className="text-sm font-medium text-destructive">
+          <p role="alert" className="hidden text-sm font-medium text-destructive sm:block">
             {daysBetween(effective.from, effective.to) < 0
               ? t("The start date must be before the end date.")
               : t("Pick a range of 3 months or less.")}
           </p>
         )}
       </section>
+
+      {/* Photos of the paper sheet for this period (admins; 2026-11-20). */}
+      {!own && rangeOk && effective !== null && (
+        <PaperSheets
+          from={effective.from}
+          to={effective.to}
+          locationId={place !== ALL_PLACES ? (place as Id<"locations">) : undefined}
+          places={places}
+        />
+      )}
 
       {tooMany ? (
         <p role="alert" className="py-6 text-center text-lg">
@@ -601,6 +684,45 @@ function TimesheetView({
               : "grid items-start gap-y-3"
           }
         >
+          {/* Total for the people picked, or for yourself on your own timesheet (2026-11-21):
+              phones and laptops alike, the "Everyone" strip above stays hidden. */}
+          {picked.length > 0 && (
+            <section
+              aria-labelledby="picked-total-heading"
+              className="border-t border-foreground"
+            >
+              <h2 id="picked-total-heading" className="sr-only">
+                {t("Total")}
+              </h2>
+              <ul>
+                {picked.map((tot) => (
+                  <li
+                    key={tot.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-border px-1 py-2"
+                  >
+                    <span className="text-base font-medium">
+                      {picked.length === 1 ? t("Total time worked") : tot.name}
+                    </span>
+                    <span className="text-base tabular-nums">
+                      <span className="font-bold">{formatDuration(tot.ms)}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        · {t.plural(tot.shifts, "{n} shift", "{n} shifts")}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {picked.length > 1 && (
+                <p className="flex items-baseline justify-between gap-3 border-b border-foreground px-1 py-2">
+                  <span className="text-base font-bold">{t("Together")}</span>
+                  <span className="text-base font-bold tabular-nums">
+                    {formatDuration(picked.reduce((sum, tot) => sum + tot.ms, 0))}
+                  </span>
+                </p>
+              )}
+            </section>
+          )}
           {/* Strip hidden: the "not counted" hint stays as a quiet line, only when it matters. */}
           {!SHOW_TOTALS && openCount > 0 && (
             <p className="label-mono text-xs text-muted-foreground">
@@ -766,19 +888,6 @@ function TimesheetView({
                     );
                   })}
                 </TableBody>
-                {employee !== ALL && totalList.length === 1 && (
-                  <TableFooter>
-                    <TableRow>
-                      <TableCell colSpan={4} className="font-bold">
-                        {t("Total")}
-                      </TableCell>
-                      <TableCell className="text-right font-bold tabular-nums">
-                        {formatDuration(grandTotal)}
-                      </TableCell>
-                      <TableCell colSpan={3} />
-                    </TableRow>
-                  </TableFooter>
-                )}
               </Table>
             </div>
           </div>
@@ -842,7 +951,7 @@ function ShiftRow({
     <>
       <TableRow
         onClick={rowToggleClick(toggle)}
-        className={`cursor-pointer [&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
+        className={`cursor-pointer [&>td]:align-top ${isToday ? "bg-today-row hover:bg-today-row has-aria-expanded:bg-today-row" : ""} ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""} ${
           open ? "border-b-0" : ""
         } ${r.voided ? "text-muted-foreground line-through" : ""}`}
       >
@@ -857,7 +966,8 @@ function ShiftRow({
           {/* On every row now that Name comes first; "· Today" stays on the same line. */}
           <div className={`${LINE} gap-x-1 whitespace-nowrap`}>
             <span>{shortDate(r, withYear, t)}</span>
-            {isToday && <span className="text-brand">· {t("Today")}</span>}
+            {/* Today = the tinted row (Nilesh 2026-11-20); the word stays for screen readers. */}
+            {isToday && <span className="sr-only">· {t("Today")}</span>}
           </div>
         </TableCell>
         <TableCell>
@@ -937,7 +1047,9 @@ function ShiftRow({
         </TableCell>
       </TableRow>
       {open && (
-        <TableRow className="bg-muted/50 hover:bg-muted/50">
+        <TableRow
+          className={isToday ? "bg-today-row hover:bg-today-row" : "bg-muted/50 hover:bg-muted/50"}
+        >
           <TableCell aria-hidden />
           <TableCell colSpan={6} className="whitespace-normal pt-0 pb-3">
             <ShiftDetails
@@ -974,7 +1086,7 @@ function PlannedOnlyRow({
   const [y, m, d] = p.date.split("-");
   return (
     <TableRow
-      className={`text-muted-foreground [&>td]:align-top ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""}`}
+      className={`text-muted-foreground [&>td]:align-top ${isToday ? "bg-today-row hover:bg-today-row" : ""} ${firstOfDay ? "[&>td]:border-t-2 [&>td]:border-t-foreground" : ""}`}
     >
       <TableCell className="font-medium text-foreground">
         <div className={LINE}>
@@ -986,7 +1098,8 @@ function PlannedOnlyRow({
       <TableCell className="label-mono text-sm">
         <div className={`${LINE} gap-x-1 whitespace-nowrap`}>
           <span>{`${formatWeekday(p.start, t.locale)} ${d}.${m}.${withYear ? y : ""}`}</span>
-          {isToday && <span className="text-brand">· {t("Today")}</span>}
+          {/* Today = the tinted row (Nilesh 2026-11-20); the word stays for screen readers. */}
+            {isToday && <span className="sr-only">· {t("Today")}</span>}
         </div>
       </TableCell>
       <TableCell>

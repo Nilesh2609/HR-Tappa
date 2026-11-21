@@ -383,6 +383,18 @@ export const de: Record<string, string> = {
     "Leitung",
   "Worker":
     "Mitarbeitende",
+  "Filter":
+    "Filter",
+  "Filter, {n} in use":
+    "Filter, {n} aktiv",
+  "Reset":
+    "Zurücksetzen",
+  "Show results":
+    "Ergebnisse anzeigen",
+  "Menu":
+    "Menü",
+  "Close menu":
+    "Menü schließen",
   "You":
     "Persönlich",
   "Setup":
@@ -1061,6 +1073,12 @@ export const de: Record<string, string> = {
     "Trotzdem exportieren",
   "Fix first":
     "Zuerst beheben",
+  "{n} to check":
+    "{n} zu prüfen",
+  "Open all days":
+    "Alle Tage aufklappen",
+  "Close all days":
+    "Alle Tage zuklappen",
   "{n} shift":
     "{n} Schicht",
   "{n} shifts":
@@ -1383,58 +1401,16 @@ export const de: Record<string, string> = {
     "Eine Zeit stimmt nicht (z. B. Ausstempeln vergessen)? Nicht bestätigen: <a>Korrigieren Sie zuerst die Zeiten im Stundenzettel</a>.",
   "Times are right, confirm":
     "Zeiten stimmen, bestätigen",
-  "REMOVED, not counted":
-    "ENTFERNT, nicht gezählt",
-  "NO CLOCK-OUT TIME, not counted":
-    "KEINE AUSSTEMPELZEIT, nicht gezählt",
-  "confirmed: {reason} ({name})":
-    "bestätigt: {reason} ({name})",
-  "not checked yet":
-    "noch nicht geprüft",
-  "OVER 10H (day {day} so far) {state}":
-    "ÜBER 10H (Tag {day} bisher) {state}",
-  "OVER 10H (day {day}) {state}":
-    "ÜBER 10H (Tag {day}) {state}",
-  "Breaks: {note}":
-    "Pausen: {note}",
-  "Reason: {reason}":
-    "Grund: {reason}",
-  "by {name}":
-    "von {name}",
-  "was {was}":
-    "war {was}",
-  "All changes: {list}":
-    "Alle Änderungen: {list}",
   "timesheet":
     "stundenzettel",
   "to":
     "bis",
   "Shifts":
     "Schichten",
-  "HR-Tappa hours · {range} · {who} · times in Berlin time":
-    "HR-Tappa Stunden · {range} · {who} · Zeiten in Berliner Zeit",
-  "Clocked hours":
-    "Gestempelte Stunden",
-  "Break (min)":
-    "Pause (Min.)",
   "Paid hours":
     "Bezahlte Stunden",
-  "Paid":
-    "Bezahlt",
   "How":
     "Art",
-  "Tapped":
-    "Gestempelt",
-  "Totals · {range} · {who}":
-    "Summen · {range} · {who}",
-  "Paid hours of finished worked shifts: breaks (tapped, declared and the legal minimum) are taken off. Removed shifts and shifts without a clock-out time are not counted.":
-    "Bezahlte Stunden beendeter gearbeiteter Schichten: Pausen (gestempelt, angegeben und das gesetzliche Minimum) sind abgezogen. Entfernte Schichten und Schichten ohne Ausstempelzeit werden nicht gezählt.",
-  "Not counted":
-    "Nicht gezählt",
-  "{n} shift without clock-out time":
-    "{n} Schicht ohne Ausstempelzeit",
-  "{n} shifts without clock-out time":
-    "{n} Schichten ohne Ausstempelzeit",
   "The start date must be before the end date":
     "Das Startdatum muss vor dem Enddatum liegen",
   "Pick a range of 3 months or less":
@@ -1640,4 +1616,73 @@ export const de: Record<string, string> = {
     "Gearbeitet {from}–{to} · {duration}",
   "Over 10 hours ({duration}). Your manager will check it.":
     "Über 10 Stunden ({duration}). Ihre Leitung prüft das.",
+  "Total time worked": "Gesamte Arbeitszeit",
+  "Tomorrow": "Morgen",
+  "in {m}m": "in {m} Min.",
+  "in {h}h": "in {h} Std.",
+  "in {h}h {m}m": "in {h} Std. {m} Min.",
+  "in {n} day": "in {n} Tag",
+  "in {n} days": "in {n} Tagen",
+  "Good morning": "Guten Morgen",
+  "Good afternoon": "Guten Tag",
+  "Good evening": "Guten Abend",
+  "Hello": "Hallo",
+  "Good morning, {name}": "Guten Morgen, {name}",
+  "Good afternoon, {name}": "Guten Tag, {name}",
+  "Good evening, {name}": "Guten Abend, {name}",
+  "Hello, {name}": "Hallo, {name}",
+  "Last out today at {time}": "Zuletzt ausgestempelt heute um {time}",
+  "Last out yesterday at {time}": "Zuletzt ausgestempelt gestern um {time}",
+  "Show my clock-in receipt": "Meinen Einstempel-Beleg anzeigen",
+  "Next shift · {when}": "Nächste Schicht · {when}",
+  "Password": "Passwort",
+  "Type the password to replace the link.": "Geben Sie das Passwort ein, um den Link zu ersetzen.",
+  "Wrong password. The link was not replaced.": "Falsches Passwort. Der Link wurde nicht ersetzt.",
+  "Started earlier?": "Früher angefangen?",
+  "Your manager confirmed your start at {time}.": "Ihre Leitung hat Ihren Beginn um {time} bestätigt.",
+  "Your manager kept your tap-in time. Ask them if this is wrong.": "Ihre Leitung hat Ihre Einstempelzeit beibehalten. Fragen Sie nach, wenn das nicht stimmt.",
+  "Sent: you started at {time}. Your hours change once your manager confirms it.": "Gesendet: Sie haben um {time} angefangen. Ihre Stunden ändern sich, sobald Ihre Leitung es bestätigt.",
+  "You were planned from {time}. If you started earlier and forgot to tap, say when.": "Sie waren ab {time} eingeplant. Wenn Sie früher angefangen und das Stempeln vergessen haben, sagen Sie, wann.",
+  "If you started earlier and forgot to tap, say when.": "Wenn Sie früher angefangen und das Stempeln vergessen haben, sagen Sie, wann.",
+  "I started at {time}": "Ich habe um {time} angefangen",
+  "Another time": "Andere Uhrzeit",
+  "Type the time as HH:mm, e.g. 10:00.": "Geben Sie die Uhrzeit als HH:mm ein, z. B. 10:00.",
+  "I started at": "Angefangen um",
+  "Send": "Senden",
+  "Forgot to tap in; start time asked by them, confirmed": "Einstempeln vergessen; Beginn auf eigene Angabe bestätigt",
+  "{name}'s start is now {time}.": "{name} beginnt jetzt um {time}.",
+  "Kept {name}'s tap-in time ({time}).": "Einstempelzeit von {name} beibehalten ({time}).",
+  "Tapped in at <b>{tapped}</b>, says they started at <b>{asked}</b> (planned {planned})": "Eingestempelt um <b>{tapped}</b>, gibt Beginn um <b>{asked}</b> an (geplant {planned})",
+  "Tapped in at <b>{tapped}</b>, says they started at <b>{asked}</b>": "Eingestempelt um <b>{tapped}</b>, gibt Beginn um <b>{asked}</b> an",
+  "Keep {name}'s tap-in time": "Einstempelzeit von {name} beibehalten",
+  "Keep tap-in": "Einstempelzeit lassen",
+  "Confirm {name} started at {time}": "Bestätigen, dass {name} um {time} angefangen hat",
+  "Confirm {time}": "{time} bestätigen",
+  "Says started {time}": "Beginn {time} angegeben",
+  "This shift is already finished. Tell your manager when you started.": "Diese Schicht ist schon beendet. Sagen Sie Ihrer Leitung, wann Sie angefangen haben.",
+  "Your manager has already looked at this shift. Tell them when you started.": "Ihre Leitung hat sich diese Schicht schon angesehen. Sagen Sie ihr, wann Sie angefangen haben.",
+  "That time doesn't exist (the clocks change that night).": "Diese Uhrzeit gibt es nicht (in dieser Nacht wird die Uhr umgestellt).",
+  "Pick a time before you tapped in.": "Wählen Sie eine Uhrzeit vor Ihrem Einstempeln.",
+  "That is more than 12 hours before you tapped in. Tell your manager.": "Das ist mehr als 12 Stunden vor Ihrem Einstempeln. Sagen Sie es Ihrer Leitung.",
+  "That overlaps an earlier shift of yours. Tell your manager.": "Das überschneidet sich mit einer früheren Schicht. Sagen Sie es Ihrer Leitung.",
+  "Someone has already answered this request.": "Diese Anfrage wurde schon beantwortet.",
+  "This shift changed while you were looking. Close and look again.": "Diese Schicht hat sich inzwischen geändert. Schließen und noch einmal ansehen.",
+  "The photo didn't arrive. Try again.": "Das Foto ist nicht angekommen. Bitte noch einmal versuchen.",
+  "Photo saved with this period.": "Foto bei diesem Zeitraum gespeichert.",
+  "Paper sheets": "Papierzettel",
+  "Photo of paper sheet": "Papierzettel fotografieren",
+  "No photo of the paper sheet for this period yet.": "Für diesen Zeitraum gibt es noch kein Foto vom Papierzettel.",
+  "Open the photo from {date}": "Foto vom {date} öffnen",
+  "Paper sheet": "Papierzettel",
+  "{from} – {to} · photo from {date} {time} by {name}": "{from} – {to} · Foto vom {date} {time} von {name}",
+  "{from} – {to} · photo from {date} {time}": "{from} – {to} · Foto vom {date} {time}",
+  "Open full size": "In voller Größe öffnen",
+  "Photo of the paper timesheet": "Foto des Papier-Stundenzettels",
+  "Photo removed.": "Foto entfernt.",
+  "Yes, remove photo": "Ja, Foto entfernen",
+  "Remove photo": "Foto entfernen",
+  "Pick a period of up to 3 months first.": "Wählen Sie zuerst einen Zeitraum von höchstens 3 Monaten.",
+  "That file isn't a photo.": "Diese Datei ist kein Foto.",
+  "That photo is too big (over 15 MB).": "Das Foto ist zu groß (über 15 MB).",
+  "Together": "Zusammen",
 };
