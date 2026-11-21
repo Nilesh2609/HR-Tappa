@@ -391,6 +391,10 @@ export const de: Record<string, string> = {
     "Zurücksetzen",
   "Show results":
     "Ergebnisse anzeigen",
+  "Showing":
+    "Angezeigt",
+  "Stop showing {name}":
+    "{name} nicht mehr anzeigen",
   "Menu":
     "Menü",
   "Close menu":
@@ -885,8 +889,6 @@ export const de: Record<string, string> = {
     "Bitten Sie {name}, bis {time} fertig zu sein.",
   "Today's schedule":
     "Dienstplan heute",
-  "Open schedule":
-    "Dienstplan öffnen",
   "Nothing planned for today.":
     "Für heute ist nichts geplant.",
   "Time":
@@ -917,10 +919,6 @@ export const de: Record<string, string> = {
     "Rückgängig",
   "Yesterday":
     "Gestern",
-  "Sticker not working?":
-    "Sticker funktioniert nicht?",
-  "Help and each place's link.":
-    "Hilfe und der Link jedes Ortes.",
   "{label}: go to the list":
     "{label}: zur Liste",
   "Heads-up":

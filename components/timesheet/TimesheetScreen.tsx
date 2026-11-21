@@ -83,8 +83,8 @@ import {
 import { AdminPage, useInAdminShell } from "@/components/admin/AdminShell";
 import { BrandBar } from "@/components/BrandBar";
 import Link from "next/link";
-import { PageHeader } from "@/components/admin/PageHeader";
-import { PeoplePicker } from "@/components/PeoplePicker";
+import { HeaderIconButton, PageHeader } from "@/components/admin/PageHeader";
+import { PeopleCheckList, PeoplePicker } from "@/components/PeoplePicker";
 import { PaperSheets } from "@/components/timesheet/PaperSheets";
 import { toast } from "sonner";
 
@@ -447,6 +447,22 @@ function TimesheetView({
     </>
   );
 
+  // "Add worked shift": deactivated people too (e.g. a missing shift from their last week).
+  const openAddShift = () =>
+    employees &&
+    places &&
+    today !== null &&
+    setDialog({
+      kind: "add",
+      today,
+      employees: employees.map((e) => ({
+        ...e,
+        name: employeeItems[e._id] ?? e.name,
+      })),
+      places,
+      defaultPlace: place !== ALL_PLACES ? (place as Id<"locations">) : undefined,
+    });
+
   return (
     <>
     {/* Workers see this page without the admin frame: their own top bar, back to My shifts. */}
@@ -468,8 +484,9 @@ function TimesheetView({
             <>
               {relative !== null && (
                 <>
-                  <span className="label-mono text-sm">{relative}</span>
-                  <span aria-hidden> · </span>
+                  {/* Phones: the dates only (Nilesh 2026-11-21). */}
+                  <span className="label-mono text-sm max-sm:hidden">{relative}</span>
+                  <span aria-hidden className="max-sm:hidden"> · </span>
                   <span className="sr-only">, </span>
                 </>
               )}
@@ -480,47 +497,23 @@ function TimesheetView({
             </>
           )
         }
-        actions={
+        // Phones (Nilesh 2026-11-21): "+" and the filter icon side by side on the title line;
+        // period, dates, filters and Export sit in the Filter dialog.
+        phoneActions={
           <>
-            {/* Main action (maroon, as Schedule's "Plan schedule"): first and full width on
-                phones, rightmost from 640px. Export is the quiet second action. */}
             {!own && (
-            <Button
-              variant="brand"
-              className="h-11 min-w-0 flex-1 px-5 text-base sm:order-last sm:w-auto sm:flex-none"
-              disabled={
-                employees === undefined ||
-                places === undefined ||
-                today === null
-              }
-              onClick={() =>
-                employees &&
-                places &&
-                today !== null &&
-                setDialog({
-                  kind: "add",
-                  today,
-                  // Deactivated people too (e.g. a missing shift from their last week).
-                  employees: employees.map((e) => ({
-                    ...e,
-                    name: employeeItems[e._id] ?? e.name,
-                  })),
-                  places,
-                  defaultPlace:
-                    place !== ALL_PLACES
-                      ? (place as Id<"locations">)
-                      : undefined,
-                })
-              }
-            >
-              <Plus aria-hidden className="size-4" /> {t("Add worked shift")}
-            </Button>
+              <HeaderIconButton
+                label={t("Add worked shift")}
+                disabled={employees === undefined || places === undefined || today === null}
+                onClick={openAddShift}
+              >
+                <Plus aria-hidden className="size-5" />
+              </HeaderIconButton>
             )}
             {/* Phones: period, dates, filters and Export sit in the Filter dialog, whose icon
                 button sits next to the main action (filter first, then export). */}
             <FilterSheet
-              iconOnly={!own}
-              className={own ? "w-full" : ""}
+              iconOnly
               active={
                 own
                   ? 0
@@ -563,15 +556,12 @@ function TimesheetView({
                   onChange={setPlace}
                 />
               )}
-              <FilterField label={t("Person")} htmlFor="employee-filter-sheet">
-                <PeoplePicker
-                  id="employee-filter-sheet"
-                  className="h-11 w-full text-base"
-                  people={peopleOptions}
-                  value={people}
-                  onChange={setPeople}
-                />
-              </FilterField>
+              <PeopleCheckList
+                label={t("Person")}
+                people={peopleOptions}
+                value={people}
+                onChange={setPeople}
+              />
               <label className="flex min-h-11 items-center gap-3 text-base">
                 <input
                   type="checkbox"
@@ -587,9 +577,29 @@ function TimesheetView({
                 </>
               )}
             </FilterSheet>
+          </>
+        }
+        actions={
+          <>
+            {/* Main action (maroon, as Schedule's "Plan schedule"), rightmost from 640px.
+                Export is the quiet second action. */}
+            {!own && (
+            <Button
+              variant="brand"
+              className="h-11 px-5 text-base sm:order-last"
+              disabled={
+                employees === undefined ||
+                places === undefined ||
+                today === null
+              }
+              onClick={openAddShift}
+            >
+              <Plus aria-hidden className="size-4" /> {t("Add worked shift")}
+            </Button>
+            )}
             <Button
               variant="outline"
-              className="hidden h-11 px-5 text-base sm:inline-flex"
+              className="h-11 px-5 text-base"
               disabled={rows === undefined || visible.length === 0 || exporting}
               onClick={() =>
                 issueCount > 0 ? setAskExport(true) : void runExport()

@@ -9,7 +9,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { useT, type T } from "@/components/LanguageProvider";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
-import { PeoplePicker } from "@/components/PeoplePicker";
+import { PeopleCheckList, PeoplePicker, PickedPeople } from "@/components/PeoplePicker";
 import { PlaceFilter } from "@/components/admin/PlaceFilter";
 import {
   PlanDialog,
@@ -69,7 +69,7 @@ import {
 } from "@/lib/plan";
 import { cn } from "@/lib/utils";
 import { AdminPage } from "@/components/admin/AdminShell";
-import { PageHeader } from "@/components/admin/PageHeader";
+import { HeaderIconButton, PageHeader } from "@/components/admin/PageHeader";
 
 type Week = FunctionReturnType<typeof api.rota.week>;
 type Plan = Week["plans"][number];
@@ -352,26 +352,22 @@ export default function SchedulePage() {
     <AdminPage>
       <PageHeader
         title={t("Schedule")}
-        // Phones: the place picker sits in the Filter dialog, so the place shown is named
-        // here, as its colour tag next to the title (Nilesh 2026-11-17).
-        status={
-          place && (
-            <span className="sm:hidden">
-              <PlaceTags names={[place.name]} />
-            </span>
-          )
-        }
         actions={
+          <Button
+            variant="brand"
+            className="h-11 px-5 text-base"
+            onClick={openCreate}
+          >
+            <Plus aria-hidden className="size-4" /> {t("Plan schedule")}
+          </Button>
+        }
+        // Phones (Nilesh 2026-11-21): "+" and the filter icon side by side on the title line;
+        // week/month, dates, place and people sit in the Filter dialog.
+        phoneActions={
           <>
-            <Button
-              variant="brand"
-              className="h-11 min-w-0 flex-1 px-5 text-base sm:w-auto sm:flex-none"
-              onClick={openCreate}
-            >
-              <Plus aria-hidden className="size-4" /> {t("Plan schedule")}
-            </Button>
-            {/* Phones: week/month, dates, place and person in the Filter dialog, whose icon
-                button sits next to the main action. */}
+            <HeaderIconButton label={t("Plan schedule")} onClick={openCreate}>
+              <Plus aria-hidden className="size-5" />
+            </HeaderIconButton>
             <FilterSheet
               iconOnly
               active={picked ? 1 : 0}
@@ -389,29 +385,41 @@ export default function SchedulePage() {
                 onChange={setPlaceChoice}
               />
             )}
-            <FilterField label={t("Person")} htmlFor="schedule-person-sheet">
-              <PeoplePicker
-                id="schedule-person-sheet"
-                className="h-11 w-full text-base"
-                people={personOptions}
-                value={chosenList.map((p) => p._id)}
-                onChange={setPersonChoices}
-              />
-            </FilterField>
+            <PeopleCheckList
+              label={t("Person")}
+              people={personOptions}
+              value={chosenList.map((p) => p._id)}
+              onChange={setPersonChoices}
+            />
             </FilterSheet>
           </>
         }
         description={
           // Where you are in words + the dates: "THIS WEEK · 9 – 15 Nov 2026" (2026-11-15).
           <>
-            <span className="label-mono text-sm">{relativeLabel}</span>
-            <span aria-hidden> · </span>
+            {/* Phones: the dates only (Nilesh 2026-11-21). */}
+            <span className="label-mono text-sm max-sm:hidden">{relativeLabel}</span>
+            <span aria-hidden className="max-sm:hidden"> · </span>
             <span className="sr-only">, </span>
             <span className="text-sm font-medium text-foreground">
               {rangeText}
             </span>
+            {/* Phones: the place picker sits in the Filter dialog, so the place shown is named
+                here as its colour tag (Nilesh 2026-11-17; on the date line since 2026-11-21,
+                so the title, "+" and the filter icon fit one line at 360px). */}
+            {place && (
+              <span className="ml-2 inline-block align-middle sm:hidden">
+                <PlaceTags names={[place.name]} />
+              </span>
+            )}
           </>
         }
+      />
+
+      {/* Phones: whose shifts are shown, when people are picked in the Filter dialog. */}
+      <PickedPeople
+        people={chosenList.map((p) => ({ id: p._id, label: p.name }))}
+        onChange={setPersonChoices}
       />
 
       {/* Managers have no Dashboard: their "Not clocked in" alerts sit here (2026-11-21).

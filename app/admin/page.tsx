@@ -3,7 +3,6 @@
 import { useT } from "@/components/LanguageProvider";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import Link from "next/link";
 import { api } from "@/convex/_generated/api";
 import { Download } from "lucide-react";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
@@ -22,7 +21,7 @@ import { StateTag } from "@/components/StateTag";
 import { Button } from "@/components/ui/button";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { AdminPage } from "@/components/admin/AdminShell";
-import { PageHeader } from "@/components/admin/PageHeader";
+import { HeaderIconButton, PageHeader } from "@/components/admin/PageHeader";
 import {
   ReasonField,
   ShiftDialog,
@@ -418,6 +417,12 @@ export default function AdminDashboard() {
             </span>
           </span>
         }
+        // Phones: the report as a download icon on the title line (Nilesh 2026-11-21).
+        phoneActions={
+          <HeaderIconButton label={t("Download report")} onClick={() => setReportOpen(true)}>
+            <Download aria-hidden className="size-5" />
+          </HeaderIconButton>
+        }
         actions={
           // Main action (maroon, same exception as "Plan schedule"): a report of everything
           // that happened between two days.
@@ -671,36 +676,26 @@ export default function AdminDashboard() {
               id="rota-heading"
               title={t("Today's schedule")}
               count={planned === undefined ? undefined : plannedPeople}
-              right={
-                <Link
-                  href="/schedule"
-                  className="label-mono inline-flex h-11 items-center text-xs underline underline-offset-4 hover:text-brand"
-                >
-                  {t("Open schedule")}
-                </Link>
-              }
             />
             {planned === undefined ? null : plannedHere.length === 0 ? (
               <p className="py-4 text-base text-muted-foreground">
                 {t("Nothing planned for today.")}
               </p>
             ) : (
-              <Table className="sm:table-fixed">
+              // Phones keep the State column and scroll sideways (Nilesh 2026-11-21).
+              <Table className="min-w-[30rem] table-fixed sm:min-w-0">
                 <colgroup>
                   <col />
-                  <col className="sm:w-28" />
-                  {/* Phones: the state tags sit under the name instead. */}
+                  <col className="w-28" />
                   {/* State: tags may wrap onto two lines, so "NICHT AUSGESTEMPELT" isn't cut at
                       1280px (Hallmark German audit 2026-11-21). */}
-                  <col className="sm:w-40" />
+                  <col className="w-40" />
                 </colgroup>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{t("Name")}</TableHead>
                     <TableHead>{t("Time")}</TableHead>
-                    <TableHead className="hidden sm:table-cell">
-                      {t("State")}
-                    </TableHead>
+                    <TableHead>{t("State")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -807,9 +802,6 @@ export default function AdminDashboard() {
                                       </Button>
                                     </span>
                                   )}
-                                  <span className="mt-1 flex flex-wrap gap-1 empty:hidden sm:hidden">
-                                    {tags}
-                                  </span>
                                 </span>
                               </TableCell>
                               <TableCell className="align-top text-sm tabular-nums">
@@ -820,7 +812,7 @@ export default function AdminDashboard() {
                                   </span>
                                 )}
                               </TableCell>
-                              <TableCell className="align-top whitespace-normal max-sm:hidden">
+                              <TableCell className="align-top whitespace-normal">
                                 <span className="flex flex-col items-start gap-1">
                                   {tags}
                                 </span>
@@ -836,24 +828,6 @@ export default function AdminDashboard() {
             )}
           </section>
 
-          {/* A quiet ruled row: help is one tap away without taking up a block. */}
-          <section
-            aria-labelledby="sticker-heading"
-            className="flex flex-wrap items-center justify-between gap-x-4 border-y border-border py-1"
-          >
-            <h2 id="sticker-heading" className="text-sm">
-              <span className="font-bold">{t("Sticker not working?")}</span>{" "}
-              <span className="text-muted-foreground">
-                {t("Help and each place's link.")}
-              </span>
-            </h2>
-            <Link
-              href="/admin/sticker"
-              className="label-mono inline-flex h-11 items-center text-xs underline underline-offset-4 hover:text-brand"
-            >
-              {t("Places & stickers")}
-            </Link>
-          </section>
         </aside>
       </div>
       <ShiftDialog mode={dialog} onClose={() => setDialog(null)} />
@@ -875,7 +849,7 @@ const BOLD = {
 
 /**
  * Section heading like the Schedule job groups and Staff groups: mono caps bold · count on a
- * firm ink rule, optional extra on the right (Urgent tag, Open schedule link).
+ * firm ink rule, optional extra on the right (Urgent tag).
  */
 function SectionHead({
   id,
