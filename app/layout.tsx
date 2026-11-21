@@ -6,6 +6,7 @@ import { ConvexClientProvider } from "@/components/ConvexClientProvider";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { LOCALE_COOKIE, isLocale, pickLocale } from "@/lib/i18n";
 import { Toaster } from "@/components/ui/sonner";
+import { clerkGerman } from "@/lib/clerkGerman";
 import "./globals.css";
 
 // shadcn's globals.css reads the body font from --font-sans.
@@ -41,7 +42,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         {/* Signed-out users go to our own /sign-in page; after signing out they land there too. */}
-        <ClerkProvider signInUrl="/sign-in" afterSignOutUrl="/sign-in">
+        {/* Clerk's own form text follows the language too (German wording in lib/clerkGerman.ts). */}
+        <ClerkProvider
+          signInUrl="/sign-in"
+          afterSignOutUrl="/sign-in"
+          localization={locale === "de" ? clerkGerman : undefined}
+        >
           <ConvexClientProvider>
             <LanguageProvider initial={locale} explicit={isLocale(saved)}>
               {children}
