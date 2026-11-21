@@ -112,7 +112,6 @@ export default function StickerPage() {
                   <PlaceActions
                     place={p}
                     onReplace={() => setToReplace(p)}
-                    className="-ml-3"
                   />
                 </li>
               ))}
