@@ -1020,7 +1020,7 @@ export const de: Record<string, string> = {
   "Period":
     "Zeitraum",
   "Custom":
-    "Eigener",
+    "Zeitraum",
   "Show removed shifts":
     "Entfernte Schichten anzeigen",
   "Removed":
