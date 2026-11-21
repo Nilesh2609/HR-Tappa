@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { StateTag } from "@/components/StateTag";
+import { IconTip } from "@/components/IconTip";
 import { DateField } from "@/components/fields/DateField";
 import { TimeField } from "@/components/fields/TimeField";
 import { errorMessage } from "@/lib/errors";
@@ -208,17 +209,18 @@ export function PaperSheetScan({
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        aria-label={t("Photo of paper sheet")}
-        title={t("Photo of paper sheet")}
-        disabled={step !== "idle"}
-        onClick={() => input.current?.click()}
-        className={size === "phone" ? "size-11 shrink-0 p-0" : "h-11 w-11 shrink-0 p-0"}
-      >
-        <Camera aria-hidden className="size-5" />
-      </Button>
+      <IconTip tip={t("Photo of the paper sheet: it's read, you check it, then it's added")}>
+        <Button
+          type="button"
+          variant="outline"
+          aria-label={t("Photo of paper sheet")}
+          disabled={step !== "idle"}
+          onClick={() => input.current?.click()}
+          className={size === "phone" ? "size-11 shrink-0 p-0" : "h-11 w-11 shrink-0 p-0"}
+        >
+          <Camera aria-hidden className="size-5" />
+        </Button>
+      </IconTip>
       {/* capture="environment": phones open the back camera; laptops pick a file. */}
       <input
         ref={input}

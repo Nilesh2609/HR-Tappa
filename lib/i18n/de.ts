@@ -451,6 +451,21 @@ export const de: Record<string, string> = {
     "Gerade ist niemand eingestempelt. Wer den Sticker antippt, erscheint hier.",
   "Nothing planned for today. Shifts planned on the Schedule show up here.":
     "Für heute ist nichts geplant. Schichten aus dem Dienstplan erscheinen hier.",
+  "Reactivate {name}?":
+    "{name} wieder aktivieren?",
+  "They can sign in and clock in again. Planned shifts that were removed when they were deactivated don't come back.":
+    "Die Person kann sich wieder anmelden und einstempeln. Geplante Schichten, die beim Deaktivieren entfernt wurden, kommen nicht zurück.",
+  "Photo of the paper sheet: it's read, you check it, then it's added": "Foto vom Papierzettel: wird gelesen, Sie prüfen, dann wird übernommen",
+  "Filter: period, place and people": "Filter: Zeitraum, Ort und Personen",
+  "Download an Excel report for the days you pick": "Excel-Bericht für die gewählten Tage herunterladen",
+  "Add a person to the staff": "Eine Person zum Personal hinzufügen",
+  "Edit: name, places, role, status": "Bearbeiten: Name, Orte, Rolle, Status",
+  "Deactivate: can't sign in or clock in any more": "Deaktivieren: kann sich nicht mehr anmelden oder einstempeln",
+  "Reactivate: can sign in and clock in again": "Reaktivieren: kann sich wieder anmelden und einstempeln",
+  "Add a worked shift by hand": "Gearbeitete Schicht von Hand nachtragen",
+  "Review: check this day over 10 hours": "Prüfen: diesen Tag über 10 Stunden prüfen",
+  "Edit: times, breaks or place": "Bearbeiten: Zeiten, Pausen oder Ort",
+  "Remove: takes the shift out of the hours (kept in the history)": "Entfernen: nimmt die Schicht aus den Stunden (bleibt im Verlauf)",
   "Menu":
     "Menü",
   "Close menu":

@@ -2,7 +2,7 @@
 
 import { useT } from "@/components/LanguageProvider";
 import { useQuery } from "convex/react";
-import { Download, Plus } from "lucide-react";
+import { ClipboardCheck, Download, Pencil, Plus, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { api } from "@/convex/_generated/api";
@@ -518,6 +518,7 @@ function TimesheetView({
             {!own && (
               <HeaderIconButton
                 label={t("Add worked shift")}
+                tip={t("Add a worked shift by hand")}
                 disabled={employees === undefined || places === undefined || today === null}
                 onClick={openAddShift}
               >
@@ -874,7 +875,7 @@ function TimesheetView({
                   {/* Below 1280px the actions column folds away and Edit / Remove / Review
                       sit in the row's details, so the table fits a 1024px screen without
                       hiding them off to the right (Hallmark audit 2026-11-21). */}
-                  <col className="w-0 xl:w-[13.5rem]" />
+                  <col className="w-0 xl:w-[9.5rem]" />
                   <col className="w-12" />
                 </colgroup>
                 <TableHeader>
@@ -1061,9 +1062,10 @@ function ShiftRow({
                     name: r.name,
                     date: formatDateKey(r.date),
                   })}
-                >
-                  {t("Review")}
-                </RowAction>
+                  label={t("Review")}
+                  tip={t("Review: check this day over 10 hours")}
+                  icon={<ClipboardCheck aria-hidden className="size-5" />}
+                />
               )}
               <RowAction
                 onClick={onEdit}
@@ -1071,9 +1073,10 @@ function ShiftRow({
                   name: r.name,
                   date: formatDateKey(r.date),
                 })}
-              >
-                {t("Edit")}
-              </RowAction>
+                label={t("Edit")}
+                tip={t("Edit: times, breaks or place")}
+                icon={<Pencil aria-hidden className="size-5" />}
+              />
               <RowAction
                 tone="danger"
                 onClick={onVoid}
@@ -1081,9 +1084,10 @@ function ShiftRow({
                   name: r.name,
                   date: formatDateKey(r.date),
                 })}
-              >
-                {t("Remove")}
-              </RowAction>
+                label={t("Remove")}
+                tip={t("Remove: takes the shift out of the hours (kept in the history)")}
+                icon={<Trash2 aria-hidden className="size-5" />}
+              />
             </div>
           )}
         </TableCell>

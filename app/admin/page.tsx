@@ -421,7 +421,11 @@ export default function AdminDashboard() {
         }
         // Phones: the report as a download icon on the title line (Nilesh 2026-11-21).
         phoneActions={
-          <HeaderIconButton label={t("Download report")} onClick={() => setReportOpen(true)}>
+          <HeaderIconButton
+            label={t("Download report")}
+            tip={t("Download an Excel report for the days you pick")}
+            onClick={() => setReportOpen(true)}
+          >
             <Download aria-hidden className="size-5" />
           </HeaderIconButton>
         }
