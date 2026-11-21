@@ -823,7 +823,7 @@ function TimesheetView({
               {/* Own timesheet: every row would repeat their own name, so the Name column is
                   hidden (first cell of every row; Hallmark audit 2026-11-21). */}
               <Table
-                className={`table-fixed ${own ? "min-w-[54rem] [&_tr>*:first-child:not([colspan])]:hidden" : "min-w-[64rem]"}`}
+                className={`table-fixed ${own ? "min-w-[40rem] xl:min-w-[54rem] [&_tr>*:first-child:not([colspan])]:hidden" : "min-w-[52rem] xl:min-w-[64rem]"}`}
               >
                 <colgroup>
                   {!own && <col className="w-[10.5rem]" />}
@@ -832,7 +832,10 @@ function TimesheetView({
                   <col className="w-[8rem]" />
                   <col className="w-[6.5rem]" />
                   <col />
-                  <col className="w-[13.5rem]" />
+                  {/* Below 1280px the actions column folds away and Edit / Remove / Review
+                      sit in the row's details, so the table fits a 1024px screen without
+                      hiding them off to the right (Hallmark audit 2026-11-21). */}
+                  <col className="w-0 xl:w-[13.5rem]" />
                   <col className="w-12" />
                 </colgroup>
                 <TableHeader>
@@ -843,7 +846,7 @@ function TimesheetView({
                     <TableHead>{t("Planned")}</TableHead>
                     <TableHead className="text-right">{t("Duration")}</TableHead>
                     <TableHead className="pl-4">{t("Notes")}</TableHead>
-                    <TableHead>
+                    <TableHead className="max-xl:p-0">
                       <span className="sr-only">{t("Actions")}</span>
                     </TableHead>
                     <TableHead>
@@ -1006,11 +1009,11 @@ function ShiftRow({
             <ShiftTags row={r} now={now} />
           </div>
         </TableCell>
-        <TableCell className="no-underline">
+        <TableCell className="no-underline max-xl:p-0">
           {!r.voided && !readOnly && (
             // Quiet text buttons, so a long table isn't a wall of buttons. Review only when
             // that day is over 10 hours and nobody has checked it yet (rule 11).
-            <div className={`${LINE} justify-end`}>
+            <div className={`${LINE} justify-end max-xl:hidden`}>
               {f.needsCheck && (
                 <RowAction
                   className="text-brand"
@@ -1063,6 +1066,20 @@ function ShiftRow({
               id={detailsId}
               onReviewDay={readOnly ? undefined : onReviewDay}
             />
+            {!r.voided && !readOnly && (
+              <div className="mt-2 flex flex-wrap gap-2 xl:hidden">
+                <Button variant="outline" className="h-11 px-4" onClick={onEdit}>
+                  {t("Edit")}
+                </Button>
+                <Button
+                  variant="outline"
+                  className="h-11 px-4 text-muted-foreground hover:text-brand"
+                  onClick={onVoid}
+                >
+                  {t("Remove")}
+                </Button>
+              </div>
+            )}
           </TableCell>
         </TableRow>
       )}

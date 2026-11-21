@@ -756,6 +756,10 @@ export default function SchedulePage() {
           {/* Laptops and tablets: people × days. */}
           {/* `relative` makes this the containing block of the hidden (sr-only, absolute) place
               labels inside the table, so they are clipped here and can't widen the whole page. */}
+          {/* Tablets and small laptops: the week is wider than the screen; say so. */}
+          <p className="hidden text-sm text-muted-foreground md:block xl:hidden">
+            {t("Scroll the table sideways to see every day and the hours.")}
+          </p>
           <div className="relative hidden overflow-x-auto border-t border-foreground md:block">
             {/* 58rem fits next to the sidebar on a 1280px laptop (Sunday and Hours stay in view);
                 narrower screens scroll sideways with the names pinned. */}
@@ -910,14 +914,18 @@ export default function SchedulePage() {
                             aria-label={t("{name}: status and note", {
                               name: person.name,
                             })}
+                            title={t("Status & note")}
                             className="group block min-h-11 w-full text-left focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
                           >
+                            {/* Name + a small pencil; the "STATUS & NOTE" line under every name
+                                was noise (Hallmark audit 2026-11-21). The label is the
+                                button's aria-label and tooltip. */}
                             <span className="block text-base font-medium underline-offset-4 group-hover:underline">
                               {person.name}
-                            </span>
-                            <span className="label-mono flex items-center gap-1 text-xs text-muted-foreground group-hover:text-foreground">
-                              <Pencil aria-hidden className="size-3" />
-                              {t("Status & note")}
+                              <Pencil
+                                aria-hidden
+                                className="ml-1.5 inline size-3 align-baseline text-muted-foreground group-hover:text-foreground"
+                              />
                             </span>
                           </button>
                           {person.fromElsewhere && person.homeLocationName && (

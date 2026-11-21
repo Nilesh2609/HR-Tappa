@@ -74,17 +74,21 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div aria-hidden className="h-1.5 bg-brand" />
           <Link
             href={home}
-            className="flex min-h-11 items-center gap-3 border-b border-foreground px-4 py-4"
+            className="flex min-h-11 items-center gap-2 border-b border-foreground px-3 py-4"
           >
+            {/* Sized so the name and "Shift management" each sit on one line in the ~196px
+                sidebar (they broke over four lines; Hallmark audit 2026-11-21). */}
             <span
               aria-hidden
-              className="flex size-10 shrink-0 items-center justify-center bg-brand text-lg font-bold text-brand-foreground"
+              className="flex size-9 shrink-0 items-center justify-center bg-brand text-base font-bold text-brand-foreground"
             >
               HR
             </span>
-            <span className="flex flex-col leading-tight">
-              <span className="text-lg font-bold">Hotel Rennschuh</span>
-              <span className="label-mono text-xs text-muted-foreground">
+            <span className="flex min-w-0 flex-col leading-tight">
+              <span className="truncate text-base font-bold whitespace-nowrap">
+                Hotel Rennschuh
+              </span>
+              <span className="label-mono truncate text-[0.6875rem] whitespace-nowrap text-muted-foreground">
                 {t("Shift management")}
               </span>
             </span>
