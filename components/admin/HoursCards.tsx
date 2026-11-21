@@ -540,6 +540,10 @@ export function HoursCards({
 
   return (
     <div className="flex flex-col">
+      {/* Phones: the table scrolls sideways; say so (Hallmark audit 2026-11-21). */}
+      <p className="text-sm text-muted-foreground sm:hidden">
+        {t("Swipe the table sideways to see every column.")}
+      </p>
       {days.length > 1 && (
         <div className="flex justify-end">
           <button
@@ -709,9 +713,9 @@ export function PhoneTableHead({ own }: { own: boolean }) {
   );
 }
 
-/** "14:00–22:00", "22:00–06:00 +1", "16:00–…" while open. */
-function timeRange(r: HoursRow): string {
-  if (r.clockOut === undefined) return `${formatTime(r.clockIn)}–…`;
+/** "14:00–22:00", "22:00–06:00 +1", "16:00–now" while open (not "…", which looked cut off). */
+function timeRange(r: HoursRow, t: Translate): string {
+  if (r.clockOut === undefined) return `${formatTime(r.clockIn)}–${t("now")}`;
   const next = berlinDateKey(r.clockOut) !== r.date ? " +1" : "";
   return `${formatTime(r.clockIn)}–${formatTime(r.clockOut)}${next}`;
 }
@@ -766,7 +770,7 @@ function ShiftItem({
         {readOnly ? (
           <>
             <span className={`${PIN} gap-1.5 text-sm whitespace-nowrap tabular-nums ${open ? "bg-muted" : PIN_BG} ${strike}`}>
-              {timeRange(r)}
+              {timeRange(r, t)}
               {needs && <NeedsMark />}
             </span>
             <span>{r.locationName && <PlaceTags names={[r.locationName]} />}</span>
@@ -778,7 +782,7 @@ function ShiftItem({
               {needs && <NeedsMark />}
             </span>
             <span>{r.locationName && <PlaceTags names={[r.locationName]} />}</span>
-            <span className={`text-sm tabular-nums ${strike}`}>{timeRange(r)}</span>
+            <span className={`text-sm tabular-nums ${strike}`}>{timeRange(r, t)}</span>
           </>
         )}
         <span className={`text-right text-sm font-semibold tabular-nums ${strike}`}>

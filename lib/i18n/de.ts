@@ -201,8 +201,8 @@ export const de: Record<string, string> = {
     "Gespeichert: keine Pause. Sie können das 10 Minuten lang ändern.",
   "Saved: {min} min. You can change it for 10 minutes.":
     "Gespeichert: {min} Min. Sie können das 10 Minuten lang ändern.",
-  "Minutes · over 6 hours the law needs a 30-min break; what's missing is taken off":
-    "Minuten · bei über 6 Stunden verlangt das Gesetz 30 Minuten Pause; was fehlt, wird abgezogen",
+  "In minutes. Over 6 hours the law needs a 30-minute break; what's missing is taken off.":
+    "In Minuten. Bei über 6 Stunden verlangt das Gesetz 30 Minuten Pause; was fehlt, wird abgezogen.",
   "Breaks":
     "Pausen",
   "{duration} not paid ({parts}).":
@@ -1031,8 +1031,10 @@ export const de: Record<string, string> = {
     "Wählen Sie einen Zeitraum von höchstens 3 Monaten.",
   "Too many shifts to show at once. Pick a shorter period, one person or one place.":
     "Zu viele Schichten auf einmal. Wählen Sie einen kürzeren Zeitraum, eine Person oder einen Ort.",
-  "<b>{n}</b> without clock-out · not counted in the hours":
-    "<b>{n}</b> ohne Ausstempeln · nicht in den Stunden gezählt",
+  "<b>{n}</b> without clock-out, not counted in the hours.":
+    "<b>{n}</b> ohne Ausstempeln, nicht in den Stunden gezählt.",
+  "Swipe the table sideways to see every column.":
+    "Tabelle seitlich wischen, um alle Spalten zu sehen.",
   "Totals":
     "Summen",
   "<b>{n}</b> without clock-out · not counted":
@@ -1493,8 +1495,6 @@ export const de: Record<string, string> = {
     "Ort nicht gefunden",
   "Shift management":
     "Schichtmanagement",
-  "Hotel Rennschuh · Shift management":
-    "Hotel Rennschuh · Schichtmanagement",
   "Shift":
     "Schicht",
   "not worked":
