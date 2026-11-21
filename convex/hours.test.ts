@@ -460,6 +460,24 @@ describe("hours list (rule 3)", () => {
     ]);
   });
 
+  it("several people picked: only their shifts (2026-11-21); a worker still gets only their own", async () => {
+    await insertShift(t, s.worker, s.gasthaus, berlin(D, "06:00"), berlin(D, "11:00"));
+    await insertShift(t, s.other, s.gasthaus, berlin(D, "12:00"), berlin(D, "14:00"));
+    await insertShift(t, s.manager, s.gasthaus, berlin(D, "15:00"), berlin(D, "16:00"));
+    const { rows } = await admin().query(api.shifts.list, {
+      from: D,
+      to: D,
+      employeeIds: [s.worker, s.other],
+    });
+    expect(rows.map((r) => r.employeeId).sort()).toEqual([s.other, s.worker].sort());
+    const mine = await s.as(s.worker).query(api.shifts.list, {
+      from: D,
+      to: D,
+      employeeIds: [s.other, s.manager],
+    });
+    expect(mine.rows.map((r) => r.employeeId)).toEqual([s.worker]);
+  });
+
   it("doesn't depend on the current time (a query isn't re-run as time passes)", async () => {
     setNow(berlin(D, "20:00"));
     await insertShift(t, s.worker, s.gasthaus, berlin(D, "06:00"), berlin(D, "12:00"));

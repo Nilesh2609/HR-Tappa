@@ -9,6 +9,7 @@ import type { Id } from "@/convex/_generated/dataModel";
 import { Button } from "@/components/ui/button";
 import { useT, type T } from "@/components/LanguageProvider";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
+import { PeoplePicker } from "@/components/PeoplePicker";
 import { PlaceFilter } from "@/components/admin/PlaceFilter";
 import {
   PlanDialog,
@@ -22,13 +23,6 @@ import { FilterField, FilterSheet } from "@/components/FilterSheet";
 import { DateNav } from "@/components/DateNav";
 import { Segmented } from "@/components/Segmented";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import {
   StatusTag,
   placeColor,
@@ -86,7 +80,6 @@ const dayName = (key: string, t: T) =>
   formatWeekday(berlinToUtc(key, "12:00") ?? 0, t.locale);
 /** "02.11." */
 const shortDate = (key: string) => formatDateKey(key).slice(0, 6);
-const EVERYONE = "everyone";
 
 // The schedule: plan who works when, one week and one place at a time. Laptop: a grid of people
 // × days using the full width (person column pinned when it scrolls). Phone: one list per day.
@@ -103,8 +96,9 @@ export default function SchedulePage() {
   const [placeChoice, setPlaceChoice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<PlanDialogMode | null>(null);
   const [notePerson, setNotePerson] = useState<NotePerson | null>(null);
-  // Person picker: everyone, or one person's schedule (to see and plan just their shifts).
-  const [personChoice, setPersonChoice] = useState<string>(EVERYONE);
+  // Person picker: everyone, or the people ticked (2026-11-21: several at once). With exactly
+  // one, the old one-person view (their shifts elsewhere too, + plans them).
+  const [personChoices, setPersonChoices] = useState<string[]>([]);
   // Phones show one day of the week at a time (a 7-day strip picks it); null = today if it's
   // in the week shown, else Monday. Laptops show the whole week as before.
   const [phoneDayChoice, setPhoneDayChoice] = useState<string | null>(null);
@@ -213,12 +207,13 @@ export default function SchedulePage() {
     });
   // The chosen person, if they're on this place's list; otherwise (e.g. after switching
   // place) everyone is shown.
-  const chosen = people.find((p) => p._id === personChoice) ?? null;
-  const shownPeople = chosen ? [chosen] : people;
+  const chosenList = people.filter((p) => personChoices.includes(p._id));
+  const chosen = chosenList.length === 1 ? chosenList[0] : null;
+  const picked = chosenList.length > 0 ? new Set<string>(chosenList.map((p) => p._id)) : null;
+  const shownPeople = chosenList.length > 0 ? chosenList : people;
   // Labels for the Person picker (Base UI's Select shows these for the chosen value).
   const peopleByName = [...people].sort((a, b) => a.name.localeCompare(b.name));
-  const personItems: Record<string, string> = { [EVERYONE]: t("Everyone") };
-  for (const p of peopleByName) personItems[p._id] = p.name;
+  const personOptions = peopleByName.map((p) => ({ id: p._id as string, label: p.name }));
 
   // Jobs: names, and the rota grouped by each person's usual job (this place's jobs first).
   const jobs = week?.jobs ?? [];
@@ -309,13 +304,13 @@ export default function SchedulePage() {
       (view === "week"
         ? days.includes(date)
         : date >= monthDays.from && date <= monthDays.to) &&
-      (!chosen || chosen._id === employeeId);
+      (!picked || picked.has(employeeId));
     if (shown) return undefined;
     return () => {
       setPlaceChoice(pid);
       setWeekStart(weekDateKeys(date)[0]);
       setMonthStart(monthRange(date).from);
-      if (chosen && chosen._id !== employeeId) setPersonChoice(EVERYONE);
+      if (picked && !picked.has(employeeId)) setPersonChoices([]);
     };
   };
   const openEdit = (plan: Plan) =>
@@ -378,8 +373,8 @@ export default function SchedulePage() {
                 button sits next to the main action. */}
             <FilterSheet
               iconOnly
-              active={chosen ? 1 : 0}
-              onReset={() => setPersonChoice(EVERYONE)}
+              active={picked ? 1 : 0}
+              onReset={() => setPersonChoices([])}
             >
               <FilterField label={t("View")}>
                 <div className="flex flex-col gap-2">{viewControls}</div>
@@ -394,25 +389,13 @@ export default function SchedulePage() {
               />
             )}
             <FilterField label={t("Person")} htmlFor="schedule-person-sheet">
-              <Select
-                items={personItems}
-                value={chosen?._id ?? EVERYONE}
-                onValueChange={(value) =>
-                  setPersonChoice(typeof value === "string" ? value : EVERYONE)
-                }
-              >
-                <SelectTrigger id="schedule-person-sheet" className="h-11 w-full text-base">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={EVERYONE}>{t("Everyone")}</SelectItem>
-                  {peopleByName.map((p) => (
-                    <SelectItem key={p._id} value={p._id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <PeoplePicker
+                id="schedule-person-sheet"
+                className="h-11 w-full text-base"
+                people={personOptions}
+                value={chosenList.map((p) => p._id)}
+                onChange={setPersonChoices}
+              />
             </FilterField>
             </FilterSheet>
           </>
@@ -455,25 +438,12 @@ export default function SchedulePage() {
             <Label htmlFor="schedule-person" className="sr-only">
               {t("Person")}
             </Label>
-            <Select
-              items={personItems}
-              value={chosen?._id ?? EVERYONE}
-              onValueChange={(value) =>
-                setPersonChoice(typeof value === "string" ? value : EVERYONE)
-              }
-            >
-              <SelectTrigger id="schedule-person" className="h-11 w-36 text-sm">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={EVERYONE}>{t("Everyone")}</SelectItem>
-                {peopleByName.map((p) => (
-                  <SelectItem key={p._id} value={p._id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <PeoplePicker
+              id="schedule-person"
+              people={personOptions}
+              value={chosenList.map((p) => p._id)}
+              onChange={setPersonChoices}
+            />
           </div>
         </div>
 
@@ -484,6 +454,7 @@ export default function SchedulePage() {
           monthStart={shownMonth}
           locationId={placeId as Id<"locations">}
           employeeId={chosen?._id}
+          employeeIds={picked && !chosen ? [...picked] as Id<"employees">[] : undefined}
           today={today}
           onOpenWeek={openWeekOf}
         />
@@ -510,7 +481,11 @@ export default function SchedulePage() {
               {days.map((d) => {
                 const n = chosen
                   ? week.plans.filter((p) => p.date === d && p.employeeId === chosen._id).length
-                  : uniquePeople(week.plans.filter((p) => p.date === d));
+                  : uniquePeople(
+                      week.plans.filter(
+                        (p) => p.date === d && (!picked || picked.has(p.employeeId)),
+                      ),
+                    );
                 const on = d === phoneDay;
                 return (
                   <button
@@ -552,7 +527,7 @@ export default function SchedulePage() {
             </div>
             {days.filter((d) => d === phoneDay).map((d) => {
               const dayPlans = week.plans.filter(
-                (p) => p.date === d && (!chosen || p.employeeId === chosen._id),
+                (p) => p.date === d && (!picked || picked.has(p.employeeId)),
               );
               // One person: also show their shifts at other places that day.
               const dayElsewhere = chosen
@@ -673,7 +648,7 @@ export default function SchedulePage() {
                     })}
                     {now !== null &&
                       people
-                        .filter((x) => !chosen || x._id === chosen._id)
+                        .filter((x) => !picked || picked.has(x._id))
                         .flatMap((x) =>
                           unplannedHere(x._id, d).map((w) => ({ w, x })),
                         )
@@ -829,7 +804,7 @@ export default function SchedulePage() {
                     className="label-mono sticky left-0 z-10 bg-background p-2 text-left text-xs font-normal"
                   >
                     {t("Staff on")}
-                    {chosen && (
+                    {picked && (
                       <span className="block text-muted-foreground">
                         {t("Everyone")}
                       </span>
