@@ -25,7 +25,13 @@ export function PageHeader({
     <div className="-mx-4 -mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-foreground bg-page-head px-4 pt-6 pb-5 sm:-mx-6 sm:px-6 lg:-mx-10 lg:-mt-8 lg:px-10 lg:pt-8">
       <div className={`flex min-w-0 flex-col gap-1 ${phoneActions ? "max-sm:w-full" : ""}`}>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+          {/* With icons on the title line, phones get a step smaller title so a long German
+              word ("Stundenzettel") and three icons still fit 360px. */}
+          <h1
+            className={`text-3xl font-bold tracking-tight ${phoneActions ? "max-sm:text-2xl" : ""}`}
+          >
+            {title}
+          </h1>
           {status}
           {phoneActions && (
             <div className="ml-auto flex shrink-0 gap-2 sm:hidden">{phoneActions}</div>

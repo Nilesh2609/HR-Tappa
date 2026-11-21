@@ -395,6 +395,58 @@ export const de: Record<string, string> = {
     "Angezeigt",
   "Stop showing {name}":
     "{name} nicht mehr anzeigen",
+  "No shifts could be read from this photo. You can type them in below.":
+    "Aus diesem Foto konnten keine Schichten gelesen werden. Sie können sie unten eintragen.",
+  "Added from paper timesheet":
+    "Vom Papier-Stundenzettel übernommen",
+  "Pick who worked.":
+    "Wählen Sie, wer gearbeitet hat.",
+  "Add the date.":
+    "Tragen Sie das Datum ein.",
+  "Add the clock-in and clock-out time.":
+    "Tragen Sie Kommen und Gehen ein.",
+  "Reading the paper sheet…":
+    "Papierzettel wird gelesen …",
+  "This takes a few seconds. You'll check every line before anything is added.":
+    "Das dauert ein paar Sekunden. Sie prüfen jede Zeile, bevor etwas übernommen wird.",
+  "Check the paper sheet":
+    "Papierzettel prüfen",
+  "Compare each line with the photo, fix anything that's wrong and remove lines you don't want. Rows marked CHECK were hard to read.":
+    "Vergleichen Sie jede Zeile mit dem Foto, korrigieren Sie Fehler und entfernen Sie Zeilen, die Sie nicht übernehmen möchten. Zeilen mit PRÜFEN waren schwer zu lesen.",
+  "Line {n}":
+    "Zeile {n}",
+  "Check":
+    "Prüfen",
+  "Remove line {n}":
+    "Zeile {n} entfernen",
+  "Written: “{name}”":
+    "Geschrieben: „{name}“",
+  "Pick a person":
+    "Person wählen",
+  "Break (minutes)":
+    "Pause (Minuten)",
+  "Add a line":
+    "Zeile hinzufügen",
+  "Adding…":
+    "Wird übernommen …",
+  "{n} shift added from the paper sheet.":
+    "{n} Schicht vom Papierzettel übernommen.",
+  "{n} shifts added from the paper sheet.":
+    "{n} Schichten vom Papierzettel übernommen.",
+  "Add {n} shift":
+    "{n} Schicht übernehmen",
+  "Add {n} shifts":
+    "{n} Schichten übernehmen",
+  "Reading paper sheets isn't set up yet. An admin needs to add the reading key in Convex.":
+    "Das Lesen von Papierzetteln ist noch nicht eingerichtet. Ein Admin muss den Schlüssel in Convex hinterlegen.",
+  "Couldn't reach the reading service. Try again.":
+    "Der Lesedienst ist nicht erreichbar. Bitte erneut versuchen.",
+  "The reading key isn't valid. An admin needs to check it in Convex.":
+    "Der Schlüssel zum Lesen ist ungültig. Ein Admin muss ihn in Convex prüfen.",
+  "The sheet couldn't be read right now. Try again.":
+    "Der Zettel konnte gerade nicht gelesen werden. Bitte erneut versuchen.",
+  "The sheet couldn't be read. Try a clearer photo.":
+    "Der Zettel konnte nicht gelesen werden. Bitte ein schärferes Foto machen.",
   "Menu":
     "Menü",
   "Close menu":
@@ -1686,19 +1738,8 @@ export const de: Record<string, string> = {
   "Someone has already answered this request.": "Diese Anfrage wurde schon beantwortet.",
   "This shift changed while you were looking. Close and look again.": "Diese Schicht hat sich inzwischen geändert. Schließen und noch einmal ansehen.",
   "The photo didn't arrive. Try again.": "Das Foto ist nicht angekommen. Bitte noch einmal versuchen.",
-  "Photo saved with this period.": "Foto bei diesem Zeitraum gespeichert.",
-  "Paper sheets": "Papierzettel",
   "Photo of paper sheet": "Papierzettel fotografieren",
-  "No photo of the paper sheet for this period yet.": "Für diesen Zeitraum gibt es noch kein Foto vom Papierzettel.",
-  "Open the photo from {date}": "Foto vom {date} öffnen",
-  "Paper sheet": "Papierzettel",
-  "{from} – {to} · photo from {date} {time} by {name}": "{from} – {to} · Foto vom {date} {time} von {name}",
-  "{from} – {to} · photo from {date} {time}": "{from} – {to} · Foto vom {date} {time}",
-  "Open full size": "In voller Größe öffnen",
   "Photo of the paper timesheet": "Foto des Papier-Stundenzettels",
-  "Photo removed.": "Foto entfernt.",
-  "Yes, remove photo": "Ja, Foto entfernen",
-  "Remove photo": "Foto entfernen",
   "Pick a period of up to 3 months first.": "Wählen Sie zuerst einen Zeitraum von höchstens 3 Monaten.",
   "That file isn't a photo.": "Diese Datei ist kein Foto.",
   "That photo is too big (over 15 MB).": "Das Foto ist zu groß (über 15 MB).",

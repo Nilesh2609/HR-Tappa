@@ -85,7 +85,7 @@ import { BrandBar } from "@/components/BrandBar";
 import Link from "next/link";
 import { HeaderIconButton, PageHeader } from "@/components/admin/PageHeader";
 import { PeopleCheckList, PeoplePicker } from "@/components/PeoplePicker";
-import { PaperSheets } from "@/components/timesheet/PaperSheets";
+import { PaperSheetScan } from "@/components/timesheet/PaperSheetScan";
 import { toast } from "sonner";
 
 type Row = HoursRow;
@@ -447,6 +447,20 @@ function TimesheetView({
     </>
   );
 
+  // Paper sheet camera (admins, every screen size; Nilesh 2026-11-21): photo → read → check →
+  // added as worked shifts. Filed under the period (and place) shown.
+  const paperScan = (size: "header" | "phone") =>
+    !own && rangeOk && effective !== null ? (
+      <PaperSheetScan
+        size={size}
+        from={effective.from}
+        to={effective.to}
+        placeId={place !== ALL_PLACES ? (place as Id<"locations">) : undefined}
+        staff={peopleOptions}
+        places={places}
+      />
+    ) : null;
+
   // "Add worked shift": deactivated people too (e.g. a missing shift from their last week).
   const openAddShift = () =>
     employees &&
@@ -510,6 +524,7 @@ function TimesheetView({
                 <Plus aria-hidden className="size-5" />
               </HeaderIconButton>
             )}
+            {paperScan("phone")}
             {/* Phones: period, dates, filters and Export sit in the Filter dialog, whose icon
                 button sits next to the main action (filter first, then export). */}
             <FilterSheet
@@ -597,6 +612,7 @@ function TimesheetView({
               <Plus aria-hidden className="size-4" /> {t("Add worked shift")}
             </Button>
             )}
+            {paperScan("header")}
             <Button
               variant="outline"
               className="h-11 px-5 text-base"
@@ -675,15 +691,6 @@ function TimesheetView({
         )}
       </section>
 
-      {/* Photos of the paper sheet for this period (admins; 2026-11-20). */}
-      {!own && rangeOk && effective !== null && (
-        <PaperSheets
-          from={effective.from}
-          to={effective.to}
-          locationId={place !== ALL_PLACES ? (place as Id<"locations">) : undefined}
-          places={places}
-        />
-      )}
 
       {tooMany ? (
         <p role="alert" className="py-6 text-center text-lg">

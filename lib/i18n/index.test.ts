@@ -148,7 +148,7 @@ const TRANSLATED = [
   "components/ui/dialog.tsx",
   "lib/relative.ts",
   "components/PeoplePicker.tsx",
-  "components/timesheet/PaperSheets.tsx",
+  "components/timesheet/PaperSheetScan.tsx",
   "components/TapScreen.tsx",
   "components/MyHoursView.tsx",
   "components/WorkerCalendar.tsx",
