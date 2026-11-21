@@ -43,10 +43,10 @@ export const STATUS_ORDER: StaffStatus[] = [
 // statuses use different colours, so a place tag can't be mistaken for a status.
 const STATUS_COLORS: Record<StaffStatus, string> = {
   working: "", // quiet text, see StatusTag
-  vacation: "border-[#C2649A] bg-[#F7DAEA] text-[#6A1747]",
-  sick: "border-[#D9A09A] bg-[#F6DAD7] text-[#720B03]",
-  off: "border-[#B9B5AC] bg-[#E7E5E0] text-[#3A3A3A]",
-  training: "border-[#C9A227] bg-[#F6EBB8] text-[#574200]",
+  vacation: "border-(--vacation-line) bg-(--vacation-tint) text-(--vacation-ink)",
+  sick: "border-(--sick-line) bg-(--sick-tint) text-brand",
+  off: "border-(--off-line) bg-(--off-tint) text-(--off-ink)",
+  training: "border-(--training-line) bg-(--training-tint) text-(--training-ink)",
 };
 
 /**
@@ -101,32 +101,32 @@ export function planFlagText(flag: PlanFlag, t: Translate): string {
 // green = planned, nothing to do; orange = needs re-planning (status not Working, or marked
 // "Not coming"), always with the word. Shift colours are clear and saturated (cool mint-emerald,
 // bright signal orange), places are muted earth tones (clay, sage), so the two never look alike.
-export const PLAN_OK = "border-[#3FA57B] bg-[#D2F1E4] text-[#0A4A35]";
-export const PLAN_REPLAN = "border-[#C2410C] bg-[#FFA552] text-[#3A1204]";
+export const PLAN_OK = "border-(--plan-line) bg-(--plan-tint) text-(--plan-ink)";
+export const PLAN_REPLAN = "border-(--replan-line) bg-(--replan-tint) text-(--replan-ink)";
 // Planned at another place (week grid, one person's day list): the same green family, but
 // dashed and without the fill, so it reads "planned elsewhere" and stays lighter than a box here.
 // Worked as planned: the same shift in a solid, deeper green with white text (colour only;
 // Nilesh 2026-11-17: "as simple as colour coding the scheduled shift"). Legend says "Worked".
-export const PLAN_DONE = "border-[#14664A] bg-[#1B7F5A] text-white";
+export const PLAN_DONE = "border-(--done-line) bg-(--done-tint) text-white";
 // A planned shift in the past that nobody clocked in for: dashed maroon edge on a faint red
 // tint, always with the word MISSED (Nilesh, 2026-11-16). Maroon = needs attention.
-export const PLAN_MISSED = "border-dashed border-[#720B03] bg-[#F7E3E0] text-[#4A0802]";
+export const PLAN_MISSED = "border-dashed border-brand bg-(--missed-tint) text-(--missed-ink)";
 // Someone worked without being planned: a plain ink box (no tint), always with the words.
 export const WORKED_UNPLANNED = "border-2 border-foreground bg-background text-foreground";
-export const PLAN_ELSEWHERE = "border-dashed border-[#2E9268] text-[#0A4A35]";
+export const PLAN_ELSEWHERE = "border-dashed border-(--elsewhere-line) text-(--plan-ink)";
 
 // Places by name (Nilesh, 2026-11-17): Hotel = blue, Gasthaus = purple, Office = steel teal.
 // Soft tint, darker border, dark text (text on tint ≥ 7:1). Hues kept clear of the statuses
 // (vacation rose, sick red, training amber, day off grey) and the Schedule shift states (mint,
 // deep green, orange, maroon). Any other place gets the next colour from the spare list.
 const PLACE_COLORS: Record<string, string> = {
-  hotel: "border-[#5B82C0] bg-[#DCE6F6] text-[#173A6B]",
-  gasthaus: "border-[#8E6BC2] bg-[#E6DCF2] text-[#3F2366]",
-  office: "border-[#6E98A3] bg-[#D6E6EA] text-[#1E4650]",
+  hotel: "border-(--hotel-line) bg-(--hotel-tint) text-(--hotel-ink)",
+  gasthaus: "border-(--gasthaus-line) bg-(--gasthaus-tint) text-(--gasthaus-ink)",
+  office: "border-(--office-line) bg-(--office-tint) text-(--office-ink)",
 };
 const SPARE_PLACE_COLORS = [
-  "border-[#8A9868] bg-[#E0E6D2] text-[#3A4521]", // sage
-  "border-[#B5693F] bg-[#EFD5C2] text-[#6B2F12]", // clay
+  "border-(--sage-line) bg-(--sage-tint) text-(--sage-ink)", // sage
+  "border-(--clay-line) bg-(--clay-tint) text-(--clay-ink)", // clay
 ];
 
 export function placeColor(name: string): string {
