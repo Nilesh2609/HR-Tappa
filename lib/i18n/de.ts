@@ -1507,6 +1507,8 @@ export const de: Record<string, string> = {
     "Stempeln vergessen? Sagen Sie es Ihrer Leitung. Sie kann die Zeit nachtragen.",
   "About":
     "Über die App",
+  "Swipe a table sideways to see status and Edit.":
+    "Tabelle seitlich wischen, um Status und Bearbeiten zu sehen.",
   "Missed":
     "Verpasst",
   "missed":

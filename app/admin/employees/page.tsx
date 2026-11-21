@@ -361,6 +361,11 @@ export default function EmployeesPage() {
             </div>
           ) : (
             <div className="flex flex-col gap-8">
+              {/* Phones: the tables scroll sideways; say so, or Status and Edit go unseen
+                  (Hallmark audit, Nilesh 2026-11-21). */}
+              <p className="-mb-5 text-sm text-muted-foreground sm:hidden">
+                {t("Swipe a table sideways to see status and Edit.")}
+              </p>
               {GROUPS.map((g) => {
                 const rows = shown.filter((e) => e.role === g.role);
                 if (rows.length === 0) return null;

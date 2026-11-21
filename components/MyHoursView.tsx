@@ -184,18 +184,21 @@ export function MyHoursView({
       {/* Page header band, as on the admin pages (2026-11-15): title + where "this week" is.
           No explanation sentence; the status band below says what to do. */}
       <header className="border-b border-foreground bg-page-head">
-        <div className="mx-auto flex w-full max-w-md items-end justify-between gap-3 px-4 pt-4 pb-3 md:max-w-5xl md:px-6 md:pt-6 md:pb-5">
+        {/* Phones: greeting on its own line under the date, so neither is cut (2026-11-21). */}
+        <div className="mx-auto flex w-full max-w-md flex-col gap-1 px-4 pt-4 pb-3 md:max-w-5xl md:flex-row md:items-end md:justify-between md:gap-3 md:px-6 md:pt-6 md:pb-5">
           <div className="flex min-w-0 flex-col gap-1">
             <h1 className="text-3xl font-bold tracking-tight">
               {t("My shifts")}
             </h1>
             <p className="text-sm text-muted-foreground">
               <span className="label-mono">{t("This week")}</span> ·{" "}
-              {formatDateRange(week[0], week[6], t.locale)}
+              <span className="whitespace-nowrap">
+                {formatDateRange(week[0], week[6], t.locale)}
+              </span>
             </p>
           </div>
           {name && (
-            <p className="label-mono min-w-0 truncate pb-0.5 text-sm text-muted-foreground">
+            <p className="label-mono min-w-0 pb-0.5 text-sm text-muted-foreground md:truncate">
               {greeting(now, name, t)}
             </p>
           )}
