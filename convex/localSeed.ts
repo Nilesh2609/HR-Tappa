@@ -258,6 +258,8 @@ export const seed = internalMutation({
     // The "Phone battery dead" manual shift gets a change history (added, then edited).
     // Only for code that has `shifts.history` (2026-11-08 and later).
     history: v.optional(v.boolean()),
+    // A quiet day (2026-11-21): no worked or planned shifts at all, for the empty Dashboard.
+    empty: v.optional(v.boolean()),
   },
   returns: v.object({
     tokens: v.object({ Gasthaus: v.string(), Hotel: v.string() }),
@@ -730,6 +732,11 @@ export const seed = internalMutation({
           if (!isHandMade && r.end > h.from) await ctx.db.delete(r._id);
         }
       }
+    }
+
+    if (args.empty) {
+      for (const r of await ctx.db.query("shifts").collect()) await ctx.db.delete(r._id);
+      for (const r of await ctx.db.query("plannedShifts").collect()) await ctx.db.delete(r._id);
     }
 
     const byKey = (k: string) => emailOf(PEOPLE.find((p) => p.key === k)!);

@@ -447,6 +447,10 @@ export const de: Record<string, string> = {
     "Der Zettel konnte gerade nicht gelesen werden. Bitte erneut versuchen.",
   "The sheet couldn't be read. Try a clearer photo.":
     "Der Zettel konnte nicht gelesen werden. Bitte ein schärferes Foto machen.",
+  "Nobody is clocked in right now. They'll show up here when they tap the sticker.":
+    "Gerade ist niemand eingestempelt. Wer den Sticker antippt, erscheint hier.",
+  "Nothing planned for today. Shifts planned on the Schedule show up here.":
+    "Für heute ist nichts geplant. Schichten aus dem Dienstplan erscheinen hier.",
   "Menu":
     "Menü",
   "Close menu":
@@ -879,8 +883,6 @@ export const de: Record<string, string> = {
     "Kommt heute nicht",
   "In now":
     "Jetzt im Dienst",
-  "Nobody is clocked in right now.":
-    "Gerade ist niemand eingestempelt.",
   "Since":
     "Seit",
   "Time in":
@@ -909,8 +911,6 @@ export const de: Record<string, string> = {
     "Heute geplant",
   "Urgent":
     "Dringend",
-  "Nothing needs attention right now.":
-    "Im Moment braucht nichts Aufmerksamkeit.",
   "Still clocked in after being deactivated":
     "Noch eingestempelt nach der Deaktivierung",
   "Clocked in {day} {date} at <b>{time}</b>, never clocked out":
@@ -941,8 +941,6 @@ export const de: Record<string, string> = {
     "Bitten Sie {name}, bis {time} fertig zu sein.",
   "Today's schedule":
     "Dienstplan heute",
-  "Nothing planned for today.":
-    "Für heute ist nichts geplant.",
   "Time":
     "Zeit",
   "State":

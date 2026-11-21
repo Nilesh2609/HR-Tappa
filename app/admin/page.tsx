@@ -4,7 +4,7 @@ import { useT } from "@/components/LanguageProvider";
 import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@/convex/_generated/api";
-import { Download } from "lucide-react";
+import { CalendarOff, Download, DoorClosed } from "lucide-react";
 import { Fragment, useState, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 import type { Id } from "@/convex/_generated/dataModel";
@@ -291,9 +291,11 @@ export default function AdminDashboard() {
     <section aria-labelledby="in-now-heading" className="scroll-mt-4">
       <SectionHead id="in-now-heading" title={t("In now")} count={inNow.length} />
       {inNow.length === 0 ? (
-        <p className="py-4 text-base text-muted-foreground">
-          {t("Nobody is clocked in right now.")}
-        </p>
+        <EmptyTable
+          heads={[t("Name"), t("Since"), t("Time in")]}
+          icon={<DoorClosed aria-hidden className="size-9" strokeWidth={1.5} />}
+          line={t("Nobody is clocked in right now. They'll show up here when they tap the sticker.")}
+        />
       ) : (
         // One table with a header band; each place is a group row with its colour tag
         // (like the Schedule's job groups), so the columns line up across places.
@@ -454,7 +456,9 @@ export default function AdminDashboard() {
       {/* Desktop: the work (attention + who's in) on the left, today's plan on the right. */}
       <div className="grid gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,2fr)_minmax(22rem,1fr)]">
         <div className="flex min-w-0 flex-col gap-8">
-          {/* Always shown, so "nothing to do" is a clear answer too. */}
+          {/* Hidden when there is nothing to do (Nilesh 2026-11-21); the 0 in the numbers strip
+              above already says so. */}
+          {attentionCount + infoCount > 0 && (
           <section aria-labelledby="attention-heading" className="scroll-mt-4">
             <SectionHead
               id="attention-heading"
@@ -468,11 +472,7 @@ export default function AdminDashboard() {
                 ) : undefined
               }
             />
-            {attentionCount + infoCount === 0 ? (
-              <p className="py-4 text-base text-muted-foreground">
-                {t("Nothing needs attention right now.")}
-              </p>
-            ) : (
+            {(
               <ul className="flex flex-col">
                 {notIn.map((r) => notInItem(r, true))}
                 {(startRequests ?? []).map((r) => (
@@ -667,6 +667,7 @@ export default function AdminDashboard() {
               </ul>
             )}
           </section>
+          )}
           {inNowBlock}
         </div>
 
@@ -678,9 +679,11 @@ export default function AdminDashboard() {
               count={planned === undefined ? undefined : plannedPeople}
             />
             {planned === undefined ? null : plannedHere.length === 0 ? (
-              <p className="py-4 text-base text-muted-foreground">
-                {t("Nothing planned for today.")}
-              </p>
+              <EmptyTable
+                heads={[t("Name"), t("Time"), t("State")]}
+                icon={<CalendarOff aria-hidden className="size-9" strokeWidth={1.5} />}
+                line={t("Nothing planned for today. Shifts planned on the Schedule show up here.")}
+              />
             ) : (
               // Phones keep the State column and scroll sideways (Nilesh 2026-11-21).
               <Table className="min-w-[30rem] table-fixed sm:min-w-0">
@@ -851,6 +854,47 @@ const BOLD = {
  * Section heading like the Schedule job groups and Staff groups: mono caps bold · count on a
  * firm ink rule, optional extra on the right (Urgent tag).
  */
+/**
+ * Empty In now / Today's schedule (Nilesh 2026-11-21): the table keeps its header band, and
+ * its one row shows a small line drawing and one line of help. The drawing is an open-source
+ * Lucide icon (ISC licence, the icon set the app already uses) in an ink frame with a maroon
+ * corner, in the hotel's print style; no extra image file or dependency.
+ */
+function EmptyTable({
+  heads,
+  icon,
+  line,
+}: {
+  heads: string[];
+  icon: ReactNode;
+  line: string;
+}) {
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          {heads.map((h) => (
+            <TableHead key={h}>{h}</TableHead>
+          ))}
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={heads.length} className="whitespace-normal">
+            <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+              <span className="relative inline-flex size-20 items-center justify-center border border-foreground bg-card text-foreground">
+                {icon}
+                <span aria-hidden className="absolute -top-px -right-px size-3 bg-brand" />
+              </span>
+              <p className="max-w-xs text-sm text-muted-foreground">{line}</p>
+            </div>
+          </TableCell>
+        </TableRow>
+      </TableBody>
+    </Table>
+  );
+}
+
 function SectionHead({
   id,
   title,
