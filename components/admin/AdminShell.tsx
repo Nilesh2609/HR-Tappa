@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "convex/react";
+import { HRMark } from "@/components/HRMark";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -78,12 +79,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           >
             {/* Sized so the name and "Shift management" each sit on one line in the ~196px
                 sidebar (they broke over four lines; Hallmark audit 2026-11-21). */}
-            <span
-              aria-hidden
-              className="flex size-9 shrink-0 items-center justify-center bg-brand text-base font-bold text-brand-foreground"
-            >
-              HR
-            </span>
+            <HRMark className="size-9" />
             <span className="flex min-w-0 flex-col leading-tight">
               <span className="truncate text-base font-bold whitespace-nowrap">
                 Hotel Rennschuh
