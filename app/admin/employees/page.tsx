@@ -46,7 +46,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { rowToggleClick } from "@/components/admin/HoursCards";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, UserCheck, UserX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import {
@@ -106,6 +106,8 @@ export default function EmployeesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<EditableEmployee | null>(null);
   const [toDeactivate, setToDeactivate] = useState<Row | null>(null);
+  // Reactivating asks first too (Nilesh 2026-11-21: confirm before every row action).
+  const [toReactivate, setToReactivate] = useState<Row | null>(null);
   // When the deactivate dialog opened: their planned shifts from then on get removed.
   const [deactivateFrom, setDeactivateFrom] = useState(0);
   const plansToRemove = useQuery(
@@ -394,7 +396,7 @@ export default function EmployeesPage() {
                         <col />
                         <col className="w-44 sm:w-48 lg:w-56" />
                         <col className="w-28 sm:w-40 lg:w-52" />
-                        <col className="w-40 sm:w-56" />
+                        <col className="w-28" />
                       </colgroup>
                       <TableHeader>
                         <TableRow>
@@ -437,7 +439,7 @@ export default function EmployeesPage() {
                                 onEdit={() => openEdit(e)}
                                 onDeactivate={() => onDeactivate(e)}
                                 onReactivate={() =>
-                                  changeActive(e._id, e.name, true)
+                                  setToReactivate(e)
                                 }
                                 className="justify-end"
                               />
@@ -519,6 +521,45 @@ export default function EmployeesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <Dialog
+        open={toReactivate !== null}
+        onOpenChange={(open) => {
+          if (!open) setToReactivate(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("Reactivate {name}?", { name: toReactivate?.name ?? "" })}</DialogTitle>
+            <DialogDescription>
+              {t(
+                "They can sign in and clock in again. Planned shifts that were removed when they were deactivated don't come back.",
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              className="h-11 px-5 text-base"
+              onClick={() => setToReactivate(null)}
+            >
+              {t("Cancel")}
+            </Button>
+            <Button
+              variant="brand"
+              className="h-11 px-5 text-base"
+              onClick={async () => {
+                if (toReactivate === null) return;
+                const { _id, name } = toReactivate;
+                setToReactivate(null);
+                await changeActive(_id, name, true);
+              }}
+            >
+              {t("Reactivate")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </AdminPage>
   );
 }
@@ -593,25 +634,28 @@ function PersonActions({
   const t = useT();
   return (
     <div className={cn("flex", className)}>
-      <RowAction onClick={onEdit} aria-label={t("Edit {name}", { name: e.name })}>
-        {t("Edit")}
-      </RowAction>
+      <RowAction
+        onClick={onEdit}
+        aria-label={t("Edit {name}", { name: e.name })}
+        label={t("Edit")}
+        icon={<Pencil aria-hidden className="size-5" />}
+      />
       {e.active ? (
         <RowAction
           tone="danger"
           onClick={onDeactivate}
           disabled={e.isMe}
           aria-label={t("Deactivate {name}", { name: e.name })}
-        >
-          {t("Deactivate")}
-        </RowAction>
+          label={t("Deactivate")}
+          icon={<UserX aria-hidden className="size-5" />}
+        />
       ) : (
         <RowAction
           onClick={onReactivate}
           aria-label={t("Reactivate {name}", { name: e.name })}
-        >
-          {t("Reactivate")}
-        </RowAction>
+          label={t("Reactivate")}
+          icon={<UserCheck aria-hidden className="size-5" />}
+        />
       )}
     </div>
   );

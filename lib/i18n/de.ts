@@ -451,6 +451,10 @@ export const de: Record<string, string> = {
     "Gerade ist niemand eingestempelt. Wer den Sticker antippt, erscheint hier.",
   "Nothing planned for today. Shifts planned on the Schedule show up here.":
     "Für heute ist nichts geplant. Schichten aus dem Dienstplan erscheinen hier.",
+  "Reactivate {name}?":
+    "{name} wieder aktivieren?",
+  "They can sign in and clock in again. Planned shifts that were removed when they were deactivated don't come back.":
+    "Die Person kann sich wieder anmelden und einstempeln. Geplante Schichten, die beim Deaktivieren entfernt wurden, kommen nicht zurück.",
   "Menu":
     "Menü",
   "Close menu":

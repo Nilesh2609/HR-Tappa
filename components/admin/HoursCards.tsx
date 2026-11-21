@@ -4,7 +4,7 @@ import { useT } from "@/components/LanguageProvider";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "@/convex/_generated/api";
 import { useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, ClipboardCheck, Pencil, Trash2 } from "lucide-react";
 import { StateTag } from "@/components/StateTag";
 import { english, type Translate } from "@/lib/i18n";
 import { tappedInFor } from "@/convex/lib/planTaps";
@@ -809,7 +809,8 @@ function ShiftItem({
           )}
           <ShiftDetails row={r} now={now} id={detailsId} onReviewDay={onReviewDay} />
           {!r.voided && !readOnly && (
-            <div className="-ml-3 flex">
+            // Phones: icon + word (there is room here, and a tooltip doesn't work on touch).
+            <div className="-ml-3 flex flex-wrap">
               {f.needsCheck && onReviewDay && (
                 <RowAction
                   className="text-brand"
@@ -819,7 +820,7 @@ function ShiftItem({
                     date: formatDateKey(r.date),
                   })}
                 >
-                  {t("Review")}
+                  <ClipboardCheck aria-hidden className="size-4" /> {t("Review")}
                 </RowAction>
               )}
               <RowAction
@@ -829,7 +830,7 @@ function ShiftItem({
                   date: formatDateKey(r.date),
                 })}
               >
-                {t("Edit")}
+                <Pencil aria-hidden className="size-4" /> {t("Edit")}
               </RowAction>
               <RowAction
                 tone="danger"
@@ -839,7 +840,7 @@ function ShiftItem({
                   date: formatDateKey(r.date),
                 })}
               >
-                {t("Remove")}
+                <Trash2 aria-hidden className="size-4" /> {t("Remove")}
               </RowAction>
             </div>
           )}
