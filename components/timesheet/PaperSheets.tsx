@@ -97,11 +97,13 @@ export function PaperSheets({
 
   return (
     <section aria-labelledby="paper-heading" className="flex flex-col gap-2">
-      <div className="flex items-center justify-between gap-3 border-b border-foreground pb-1">
-        <h2 id="paper-heading" className="label-mono text-sm font-bold">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-foreground pb-1">
+        <h2 id="paper-heading" className="label-mono text-sm font-bold whitespace-nowrap">
           {t("Paper sheets")}
           {sheets !== undefined && (
-            <span className="font-normal text-muted-foreground"> · {sheets.length}</span>
+            <span className="font-normal whitespace-nowrap text-muted-foreground">
+              {"\u00a0"}· {sheets.length}
+            </span>
           )}
         </h2>
         {/* capture="environment": phones open the back camera straight away; laptops pick a file. */}

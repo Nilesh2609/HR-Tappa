@@ -597,7 +597,7 @@ function TimesheetView({
           stacked on phones. No visible PLACE / PERSON labels: screen readers still get them. */}
       <section
         aria-label={t("Period and filters")}
-        className="flex flex-col gap-3"
+        className="hidden flex-col gap-3 sm:flex"
       >
         <div className="hidden flex-wrap items-center gap-x-2 gap-y-2 sm:flex">
           <div className="flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-2 sm:w-auto">
@@ -725,9 +725,9 @@ function TimesheetView({
           )}
           {/* Strip hidden: the "not counted" hint stays as a quiet line, only when it matters. */}
           {!SHOW_TOTALS && openCount > 0 && (
-            <p className="label-mono text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               {t.rich(
-                "<b>{n}</b> without clock-out · not counted in the hours",
+                "<b>{n}</b> without clock-out, not counted in the hours.",
                 { b: (c) => <span className="font-bold text-foreground">{c}</span> },
                 { n: openCount },
               )}
