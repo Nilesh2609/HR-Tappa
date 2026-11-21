@@ -147,7 +147,7 @@ function NoteForm({
         >
           {t("Cancel")}
         </Button>
-        <Button type="submit" className="h-11 px-5 text-base" disabled={saving}>
+        <Button type="submit" variant="brand" className="h-11 px-5 text-base" disabled={saving}>
           {saving ? t("Saving…") : t("Save")}
         </Button>
       </DialogFooter>

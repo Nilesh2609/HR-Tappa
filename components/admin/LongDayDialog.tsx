@@ -221,6 +221,7 @@ function LongDayForm({ day, onDone }: { day: LongDay; onDone: () => void }) {
         {!running && (
           <Button
             type="submit"
+            variant="brand"
             className="h-11 px-5 text-base"
             disabled={saving}
           >
