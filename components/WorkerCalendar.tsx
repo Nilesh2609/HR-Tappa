@@ -291,7 +291,7 @@ export function WorkerCalendar({
                 {state === "off" && (
                   <span
                     aria-hidden
-                    className="flex size-5 items-center justify-center bg-[#720B03] text-sm font-bold text-white md:size-6"
+                    className="flex size-5 items-center justify-center bg-brand text-sm font-bold text-white md:size-6"
                   >
                     !
                   </span>
@@ -386,8 +386,8 @@ export function WorkerCalendar({
 
 // Day colours: the Schedule's mint for "all good", the faint red of a missed shift (maroon text)
 // for "something's off". Always with a ✓ / ! and words in the label, never colour alone.
-const DAY_GOOD = "border-[#3FA57B] bg-[#D2F1E4] text-[#0A4A35]";
-const DAY_OFF = "border-[#720B03] bg-[#F7E3E0] text-[#4A0802]";
+const DAY_GOOD = "border-(--plan-line) bg-(--plan-tint) text-(--plan-ink)";
+const DAY_OFF = "border-brand bg-(--missed-tint) text-(--missed-ink)";
 
 function issueWord(issue: DayIssue, t: Translate): string {
   switch (issue) {
@@ -493,7 +493,7 @@ export function DayStatus({
     }
     return (
       <span key={w._id} className="flex items-center gap-1 text-base tabular-nums">
-        <Check aria-hidden className="size-4 shrink-0 stroke-[3] text-[#1B7F5A]" />
+        <Check aria-hidden className="size-4 shrink-0 stroke-[3] text-(--done-tint)" />
         {t("Worked {from}–{to} · {duration}", {
           from: formatTime(w.clockIn),
           to: formatTime(w.clockOut),

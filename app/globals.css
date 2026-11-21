@@ -72,6 +72,46 @@
   --accent-foreground: #141414;
   --brand: #720b03; /* rennschuh.de maroon */
   --brand-foreground: #faf9f6;
+  /* Tag and state colours (place, staff status, Schedule shift, calendar day). Used as
+     bg-(--hotel-tint) etc. in components/admin/StaffStatus.tsx and WorkerCalendar.tsx.
+     Text on tint is at least 7:1. */
+  --hotel-line: #5b82c0;
+  --hotel-tint: #dce6f6;
+  --hotel-ink: #173a6b;
+  --gasthaus-line: #8e6bc2;
+  --gasthaus-tint: #e6dcf2;
+  --gasthaus-ink: #3f2366;
+  --office-line: #6e98a3;
+  --office-tint: #d6e6ea;
+  --office-ink: #1e4650;
+  --sage-line: #8a9868;
+  --sage-tint: #e0e6d2;
+  --sage-ink: #3a4521;
+  --clay-line: #b5693f;
+  --clay-tint: #efd5c2;
+  --clay-ink: #6b2f12;
+  --vacation-line: #c2649a;
+  --vacation-tint: #f7daea;
+  --vacation-ink: #6a1747;
+  --sick-line: #d9a09a;
+  --sick-tint: #f6dad7;
+  --off-line: #b9b5ac;
+  --off-tint: #e7e5e0;
+  --off-ink: #3a3a3a;
+  --training-line: #c9a227;
+  --training-tint: #f6ebb8;
+  --training-ink: #574200;
+  --plan-line: #3fa57b;
+  --plan-tint: #d2f1e4;
+  --plan-ink: #0a4a35;
+  --replan-line: #c2410c;
+  --replan-tint: #ffa552;
+  --replan-ink: #3a1204;
+  --done-line: #14664a;
+  --done-tint: #1b7f5a;
+  --missed-tint: #f7e3e0;
+  --missed-ink: #4a0802;
+  --elsewhere-line: #2e9268;
   --destructive: #720b03;
   --border: #c9c6be;
   /* Table header band (Nilesh 2026-11-15): solid light band = ink at ~8% on paper; header
@@ -142,9 +182,12 @@
   }
   body {
     @apply bg-background text-foreground;
+    overflow-x: clip;
   }
   html {
     @apply font-sans;
+    /* clip, not hidden: never a sideways scroll, and sticky headers keep working. */
+    overflow-x: clip;
   }
   /* A clear 2px ink outline for keyboard users, on every focusable element. */
   :focus-visible {
