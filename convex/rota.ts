@@ -438,7 +438,8 @@ export const today = query({
     }),
   ),
   handler: async (ctx, args) => {
-    await requireAdmin(ctx);
+    // Planners: managers see "Not clocked in" on their Schedule (2026-11-21); flags only (rule 5).
+    await requirePlanner(ctx);
     if (!isDateKey(args.date)) throw new ConvexError("Pick a valid day");
     const date = args.date;
     const midnight = berlinToUtc(date, "00:00") ?? 0; // Berlin never skips midnight
