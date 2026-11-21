@@ -270,3 +270,17 @@
     --text-xs: 11.5px;
   }
 }
+
+/* Page titles (Nilesh 2026-11-21: "a little bigger, all the same"): one size for every page
+   title — Dashboard, Schedule, Timesheet, Staff, Places & stickers, My shifts, Settings. 26px on
+   phones (fits "Stundenzettel" next to three 44px icons at 360px), text-3xl from 640px. */
+@utility page-title {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  font-size: 26px;
+  line-height: 1.15;
+  @media (min-width: 640px) {
+    font-size: var(--text-3xl);
+    line-height: var(--text-3xl--line-height);
+  }
+}

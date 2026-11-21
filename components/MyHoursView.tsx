@@ -186,7 +186,7 @@ export function MyHoursView({
         {/* Phones: greeting on its own line under the date, so neither is cut (2026-11-21). */}
         <div className="mx-auto flex w-full max-w-md flex-col gap-1 px-4 pt-4 pb-3 md:max-w-5xl md:flex-row md:items-end md:justify-between md:gap-3 md:px-6 md:pt-6 md:pb-5">
           <div className="flex min-w-0 flex-col gap-1">
-            <h1 className="text-3xl font-bold tracking-tight">
+            <h1 className="page-title">
               {t("My shifts")}
             </h1>
             <p className="text-sm text-muted-foreground">
