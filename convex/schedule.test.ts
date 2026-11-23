@@ -460,3 +460,44 @@ describe("open end and break shifts (2026-11-15)", () => {
     expect(await allPlans()).toHaveLength(1); // only the Hotel plan
   });
 });
+
+describe("change work place (rota.changePlace, 2026-11-23)", () => {
+  it("moves only the place: same person, day, times and no-show mark", async () => {
+    const id = await plan(s.worker, D, "10:00", "14:00", "Sick");
+    const before = await getPlan(id);
+    await manager().mutation(api.rota.changePlace, { id, locationId: s.hotel });
+    const after = await getPlan(id);
+    expect(after?.locationId).toBe(s.hotel);
+    expect(after).toMatchObject({
+      employeeId: before?.employeeId,
+      start: before?.start,
+      end: before?.end,
+      updatedBy: s.manager,
+    });
+    expect(after?.absence?.reason).toBe("Sick");
+  });
+
+  it("only managers and admins can move a shift", async () => {
+    const id = await plan(s.worker, D, "10:00", "14:00");
+    await expect(
+      s.as(s.worker).mutation(api.rota.changePlace, { id, locationId: s.hotel }),
+    ).rejects.toThrow();
+    expect((await getPlan(id))?.locationId).toBe(s.gasthaus);
+  });
+
+  it("can't move a shift to a deactivated place", async () => {
+    const id = await plan(s.worker, D, "10:00", "14:00");
+    await t.run((ctx) => ctx.db.patch(s.hotel, { active: false }));
+    await expect(
+      admin().mutation(api.rota.changePlace, { id, locationId: s.hotel }),
+    ).rejects.toThrow(/doesn't exist any more/);
+  });
+
+  it("says so when the shift was removed meanwhile", async () => {
+    const id = await plan(s.worker, D, "10:00", "14:00");
+    await manager().mutation(api.rota.remove, { id });
+    await expect(
+      manager().mutation(api.rota.changePlace, { id, locationId: s.hotel }),
+    ).rejects.toThrow(/just removed/);
+  });
+});

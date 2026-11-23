@@ -172,6 +172,8 @@ const TRANSLATED = [
   "components/rota/RoomsCell.tsx",
   "components/rota/NoteDialog.tsx",
   "components/rota/PlanDialog.tsx",
+  "components/rota/ChangePlaceDialog.tsx",
+  "components/NotificationBell.tsx",
   "components/admin/StaffStatus.tsx",
   "components/admin/PlaceFilter.tsx",
   "components/fields/DateField.tsx",

@@ -5,6 +5,7 @@ import * as employeesModule from "./employees";
 import * as healthModule from "./health";
 import * as jobsModule from "./jobs";
 import * as locationsModule from "./locations";
+import * as notificationsModule from "./notifications";
 import * as paperSheetsModule from "./paperSheets";
 import * as reportModule from "./report";
 import * as rotaModule from "./rota";
@@ -66,11 +67,14 @@ function cases(): Case[] {
     { name: "shifts.declareBreak", level: "employee", call: (c) => c.mutation(api.shifts.declareBreak, { shiftId, minutes: 30 }) },
     { name: "rota.myCalendar", level: "employee", call: (c) => c.query(api.rota.myCalendar, plan) },
     { name: "employees.setMyLanguage", level: "employee", call: (c) => c.mutation(api.employees.setMyLanguage, { language: "de" }) },
+    { name: "notifications.mine", level: "employee", call: (c) => c.query(api.notifications.mine, {}) },
+    { name: "notifications.markAllRead", level: "employee", call: (c) => c.mutation(api.notifications.markAllRead, {}) },
     // Managers and admins (the schedule).
     { name: "rota.week", level: "planner", call: (c) => c.query(api.rota.week, { weekStart: "2026-11-09", locationId: s.gasthaus }) },
     { name: "rota.month", level: "planner", call: (c) => c.query(api.rota.month, { ...plan, locationId: s.gasthaus }) },
     { name: "rota.add", level: "planner", call: (c) => c.mutation(api.rota.add, { employeeId: s.worker, locationId: s.gasthaus, date: "2026-11-12", start: "08:00", end: "16:00" }) },
     { name: "rota.update", level: "planner", call: (c) => c.mutation(api.rota.update, { id: planId, employeeId: s.worker, date: "2026-11-12", start: "08:00", end: "16:00" }) },
+    { name: "rota.changePlace", level: "planner", call: (c) => c.mutation(api.rota.changePlace, { id: planId, locationId: s.hotel }) },
     { name: "rota.remove", level: "planner", call: (c) => c.mutation(api.rota.remove, { id: planId }) },
     { name: "rota.setStatusAndNote", level: "planner", call: (c) => c.mutation(api.rota.setStatusAndNote, { id: s.other, status: "sick" }) },
     { name: "rota.setRooms", level: "planner", call: (c) => c.mutation(api.rota.setRooms, { locationId: s.hotel, date: "2026-11-10", rooms: 20 }) },
@@ -122,6 +126,7 @@ describe("every public function is in the access table", () => {
       health: healthModule,
       jobs: jobsModule,
       locations: locationsModule,
+      notifications: notificationsModule,
       paperSheets: paperSheetsModule,
       report: reportModule,
       rota: rotaModule,

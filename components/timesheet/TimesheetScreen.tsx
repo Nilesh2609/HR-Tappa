@@ -82,6 +82,7 @@ import {
 } from "@/components/ui/dialog";
 import { AdminPage, useInAdminShell } from "@/components/admin/AdminShell";
 import { BrandBar } from "@/components/BrandBar";
+import { NotificationBell } from "@/components/NotificationBell";
 import Link from "next/link";
 import { HeaderIconButton, PageHeader } from "@/components/admin/PageHeader";
 import { PeopleCheckList, PeoplePicker } from "@/components/PeoplePicker";
@@ -488,6 +489,7 @@ function TimesheetView({
         >
           {t("My shifts")}
         </Link>
+        <NotificationBell />
       </BrandBar>
     )}
     <AdminPage>
