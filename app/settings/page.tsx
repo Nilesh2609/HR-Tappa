@@ -5,6 +5,7 @@ import { Settings as SettingsIcon } from "lucide-react";
 import Link from "next/link";
 import { api } from "@/convex/_generated/api";
 import { BrandBar } from "@/components/BrandBar";
+import { NotificationBell } from "@/components/NotificationBell";
 import { useInAdminShell } from "@/components/admin/AdminShell";
 import { LoadingBlocks } from "@/components/LoadingBlocks";
 import { RoleGate } from "@/components/RoleGate";
@@ -55,6 +56,7 @@ function Settings() {
         >
           {back.label}
         </Link>
+        <NotificationBell />
       </BrandBar>
       )}
       <header className="border-b border-foreground bg-page-head">

@@ -203,4 +203,23 @@ export default defineSchema({
   })
     .index("by_start", ["start"])
     .index("by_employee_start", ["employeeId", "start"]),
+
+  // The bell (2026-11-23): one row per change to someone's upcoming planned shift, made by
+  // someone else. A snapshot of the shift, so it still reads right after the plan changes again
+  // or is removed. In the app only (no email, no push).
+  notifications: defineTable({
+    employeeId: v.id("employees"), // whose shift it is (who sees it)
+    kind: v.union(
+      v.literal("planned"), // a new shift for them
+      v.literal("changed"), // day, times or place changed
+      v.literal("removed"), // taken off the schedule (or handed to someone else)
+    ),
+    start: v.number(),
+    end: v.number(),
+    openEnd: v.optional(v.boolean()),
+    placeName: v.string(),
+    by: v.id("employees"),
+    at: v.number(),
+    read: v.optional(v.boolean()), // missing = not seen yet
+  }).index("by_employee_at", ["employeeId", "at"]),
 });

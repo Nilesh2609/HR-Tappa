@@ -33,6 +33,7 @@ import {
 import { SignOutButton } from "@clerk/nextjs";
 import { dayBreakdown, type ShiftBreakdown } from "@/lib/breaks";
 import { StateTag } from "@/components/StateTag";
+import { NotificationBell } from "@/components/NotificationBell";
 import { Stamp } from "@/components/Stamp";
 import {
   berlinDateKey,
@@ -145,6 +146,7 @@ export function MyHoursView({
             {t("Timesheet")}
           </Link>
         )}
+        <NotificationBell />
         <Link
           href="/settings"
           aria-label={t("Settings")}

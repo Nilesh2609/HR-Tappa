@@ -27,9 +27,10 @@ A simple web app for one local business (~50 workers) to replace paper time trac
 7. Export to .xlsx
 8. Shift planning: weekly rota per place (added 2026-11-05)
 9. Breaks: tapped on the sticker, declared at clock-out, legal minimum, planned on the Schedule (added 2026-11-15)
+10. In-app notifications (the bell): someone else plans, changes or removes your upcoming shift (added 2026-11-23)
 
 ### Out of scope (do NOT build unless asked)
-Pay calculation, notifications, native apps, Web NFC API, location tracking. (Multiple places and shift planning were added on 2026-11-05, breaks on 2026-11-15; see the decision log.)
+Pay calculation, email or push notifications, native apps, Web NFC API, location tracking. (Multiple places and shift planning were added on 2026-11-05, breaks on 2026-11-15; see the decision log.)
 
 ---
 
@@ -163,6 +164,17 @@ roomCounts: {                  // booked rooms per night at a place with rooms (
   updatedAt: number
 }
 // index: by_location_date [locationId, date]
+
+notifications: {               // the bell: a change to someone's upcoming planned shift, by someone else
+  employeeId: Id<"employees">  // whose shift (who sees it)
+  kind: "planned" | "changed" | "removed"
+  start: number; end: number; openEnd?: boolean  // snapshot of the shift at that moment
+  placeName: string
+  by: Id<"employees">
+  at: number
+  read?: boolean               // missing = not seen yet
+}
+// index: by_employee_at [employeeId, at]
 ```
 
 ### Identity flow
@@ -454,3 +466,4 @@ proxy.ts                    # Next 16 name for middleware.ts (Clerk route guard)
 - 2026-11-21: **Row actions as icons, confirm before each** (Nilesh: the words overlapped). `RowAction` takes `icon` + `label`: a 44px (36px compact) square icon button, the label as tooltip, the full sentence ("Edit Leon's shift on 21.11.2026") as `aria-label`. **Staff:** Edit = pencil, Deactivate = person-with-×, Reactivate = person-with-tick; actions column `w-28`. **Timesheet laptop rows:** Review = clipboard-tick (maroon), Edit = pencil, Remove = bin; actions column 9.5rem from 1280px (was 13.5rem). **Phone Timesheet details** keep icon **+ word** (room there, and tooltips don't work on touch). **Confirmations:** Remove (reason dialog) and Deactivate already asked; **Reactivate now asks too** ("Reactivate Leon Fischer?", maroon Reactivate, Cancel). Edit / Review open their dialogs, which are the confirm step. Left as words: the Dashboard's "Clocked out?" (opens the edit dialog) and Places & stickers' Copy / Replace link (Replace already asks with a password).
 - 2026-11-21: **Tooltips on icon buttons** (Nilesh: "on a laptop a tip on hover, on a phone after a long press; brief"). `components/IconTip.tsx` (Base UI Tooltip, already a dependency; no new one): ink box, paper text, square, above the icon, in a portal so scrolling tables don't cut it off. Laptop: shows after 0.3 s hover or on keyboard focus. Phone: shows after a 0.5 s press and hides after 1.8 s; that long press does **not** also press the button, and the phone's copy/share menu is off on it. One short line per icon: Staff Edit / Deactivate / Reactivate, Timesheet Review / Edit / Remove, header icons (Add person, Add worked shift, Plan a shift, Download report, Filter, paper-sheet camera). `RowAction` and `HeaderIconButton` wrap themselves (`tip` prop, defaults to the label); the native `title` tooltips on them are gone. Screenshot harness: `{"hover": sel}` step.
 - 2026-11-23: **Change work place** (Nilesh: "someone assigned a shift, then realized it is the wrong place"). In the Change planned shift dialog the place colour tag is now a button (swap icon, "Change work place (now Gasthaus)" for screen readers) that opens a small second dialog, **Change work place**: the places as the usual `PlacePicker` pair, current one ticked, maroon **Move shift** (greyed until another place is picked). New mutation `rota.changePlace` (planners; target place must be active; only `locationId` changes, plus `updatedBy/At`, so person, day, times and a "Not coming" mark stay). `rota.update` still keeps the place. The plan dialog stays open and follows the move (tag, quick picks, "usually works at" note). Shared `DialogContent` got a `nested` prop: Base UI draws no backdrop under a dialog opened from another one, so the one behind showed through undimmed. Only shown when there are at least two active places.
+- 2026-11-23: **Notifications: the bell** (Nilesh: "mainly to let him know a shift has been assigned to him"; in-app only, no email or push). When someone **else** plans (`rota.add`, each part of a break shift), changes the day or times (`rota.update`; a job or break change is not news), moves (`rota.changePlace`) or removes (`rota.remove`) a person's **upcoming** shift, `notifyPlan` (`convex/lib/notify.ts`) writes a `notifications` row; handing a shift over = "removed" for the old person and "planned" for the new one. Past shifts and your own changes stay quiet. `notifications.mine` (own rows only, newest 20, unread among the newest 50) and `notifications.markAllRead` (on opening). `components/NotificationBell.tsx` (Base UI Popover, no new dependency): 44px bell, maroon count ("9+"), list with Shift planned / changed / removed + a filled NEW tag while it's open, day and times, who did it, "See my shifts"; a toast when one arrives while the app is open. **Placement:** worker top bars (My shifts, Timesheet, Settings) left of Settings, on every screen size; admin/manager phone bar just left of the menu button (Nilesh); admin/manager **laptop: the sidebar's name row, between the name and Sign out**, list opening to the right (Claude's suggestion: the sidebar's top row would squeeze "Hotel Rennschuh" again). `convex/_generated/api.d.ts` was edited by hand for the two new modules (no deployment to run codegen against; same output codegen gives).

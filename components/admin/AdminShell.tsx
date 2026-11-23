@@ -16,6 +16,7 @@ import { SignOutButton } from "@clerk/nextjs";
 import { LogOut, Menu, X } from "lucide-react";
 import { api } from "@/convex/_generated/api";
 import { BrandBar } from "@/components/BrandBar";
+import { NotificationBell } from "@/components/NotificationBell";
 import { useT, type T } from "@/components/LanguageProvider";
 import { cn } from "@/lib/utils";
 
@@ -110,8 +111,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </div>
             )}
           </nav>
-          {/* Name and role, with a sign-out icon on the same line (always visible). */}
-          <div className="flex items-center gap-2 border-t border-foreground py-3 pr-2 pl-4">
+          {/* Name and role, with the bell and a sign-out icon on the same line (always visible).
+              The bell's list opens to the right, over the page. */}
+          <div className="flex items-center gap-1 border-t border-foreground py-3 pr-2 pl-4">
             <div className="flex min-w-0 flex-1 flex-col">
               {me && (
                 <>
@@ -124,6 +126,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 </>
               )}
             </div>
+            <NotificationBell side="right" />
             <SignOutButton>
               <button
                 type="button"
@@ -245,6 +248,8 @@ function PhoneMenu({
   return (
     <header className="relative z-40 lg:hidden">
       <BrandBar href={home} wide>
+        {/* The bell sits just left of the menu button (Nilesh 2026-11-23). */}
+        <NotificationBell />
         <button
           ref={button}
           type="button"

@@ -9,6 +9,7 @@ import {
 import { requireAdmin, requireEmployee, requirePlanner } from "./lib/auth";
 import { placesOf, staffStatus } from "./lib/staff";
 import { tappedInFor } from "./lib/planTaps";
+import { notifyPlan } from "./lib/notify";
 import { PLANNED_BREAK_CHOICES } from "../lib/breaks";
 import {
   addDays,
@@ -825,6 +826,10 @@ export const add = mutation({
     const id = await insert(a, args.openEnd);
     if (breakMin !== undefined) await ctx.db.patch(id, { breakMin });
     if (b !== null) await insert(b, second?.openEnd);
+    const planned = { employeeId: args.employeeId, locationId: args.locationId };
+    await notifyPlan(ctx, "planned", { ...planned, ...a, openEnd: args.openEnd }, me);
+    if (b !== null)
+      await notifyPlan(ctx, "planned", { ...planned, ...b, openEnd: second?.openEnd }, me);
     return id;
   },
 });
@@ -860,6 +865,15 @@ export const update = mutation({
       updatedBy: me._id,
       updatedAt: Date.now(),
     });
+    // The bell: handed over = gone for one person, new for the other; otherwise only a new
+    // day or new times are news (a job or break change isn't).
+    const after = { employeeId: args.employeeId, locationId: plan.locationId, start, end, openEnd: args.openEnd };
+    if (args.employeeId !== plan.employeeId) {
+      await notifyPlan(ctx, "removed", plan, me);
+      await notifyPlan(ctx, "planned", after, me);
+    } else if (start !== plan.start || end !== plan.end || !!args.openEnd !== !!plan.openEnd) {
+      await notifyPlan(ctx, "changed", after, me);
+    }
     return null;
   },
 });
@@ -888,6 +902,7 @@ export const changePlace = mutation({
       updatedBy: me._id,
       updatedAt: Date.now(),
     });
+    await notifyPlan(ctx, "changed", { ...plan, locationId: args.locationId }, me);
     return null;
   },
 });
@@ -900,9 +915,12 @@ export const remove = mutation({
   args: { id: v.id("plannedShifts") },
   returns: v.null(),
   handler: async (ctx, args) => {
-    await requirePlanner(ctx);
+    const me = await requirePlanner(ctx);
     const plan = await ctx.db.get(args.id);
-    if (plan !== null) await ctx.db.delete(plan._id);
+    if (plan !== null) {
+      await ctx.db.delete(plan._id);
+      await notifyPlan(ctx, "removed", plan, me);
+    }
     return null;
   },
 });
