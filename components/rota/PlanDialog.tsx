@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "convex/react";
-import { Plus, X } from "lucide-react";
+import { ArrowLeftRight, Plus, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { api } from "@/convex/_generated/api";
@@ -34,6 +34,7 @@ import {
 import { DateField, dayText } from "@/components/fields/DateField";
 import { TimeField } from "@/components/fields/TimeField";
 import { PlacePicker } from "@/components/fields/PlacePicker";
+import { ChangePlaceDialog } from "@/components/rota/ChangePlaceDialog";
 import { planRange } from "@/lib/plan";
 import { quickPickLabel, quickPicksFor } from "@/lib/quickPicks";
 import { Segmented } from "@/components/Segmented";
@@ -230,9 +231,11 @@ function PlanForm({
   );
   const [saving, setSaving] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  // The place: fixed, or chosen in the dialog for "Plan schedule".
+  // The place: fixed, or chosen in the dialog for "Plan schedule". A planned shift can be
+  // moved with its place tag ("Change work place", 2026-11-23); `placeId` then follows it.
   const choosePlace = mode.kind === "add" && mode.choosePlace === true;
   const [placeId, setPlaceId] = useState<Id<"locations">>(mode.placeId);
+  const [changingPlace, setChangingPlace] = useState(false);
   const placeName =
     places.find((x) => x._id === placeId)?.name ?? mode.placeName;
   const picks = quickPicksFor(placeName);
@@ -489,12 +492,31 @@ function PlanForm({
         </DialogTitle>
         {/* Where and when, easy to see: the place's colour tag + the day in bold. */}
         <DialogDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground">
-          <Badge
-            variant="outline"
-            className={`h-7 px-2.5 text-xs ${placeColor(placeName)}`}
-          >
-            {placeName}
-          </Badge>
+          {mode.kind === "edit" && places.length > 1 ? (
+            // A saved shift's tag is a button: planned at the wrong place → move it here.
+            <button
+              type="button"
+              onClick={() => setChangingPlace(true)}
+              aria-label={t("Change work place (now {place})", { place: placeName })}
+              title={t("Change work place")}
+              className="focus-visible:ring-4 focus-visible:ring-ring/50 focus-visible:outline-none"
+            >
+              <Badge
+                variant="outline"
+                className={`h-7 gap-1.5 px-2.5 text-xs hover:underline ${placeColor(placeName)}`}
+              >
+                {placeName}
+                <ArrowLeftRight aria-hidden className="size-3.5" />
+              </Badge>
+            </button>
+          ) : (
+            <Badge
+              variant="outline"
+              className={`h-7 px-2.5 text-xs ${placeColor(placeName)}`}
+            >
+              {placeName}
+            </Badge>
+          )}
           {date && (
             <span className="text-lg font-bold tabular-nums">
               {dayText(date, t.locale)}
@@ -502,6 +524,18 @@ function PlanForm({
           )}
         </DialogDescription>
       </DialogHeader>
+      {mode.kind === "edit" && (
+        <ChangePlaceDialog
+          open={changingPlace}
+          planId={mode.plan._id}
+          placeId={placeId}
+          places={places}
+          who={personItems[mode.plan.employeeId] ?? t("someone")}
+          when={`${dayText(mode.plan.date, t.locale)}, ${planRange(mode.plan, t)}`}
+          onMoved={setPlaceId}
+          onClose={() => setChangingPlace(false)}
+        />
+      )}
 
       {/* About the chosen person, right under the place and day (was in the Who list). */}
       {noteLines.length > 0 && (

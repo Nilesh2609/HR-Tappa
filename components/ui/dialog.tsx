@@ -42,18 +42,22 @@ function DialogOverlay({
 
 // HR-Tappa rule for every dialog (Nilesh, 2026-11-07): never taller than the screen (the
 // content scrolls inside), 576px wide from tablets on, and the footer buttons stay visible.
+// `nested`: a dialog opened from another dialog (Change work place). Base UI draws no backdrop
+// for nested dialogs unless forced, so the one behind would show through undimmed.
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  nested = false,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
+  nested?: boolean
 }) {
   const t = useT()
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay forceRender={nested} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(

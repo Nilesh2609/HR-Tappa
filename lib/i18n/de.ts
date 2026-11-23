@@ -1757,4 +1757,11 @@ export const de: Record<string, string> = {
   "That file isn't a photo.": "Diese Datei ist kein Foto.",
   "That photo is too big (over 15 MB).": "Das Foto ist zu groß (über 15 MB).",
   "Together": "Zusammen",
+  // Change work place (2026-11-23)
+  "Change work place": "Arbeitsort ändern",
+  "Change work place (now {place})": "Arbeitsort ändern (jetzt {place})",
+  "{who}, {when}. Only the place changes.": "{who}, {when}. Nur der Arbeitsort ändert sich.",
+  "Work place": "Arbeitsort",
+  "Move shift": "Schicht verschieben",
+  "Moved {who}'s shift to {place}": "Schicht von {who} nach {place} verschoben",
 };

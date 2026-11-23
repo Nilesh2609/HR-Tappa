@@ -865,6 +865,34 @@ export const update = mutation({
 });
 
 /**
+ * Move a planned shift to another place (it was planned at the wrong one). Only the place
+ * changes: same person, day and times, so the clash check in `checkPlan` (per person, across
+ * every place) has nothing new to catch. A no-show mark stays: it's about the person and day.
+ */
+export const changePlace = mutation({
+  args: { id: v.id("plannedShifts"), locationId: v.id("locations") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const me = await requirePlanner(ctx);
+    const plan = await ctx.db.get(args.id);
+    if (plan === null)
+      throw new ConvexError(
+        "Someone just removed this planned shift. Close and look again.",
+      );
+    if (plan.locationId === args.locationId) return null;
+    const place = await ctx.db.get(args.locationId);
+    if (place === null || !place.active)
+      throw new ConvexError("That place doesn't exist any more");
+    await ctx.db.patch(plan._id, {
+      locationId: args.locationId,
+      updatedBy: me._id,
+      updatedAt: Date.now(),
+    });
+    return null;
+  },
+});
+
+/**
  * Remove a planned shift. Plans are not worked hours, so they are really deleted; rule 6
  * (never hard-delete) is about the `shifts` table, which this never touches.
  */

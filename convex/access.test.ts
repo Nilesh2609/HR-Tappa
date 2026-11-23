@@ -71,6 +71,7 @@ function cases(): Case[] {
     { name: "rota.month", level: "planner", call: (c) => c.query(api.rota.month, { ...plan, locationId: s.gasthaus }) },
     { name: "rota.add", level: "planner", call: (c) => c.mutation(api.rota.add, { employeeId: s.worker, locationId: s.gasthaus, date: "2026-11-12", start: "08:00", end: "16:00" }) },
     { name: "rota.update", level: "planner", call: (c) => c.mutation(api.rota.update, { id: planId, employeeId: s.worker, date: "2026-11-12", start: "08:00", end: "16:00" }) },
+    { name: "rota.changePlace", level: "planner", call: (c) => c.mutation(api.rota.changePlace, { id: planId, locationId: s.hotel }) },
     { name: "rota.remove", level: "planner", call: (c) => c.mutation(api.rota.remove, { id: planId }) },
     { name: "rota.setStatusAndNote", level: "planner", call: (c) => c.mutation(api.rota.setStatusAndNote, { id: s.other, status: "sick" }) },
     { name: "rota.setRooms", level: "planner", call: (c) => c.mutation(api.rota.setRooms, { locationId: s.hotel, date: "2026-11-10", rooms: 20 }) },
