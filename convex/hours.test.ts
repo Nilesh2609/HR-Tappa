@@ -119,7 +119,7 @@ describe("rule 7: every edit keeps an audit trail", () => {
     await admin().mutation(api.shifts.voidShift, { shiftId: id, reason: "Duplicate" });
     const { rows } = await admin().query(api.shifts.list, { from: D, to: D });
     expect(rows[0].history).toEqual([
-      expect.objectContaining({ action: "add", byName: "Katharina Admin", reason: "Phone battery dead", clockOut: berlin(D, "12:00") }),
+      expect.objectContaining({ action: "add", byName: "Klara Admin", reason: "Phone battery dead", clockOut: berlin(D, "12:00") }),
       expect.objectContaining({ action: "edit", reason: "Stayed longer", clockOut: berlin(D, "12:30") }),
       expect.objectContaining({ action: "remove", reason: "Duplicate" }),
     ]);
@@ -566,7 +566,7 @@ describe("rule 11: days over 10 hours are flagged, never cut", () => {
       confirmedTotalMs: 11 * HOUR,
     });
     const { rows } = await admin().query(api.shifts.list, { from: D, to: D });
-    expect(rows[0].dayCheck).toEqual({ reason: "Private party", byName: "Katharina Admin" });
+    expect(rows[0].dayCheck).toEqual({ reason: "Private party", byName: "Klara Admin" });
   });
 
   it("refused when the total changed since the dialog showed it", async () => {

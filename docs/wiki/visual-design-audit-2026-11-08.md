@@ -2,8 +2,8 @@
 
 - 2026-11-08: Visual (not usability) review of every screen at `Nilesh2609/HR-Tappa@87424cc`, from 38 screenshots
   (24 default + 14 dialog/state) taken with the local harness. Source report (not edited here):
-  `docs/audits/2026-11-07/visual-design.md`, key shots in `docs/audits/2026-11-07/visual/`. 40 findings.
-- Verdict (2026-11-08): the print-like Rennschuh style is in place and the tap screen is the strongest screen. The admin
+  `docs/audits/2026-11-07/visual-design.md`(screenshots removed 7 Dec 2026). 40 findings.
+- Verdict (2026-11-08): the print-like Muster style is in place and the tap screen is the strongest screen. The admin
   side's weakness is inconsistency: 3 container styles, 2 label styles, 2 Edit styles, status words styled 3 ways.
   Plus a few wraps and misalignments, phone pages that are far too long, and soft "app" details (blurred backdrop,
   round icons, floating cards).

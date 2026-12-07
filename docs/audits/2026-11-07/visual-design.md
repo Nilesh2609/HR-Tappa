@@ -1,6 +1,6 @@
 # Visual design critique, 2026-11-07
 
-**Verdict.** The print-like Rennschuh language is in place and the tap screen is the best screen in the app: one focal number, ruled facts, buttons where the thumb is.
+**Verdict.** The print-like Muster language is in place and the tap screen is the best screen in the app: one focal number, ruled facts, buttons where the thumb is.
 The admin side is let down by inconsistency rather than by bad taste. There are three container styles (boxed card, left-ruled panel, plain ruled list), two label styles (mono caps and sentence case), two "Edit" button styles and status tags that change form between screens.
 The biggest visible problems are a few awkward wraps and alignments (Schedule hours column, In now names, dashboard tags), phone pages that are too long (Hours cards, Schedule controls) and soft "app" details (blurred dialog backdrop, round icons, floating cards) that undercut the print feel.
 
@@ -9,7 +9,7 @@ Method: the local harness (`npm run screenshots`, default list + `scripts/screen
 Harness note: on this branch the harness fails. Commit 7ae7086 removed the `LOCAL_AUTH_JWKS` provider from `convex/auth.config.ts`, which the harness needs. The shots were taken from a scratch copy that had the pre-7ae7086 `auth.config.ts`, so no tracked files were changed. The sign-in page shows the local stand-in, not the real Clerk form, so the Clerk form was not reviewed.
 Full-page screenshots stretch the sidebar (it is `sticky h-dvh`, `components/admin/AdminShell.tsx:47`). This is a screenshot effect, not a bug.
 
-Selected screenshots are in `visual/`. Priority: P1 = visibly broken or confusing, fix soon. P2 = clear polish gain. P3 = nice to have. Effort: S < 1h, M = half a day, L = more.
+Screenshots were removed on 7 Dec 2026 because they showed the real hotel name. Priority: P1 = visibly broken or confusing, fix soon. P2 = clear polish gain. P3 = nice to have. Effort: S < 1h, M = half a day, L = more.
 
 ---
 

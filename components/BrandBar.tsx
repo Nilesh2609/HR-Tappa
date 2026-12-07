@@ -1,11 +1,11 @@
 "use client";
 
 import { useT } from "@/components/LanguageProvider";
-import { HRMark } from "@/components/HRMark";
+import { BrandMark } from "@/components/BrandMark";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-// Shared top of every screen: the maroon band, the "HR" block and the hotel's name.
+// Shared top of every screen: the maroon band, the "HM" block and the hotel's name.
 // `children` sit on the right of the same row (e.g. Sign out).
 // `wide`: full width (admin pages on smaller screens); otherwise centred like the worker pages.
 export function BrandBar({
@@ -28,10 +28,10 @@ export function BrandBar({
           href={href}
           className="flex min-h-11 min-w-0 items-center gap-2 outline-none min-[400px]:gap-3"
         >
-          <HRMark className="size-10" />
+          <BrandMark className="size-10" />
           <span className="flex min-w-0 flex-col overflow-hidden leading-tight">
             <span className="text-base font-bold truncate min-[400px]:text-lg">
-              Hotel Rennschuh
+              Hotel Muster
             </span>
             <span className="label-mono text-[11px] truncate text-muted-foreground min-[400px]:text-xs">
               {t("Shift management")}

@@ -62,7 +62,7 @@ npm run screenshots -- /path/to/out-folder --config scripts/screenshot-states.js
 Times are relative to the moment you run it, so the dashboard always shows the same situations:
 
 - Places **Gasthaus** and **Hotel** (fixed local sticker tokens; the Hotel has rooms, with booked rooms typed in for every night except the last few of next week), the usual jobs.
-- **Admin** Katharina Berg, **manager** Stefan Maier, **workers** Leon, Noha, Mandala, Dev,
+- **Admin** Klara Berg, **manager** Stefan Maier, **workers** Leon, Noha, Mandala, Dev,
   Quina, Renn, Sabrina (the worker you're signed in as) and Angie (all `@example.com`).
 - Breaks (2026-11-15): Leon taps a 7-min smoke break + 30-min meal break each day, Renn a 15-min break, Quina declared 30 min at clock-out, everyone else gets the legal minimum; Leon's and Renn's long plans have a 30-min planned break. Seed option `workerBreakMinutesAgo` (with `workerOpenAt`) puts Sabrina on a break, so `/tap` shows "Break over".
 - Planned shifts from last Monday to the end of next week; worked shifts on every planned day

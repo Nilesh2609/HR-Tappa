@@ -44,8 +44,8 @@ export const list = query({
   },
 });
 
-/** The jobs Nilesh listed for Hotel Rennschuh (2026-11-06). */
-const HOTEL_RENNSCHUH_JOBS: { place: string; jobs: string[] }[] = [
+/** The jobs Nilesh listed for Hotel Muster (2026-11-06). */
+const HOTEL_MUSTER_JOBS: { place: string; jobs: string[] }[] = [
   {
     place: "Gasthaus",
     jobs: ["Head Chef", "Chef", "Support Chef", "Dish Washing", "Service"],
@@ -64,7 +64,7 @@ const HOTEL_RENNSCHUH_JOBS: { place: string; jobs: string[] }[] = [
 ];
 
 /**
- * Adds the standard Hotel Rennschuh jobs (skips names that already exist). There is no Jobs
+ * Adds the standard Hotel Muster jobs (skips names that already exist). There is no Jobs
  * page (removed 2026-11-07 at Nilesh's request), so a new database gets its list once with:
  *   npx convex run jobs:seedStandard --prod
  * Internal: only runnable from the CLI or the Convex dashboard, so no auth check.
@@ -81,7 +81,7 @@ export const seedStandard = internalMutation({
     );
     let order = existing.length;
     let added = 0;
-    for (const group of HOTEL_RENNSCHUH_JOBS) {
+    for (const group of HOTEL_MUSTER_JOBS) {
       const place = places.find(
         (p) => p.name.toLowerCase() === group.place.toLowerCase(),
       );

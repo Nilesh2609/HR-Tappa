@@ -55,7 +55,7 @@
 }
 
 :root {
-  /* Hotel Rennschuh style: print-like, dark ink on warm off-white paper, square corners,
+  /* Hotel Muster style: print-like, dark ink on warm off-white paper, square corners,
      thin lines, no shadows. Maroon (--brand) only where it means something. */
   --background: #f3f2ee; /* paper */
   --foreground: #141414; /* ink */
@@ -71,7 +71,7 @@
   --muted-foreground: #55534e; /* 6.6:1 on paper */
   --accent: #e8e6e0;
   --accent-foreground: #141414;
-  --brand: #720b03; /* rennschuh.de maroon */
+  --brand: #720b03; /* brand maroon */
   --brand-foreground: #faf9f6;
   /* Tag and state colours (place, staff status, Schedule shift, calendar day). Used as
      bg-(--hotel-tint) etc. in components/admin/StaffStatus.tsx and WorkerCalendar.tsx.

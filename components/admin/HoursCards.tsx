@@ -143,7 +143,7 @@ export function breakSummary(
 const actionWord = (a: "add" | "edit" | "remove", t: Translate) =>
   a === "add" ? t("Added") : a === "edit" ? t("Edited") : t("Removed");
 
-/** One line per admin change, oldest first: "Added 05.11.2026 by Maya: “Phone battery dead” (08:00–16:00)". */
+/** One line per admin change, oldest first: "Added 05.11.2026 by Mira: “Phone battery dead” (08:00–16:00)". */
 export function historyLines(
   r: Pick<ListRow, "history" | "date">,
   t: Translate = english,
