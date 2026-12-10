@@ -67,7 +67,7 @@ components/WorkerCalendar.tsx, lib/worktime.ts, lib/useNow.ts, proxy.ts, app/sig
   the next morning. Fix: say "on Fri 06.11." when berlinDateKey(clockIn) ≠ berlinDateKey(at).
 
 [BUG] [Low] Dashboard / tap — tapping in after an admin marked "Not coming today" leaves the absence in place (shifts.ts tap never touches plannedShifts.absence; app/admin/page.tsx:472-501)
-· Today's schedule then shows "In now" and "Not coming · Sick · Maya" on the same row. Fix: show "Came in after all"
+· Today's schedule then shows "In now" and "Not coming · Sick · Mira" on the same row. Fix: show "Came in after all"
   (or hide the absence tag) when `tappedIn` is true; Undo stays.
 
 [BUG] [Low] /me — "Next shift" and the calendar show plans an admin marked "Not coming" as normal shifts (convex/rota.ts:384-456 never returns `absence`)

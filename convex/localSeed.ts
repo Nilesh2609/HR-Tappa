@@ -55,7 +55,7 @@ const JOBS: { name: string; place: Place }[] = [
 const PEOPLE: Person[] = [
   {
     key: "admin",
-    name: "Katharina Berg",
+    name: "Klara Berg",
     role: "admin",
     places: ["Gasthaus", "Hotel"],
     job: "Office",

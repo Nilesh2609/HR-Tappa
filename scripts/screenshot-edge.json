@@ -17,5 +17,5 @@
   {"role": "admin", "path": "/schedule", "name": "schedule-not-coming", "seed": {"notComing": true}, "steps": [{"click": "[role=group] button:has-text('Hotel')"}, {"wait": 2000}]},
   {"role": "admin", "path": "/schedule", "name": "schedule-not-coming-month", "seed": {"notComing": true}, "steps": [{"click": "[role=group] button:has-text('Hotel')"}, {"click": "button:has-text('Month')"}, {"wait": 2500}]},
 
-  {"role": "admin", "path": "/admin/employees", "name": "staff-own-email", "fullPage": false, "steps": [{"click": "button[aria-label='Edit Katharina Berg']"}, {"waitFor": "role=dialog"}, {"wait": 600}]}
+  {"role": "admin", "path": "/admin/employees", "name": "staff-own-email", "fullPage": false, "steps": [{"click": "button[aria-label='Edit Klara Berg']"}, {"waitFor": "role=dialog"}, {"wait": 600}]}
 ]

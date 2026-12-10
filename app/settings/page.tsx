@@ -163,7 +163,7 @@ function Settings() {
           <h2 id="about-heading" className="label-mono text-sm font-bold">
             {t("About")}
           </h2>
-          <p className="text-base font-semibold">Hotel Rennschuh</p>
+          <p className="text-base font-semibold">Hotel Muster</p>
           <p className="text-sm text-muted-foreground">{t("Shift management")}</p>
         </section>
 

@@ -295,7 +295,7 @@ describe("sign-in linking (employees.linkMe)", () => {
 });
 
 describe("staff changes (employees.update / setActive)", () => {
-  const base = { name: "Katharina Admin", email: "admin@example.com", role: "admin" as const };
+  const base = { name: "Klara Admin", email: "admin@example.com", role: "admin" as const };
 
   it("an admin can't change their own email; their sign-in stays linked", async () => {
     await expect(

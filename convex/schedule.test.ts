@@ -160,7 +160,7 @@ describe("Not coming today (absence)", () => {
     expect(week.plans[0].absenceReason).toBe("Sick");
     const month = await manager().query(api.rota.month, { from: "2026-11-01", to: "2026-11-30", locationId: s.gasthaus });
     expect(month.plans[0].absenceReason).toBe("Sick");
-    expect((await today(D))[0].absence).toEqual({ reason: "Sick", byName: "Katharina Admin" });
+    expect((await today(D))[0].absence).toEqual({ reason: "Sick", byName: "Klara Admin" });
   });
 
   it("the worker's calendar hides it (not theirs to work any more)", async () => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useConvexAuth, useMutation } from "convex/react";
-import { HRMark } from "@/components/HRMark";
+import { BrandMark } from "@/components/BrandMark";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/convex/_generated/api";
@@ -58,9 +58,9 @@ export default function Home() {
 
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-4 p-6 text-center">
-      <HRMark className="size-16" />
+      <BrandMark className="size-16" />
       <h1 className="text-center text-4xl font-bold tracking-tight">
-        Hotel Rennschuh
+        Hotel Muster
       </h1>
       <p role="status" className="label-mono text-base">
         {t("Loading…")}

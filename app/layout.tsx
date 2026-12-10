@@ -21,8 +21,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  // Each page sets its own title ("Schedule · Hotel Rennschuh"), so open browser tabs can be told apart.
-  title: { default: "Hotel Rennschuh", template: "%s · Hotel Rennschuh" },
+  // Each page sets its own title ("Schedule · Hotel Muster"), so open browser tabs can be told apart.
+  title: { default: "Hotel Muster", template: "%s · Hotel Muster" },
   description: "Clock in and out with a tap, see your hours and the schedule.",
 };
 

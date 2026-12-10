@@ -55,7 +55,7 @@ export async function seed(t: Backend) {
     return {
       gasthaus,
       hotel,
-      admin: await person("admin", "Katharina Admin", "admin"),
+      admin: await person("admin", "Klara Admin", "admin"),
       manager: await person("manager", "Stefan Manager", "manager"),
       worker: await person("worker", "Leon Worker", "worker"),
       other: await person("other", "Noha Other", "worker"),

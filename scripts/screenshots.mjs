@@ -528,7 +528,7 @@ async function main() {
   const { chromium } = loadPlaywright();
   const browser = await chromium.launch();
   const names = {
-    admin: "Katharina Berg",
+    admin: "Klara Berg",
     manager: "Stefan Maier",
     worker: "Sabrina Wolf",
   };

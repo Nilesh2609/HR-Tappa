@@ -1127,7 +1127,7 @@ function Screen({
     >
       <p className="label-mono mx-auto w-full max-w-md border-b border-current pb-2 text-sm">
         {/* Phones: just the name, so it stays on one line (Hallmark audit 2026-11-21). */}
-        Hotel Rennschuh
+        Hotel Muster
         <span className="hidden sm:inline"> · {t("Shift management")}</span>
       </p>
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-6 py-8">
